@@ -1,0 +1,19 @@
+Source: links2
+Section: net
+Priority: optional
+Maintainer: Gürkan Sengün <gurkan@linuks.mine.nu>
+Build-Depends: debhelper (>= 4.0.0), libpng12-dev | libpng3-dev, libtiff4-dev, libjpeg62-dev, xlibs-dev, libgpmg1-dev
+Standards-Version: 3.6.1.1
+
+Package: links2
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Web browser running in both graphics and text mode
+ Links is graphics and text mode WWW browser, similar to Lynx. It
+ displays tables, frames, downloads on background, uses HTTP/1.1
+ keepalive connections, and features Javascript. In graphics mode
+ it displays PNG, JPEG, GIF, TIFF, and XBM pictures, runs external
+ bindings on other types, and features anti-aliased font, smooth
+ image zooming, 48-bit dithering, and gamma and aspect ratio correction.
+ .
+ Homepage: http://atrey.karlin.mff.cuni.cz/~clock/twibright/links/

@@ -1,0 +1,5 @@
+?package(links2):needs="X11" section="Apps/Net"\
+  title="Links2" command="/usr/bin/links2 -g"
+
+?package(links2):needs="text" section="Apps/Net"\
+  title="Links2 (text)" command="/usr/bin/links2"
