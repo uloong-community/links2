@@ -2,11 +2,12 @@ Source: links2
 Section: net
 Priority: optional
 Maintainer: Gürkan Sengün <gurkan@linuks.mine.nu>
-Build-Depends: debhelper (>= 4.0.0), libpng12-dev | libpng3-dev, libtiff4-dev, libjpeg62-dev, xlibs-dev, libgpmg1-dev
-Standards-Version: 3.6.1.1
+Build-Depends: debhelper (>= 4.0.0), libpng12-dev | libpng3-dev, libtiff4-dev, libjpeg62-dev, xlibs-dev, libgpmg1-dev [alpha arm hppa i386 ia64 m68k mips mipsel powerpc s390 s390x sh3 sh3eb sh4 sh4eb sparc sparc64 amd64], type-handling (>= 0.2.1), libsvga1-dev [i386 amd64], libdirectfb-dev [!hurd-i386]
+Standards-Version: 3.6.1
 
 Package: links2
 Architecture: any
+Provides: www-browser
 Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: Web browser running in both graphics and text mode
  Links is graphics and text mode WWW browser, similar to Lynx. It
