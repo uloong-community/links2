@@ -65,8 +65,11 @@
 /* The number of bytes in a unsigned short.  */
 #undef SIZEOF_UNSIGNED_SHORT
 
-/* Define if you have the alarm function.  */
-#undef HAVE_ALARM
+/* Define if you have the MD5Data function.  */
+#undef HAVE_MD5DATA
+
+/* Define if you have the MD5Init function.  */
+#undef HAVE_MD5INIT
 
 /* Define if you have the calloc function.  */
 #undef HAVE_CALLOC
@@ -77,11 +80,8 @@
 /* Define if you have the cygwin_conv_to_full_win32_path function.  */
 #undef HAVE_CYGWIN_CONV_TO_FULL_WIN32_PATH
 
-/* Define if you have the getpgid function.  */
-#undef HAVE_GETPGID
-
-/* Define if you have the getpgrp function.  */
-#undef HAVE_GETPGRP
+/* Define if you have the getpagesize function.  */
+#undef HAVE_GETPAGESIZE
 
 /* Define if you have the getpid function.  */
 #undef HAVE_GETPID
@@ -89,17 +89,50 @@
 /* Define if you have the gettimeofday function.  */
 #undef HAVE_GETTIMEOFDAY
 
+/* Define if you have the memmove function.  */
+#undef HAVE_MEMMOVE
+
 /* Define if you have the mkdir function.  */
 #undef HAVE_MKDIR
 
 /* Define if you have the nl_langinfo function.  */
 #undef HAVE_NL_LANGINFO
 
+/* Define if you have the png_get_bit_depth function.  */
+#undef HAVE_PNG_GET_BIT_DEPTH
+
+/* Define if you have the png_get_color_type function.  */
+#undef HAVE_PNG_GET_COLOR_TYPE
+
+/* Define if you have the png_get_gAMA function.  */
+#undef HAVE_PNG_GET_GAMA
+
+/* Define if you have the png_get_image_height function.  */
+#undef HAVE_PNG_GET_IMAGE_HEIGHT
+
+/* Define if you have the png_get_image_width function.  */
+#undef HAVE_PNG_GET_IMAGE_WIDTH
+
+/* Define if you have the png_get_sRGB function.  */
+#undef HAVE_PNG_GET_SRGB
+
+/* Define if you have the png_get_valid function.  */
+#undef HAVE_PNG_GET_VALID
+
 /* Define if you have the png_set_rgb_to_gray function.  */
 #undef HAVE_PNG_SET_RGB_TO_GRAY
 
+/* Define if you have the png_set_strip_alpha function.  */
+#undef HAVE_PNG_SET_STRIP_ALPHA
+
 /* Define if you have the popen function.  */
 #undef HAVE_POPEN
+
+/* Define if you have the raise function.  */
+#undef HAVE_RAISE
+
+/* Define if you have the regcomp function.  */
+#undef HAVE_REGCOMP
 
 /* Define if you have the resume_thread function.  */
 #undef HAVE_RESUME_THREAD
@@ -112,9 +145,6 @@
 
 /* Define if you have the setpgid function.  */
 #undef HAVE_SETPGID
-
-/* Define if you have the setpgrp function.  */
-#undef HAVE_SETPGRP
 
 /* Define if you have the snprintf function.  */
 #undef HAVE_SNPRINTF
@@ -136,6 +166,12 @@
 
 /* Define if you have the strtol function.  */
 #undef HAVE_STRTOL
+
+/* Define if you have the strtoll function.  */
+#undef HAVE_STRTOLL
+
+/* Define if you have the strtoq function.  */
+#undef HAVE_STRTOQ
 
 /* Define if you have the strtoul function.  */
 #undef HAVE_STRTOUL
@@ -212,8 +248,14 @@
 /* Define if you have the <math.h> header file.  */
 #undef HAVE_MATH_H
 
+/* Define if you have the <md5.h> header file.  */
+#undef HAVE_MD5_H
+
 /* Define if you have the <ndir.h> header file.  */
 #undef HAVE_NDIR_H
+
+/* Define if you have the <netinet/dhcp.h> header file.  */
+#undef HAVE_NETINET_DHCP_H
 
 /* Define if you have the <netinet/in_system.h> header file.  */
 #undef HAVE_NETINET_IN_SYSTEM_H
@@ -224,8 +266,14 @@
 /* Define if you have the <netinet/ip.h> header file.  */
 #undef HAVE_NETINET_IP_H
 
+/* Define if you have the <pcre.h> header file.  */
+#undef HAVE_PCRE_H
+
 /* Define if you have the <png.h> header file.  */
 #undef HAVE_PNG_H
+
+/* Define if you have the <regex.h> header file.  */
+#undef HAVE_REGEX_H
 
 /* Define if you have the <setjmp.h> header file.  */
 #undef HAVE_SETJMP_H
@@ -287,6 +335,9 @@
 /* Define if you have the X11 library (-lX11).  */
 #undef HAVE_LIBX11
 
+/* Define if you have the Xext library (-lXext).  */
+#undef HAVE_LIBXEXT
+
 /* Define if you have the atheos library (-latheos).  */
 #undef HAVE_LIBATHEOS
 
@@ -302,8 +353,14 @@
 /* Define if you have the m library (-lm).  */
 #undef HAVE_LIBM
 
+/* Define if you have the md library (-lmd).  */
+#undef HAVE_LIBMD
+
 /* Define if you have the nsl library (-lnsl).  */
 #undef HAVE_LIBNSL
+
+/* Define if you have the pcre library (-lpcre).  */
+#undef HAVE_LIBPCRE
 
 /* Define if you have the png library (-lpng).  */
 #undef HAVE_LIBPNG
@@ -361,6 +418,12 @@
 #undef HAVE_CFMAKERAW
 
 /* */
+#undef HAVE_GETHOSTBYADDR
+
+/* */
+#undef HAVE_DHCP_OPTION
+
+/* */
 #undef HAVE_HERROR
 
 /* */
@@ -385,7 +448,16 @@
 #undef X2
 
 /* */
+#undef DEBUGLEVEL
+
+/* */
 #undef JS
+
+/* */
+#undef HAVE_PCRE
+
+/* */
+#undef HAVE_REGEX
 
 /* */
 #undef CHCEME_FLEXI_LIBU
@@ -410,6 +482,9 @@
 
 /* */
 #undef GRDRV_X
+
+/* */
+#undef GRDRV_SDL
 
 /* */
 #undef GRDRV_ATHEOS

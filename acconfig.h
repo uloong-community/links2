@@ -35,6 +35,12 @@
 #undef HAVE_CFMAKERAW
 
 /* */
+#undef HAVE_GETHOSTBYADDR
+
+/* */
+#undef HAVE_DHCP_OPTION
+
+/* */
 #undef HAVE_HERROR
 
 /* */
@@ -59,7 +65,16 @@
 #undef X2
 
 /* */
+#undef DEBUGLEVEL
+
+/* */
 #undef JS
+
+/* */
+#undef HAVE_PCRE
+
+/* */
+#undef HAVE_REGEX
 
 /* */
 #undef CHCEME_FLEXI_LIBU
@@ -84,6 +99,9 @@
 
 /* */
 #undef GRDRV_X
+
+/* */
+#undef GRDRV_SDL
 
 /* */
 #undef GRDRV_ATHEOS

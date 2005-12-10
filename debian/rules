@@ -23,27 +23,21 @@ endif
 
 config.status: configure
 	dh_testdir
-	# Add here commands to configure the package.
-	CFLAGS="$(CFLAGS)" ./configure --host=$(DEB_HOST_GNU_TYPE) --build=$(DEB_BUILD_GNU_TYPE) --prefix=/usr --mandir=\$${prefix}/share/man --infodir=\$${prefix}/share/info --enable-graphics --without-ssl --without-svgalib --with-x --enable-javascript --with-fb
+	CFLAGS="$(CFLAGS)" ./configure --host=$(DEB_HOST_GNU_TYPE) \
+        --build=$(DEB_BUILD_GNU_TYPE) --prefix=/usr \
+        --mandir=\$${prefix}/share/man --infodir=\$${prefix}/share/info \
+        --enable-graphics --without-ssl --with-x --enable-javascript --with-fb
 
 
 build: build-stamp
 
 build-stamp:  config.status
 	dh_testdir
-
-	# Add here commands to compile the package.
 	$(MAKE)
-	#/usr/bin/docbook-to-man debian/links.sgml > links.1
-
-	touch build-stamp
 
 clean:
 	dh_testdir
 	dh_testroot
-	rm -f build-stamp 
-
-	# Add here commands to clean up after the build process.
 	-$(MAKE) distclean clean
 	-rm config.{cache,log,status}
 ifneq "$(wildcard /usr/share/misc/config.sub)" ""
@@ -52,8 +46,9 @@ endif
 ifneq "$(wildcard /usr/share/misc/config.guess)" ""
 	cp -f /usr/share/misc/config.guess config.guess
 endif
-
-
+	cat debian/control.in \
+	| sed "s/@linux-gnu@/`type-handling any linux-gnu`/g" \
+	> debian/control
 	dh_clean 
 
 install: build
@@ -61,14 +56,17 @@ install: build
 	dh_testroot
 	dh_clean -k 
 	dh_installdirs
-
-	# Add here commands to install the package into debian/links.
 	$(MAKE) install DESTDIR=$(CURDIR)/debian/links2
 	#rename links.1 and links to links2.1 and links2
-	mv $(CURDIR)/debian/links2/usr/bin/links $(CURDIR)/debian/links2/usr/bin/links2
-	mv $(CURDIR)/debian/links2/usr/share/man/man1/links.1 $(CURDIR)/debian/links2/usr/share/man/man1/links2.1
+	mv $(CURDIR)/debian/links2/usr/bin/links \
+           $(CURDIR)/debian/links2/usr/bin/links2
+	cp $(CURDIR)/debian/xlinks2 \
+           $(CURDIR)/debian/links2/usr/bin/xlinks2
+	chmod 755 $(CURDIR)/debian/links2/usr/bin/xlinks2
+	mv $(CURDIR)/debian/links2/usr/share/man/man1/links.1 \
+           $(CURDIR)/debian/links2/usr/share/man/man1/links2.1
 	cp -vR doc $(CURDIR)/debian/links2/usr/share/doc/links2/calibration
-#	cp links_32x32.xpm $(CURDIR)/debian/links2/usr/share/pixmaps/links2.xpm
+	cp links_32x32.xpm $(CURDIR)/debian/links2/usr/share/pixmaps/links2.xpm
 
 
 # Build architecture-independent files here.
@@ -82,10 +80,9 @@ binary-arch: build install
 	dh_installchangelogs ChangeLog
 	dh_installdocs
 	dh_installexamples
-#	dh_install
 	dh_installmenu
 	dh_installman
-	dh_link
+	dh_link -plinks2 usr/share/man/man1/links2.1 usr/share/man/man1/xlinks2.1
 	dh_strip
 	dh_compress
 	dh_fixperms

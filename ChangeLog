@@ -1,3 +1,493 @@
+=== RELEASE 2.1pre20 ===
+
+Wed Dec  7 21:21:18 MET 2005 E. Rosten <er258@eng.cam.ac.uk>:
+
+	Blocklist blocks all accesses, not only images
+
+Wed Dec  7 00:41:09 MET 2005 user:
+
+	Fixed proper position after go-back if the file was not in cache
+	Fixed incorrect initial position on some pages with long tables during
+		viewing while loading
+	Fixed some quirks with Braille terminal and jumping by words
+	-dump -html-numbered-links 1 prints links' locations
+
+Tue Nov 29 00:36:24 MET 2005 mikulas:
+
+	Do not load too big files on background (maximum size is cache size / 4)
+
+Mon Nov 28 01:49:54 MET 2005 mikulas:
+
+	Restore terminal attributes on fatal errors
+
+Sun Nov 27 22:35:25 CET 2005 mikulas:
+
+	Allowed download of files larger than 2G
+
+Thu Nov 24 18:17:38 MET 2005 Konstantin <k6@pisem.net>:
+
+	Regular expressions for javascript
+
+Sat Nov 19 18:57:04 MET 2005 mikulas:
+
+	Allow cookies with "secure" parameter
+	Cookies without path act as if path was "/" instead of current directory
+
+Sat Nov 12 23:34:13 cet 2005 mikulas:
+
+	Remove username and password from referer
+	An option to send real referer only to the same server
+
+Sat Nov 12 20:37:06 MET 2005 user:
+
+	Allow user and password in http url --- http://user:password@host/
+
+Wed Nov  9 20:20:45 MET 2005 user:
+
+	In graphics mode, prefer "title" to "alt" in <img> tag
+
+Thu Nov  3 00:22:18 MET 2005 user:
+
+	Status line is redrawn only when it changes --- prevents cursor flicker
+
+Wed Nov  2 15:36:17 MET 2005 user:
+
+	Do not use HTTP/1.1 on lighttpd server
+
+Mon Oct 24 22:19:33 CEST 2005 mikulas:
+
+	Account document.write content to javascript memory quota
+	Print javascript memory in "memory info" dialog window
+
+Mon Oct 24 16:32:40 MET 2005 user:
+
+	Recognise "title" attribute in <LINK> tag
+
+Mon Oct 24 16:23:41 MET 2005 user:
+
+	Accept application/xhtml as html type
+
+Sun Oct 23 03:38:48 cet 2005 mikulas:
+
+	Allow usemap and ismap on images simultaneously
+
+Sat Oct 22 17:16:52 MET 2005 Rezzie <rezzie@telkom.net>:
+
+	Updated Indonesian translation
+
+Fri Oct 21 15:58:56 MET 2005 user:
+
+	&quote;
+
+Thu Oct 20 03:30:48 MET DST 2005 mikulas:
+
+	Special handling for relative URLs beginning with '&' or '?'
+
+Wed Oct 12 13:27:52 MET 2005 Jakub Bogusz <qboosh@pld-linux.org>:
+
+	Updated Polish translation
+
+Tue Oct 11 17:23:26 MET 2005 user:
+
+	An optional retry on internal server errors
+
+Tue Oct 11 03:48:52 MET DST 2005 mikulas:
+
+	Get indenting of TAB character in UTF-8 documents right
+
+Tue Oct 11 02:40:17 MET DST 2005 mikulas:
+
+	Better glob match that does not cause stack overflow
+
+=== RELEASE 2.1pre19 ===
+
+Fri Sep  9 00:37:42 CEST 2005 mikulas:
+
+	Fix crash when directory disappeared while opening it
+
+Tue Sep  6 16:14:26 MET 2005 user:
+
+	HTTP 307 redirect (as equivalent of 302)
+
+Sun Aug 21 19:18:34 MET 2005 user:
+
+	sponsored by Arida Technology (www.arida-technology.com)
+	Keyboard handlers in javascript
+	Inverted text
+
+Tue Aug  9 16:06:38 MET DST 2005 Jakub Bogusz <qboosh@pld-linux.org>:
+
+	Updated Polish translation
+
+Tue Aug  9 16:05:04 MET DST 2005 Jakub Bogusz <qboosh@pld-linux.org>:
+
+	Fixed memory corruption when passing parameters to framebuffer driver
+
+Thu Aug  4 18:11:37 CEST 2005 mikulas:
+
+	Fixed compilation problem without javascript
+
+=== Release 2.1pre18
+
+Sat Jul 30 00:01:55 MET DST 2005 mikulas:
+
+	Fixed reverse numbering of form fields in javascript
+
+Fri Jul 29 22:45:30 MET 2005 user:
+
+	Fixed cursor position in bookmarks after HOME, END, PAGE UP, PAGE DOWN
+
+Thu Jun 23 04:05:45 cet 2005 mikulas:
+
+	<sub>, <sup> and alignment images to top and middle of line
+
+Wed Jun 22 18:15:11 MET 2005 user:
+
+	Implemented <hr> in graphics mode
+
+Mon Jun 20 15:57:00 cet 2005 mikulas:
+
+	Do not make whitechar-elimination on invisible form entries
+
+Sat Jun 18 18:16:24 MET 2005 user:
+
+	Allow '#' in smb files and directories
+
+Fri Jun 17 23:10:24 MET 2005 Simen Graaten <simeng@slarkware.com>:
+
+	Updated Norwegian translation
+
+Mon Jun  6 18:47:37 MET 2005 user:
+
+	Do not respond to unknown authentication methods with basic response
+
+Sun May 29 05:43:58 cet 2005 mikulas:
+
+	Do always use cache when going back
+
+Sun May 22 21:03:16 MET 2005 user:
+
+	Allow '#' in ftp password
+
+Wed May 18 01:18:58 cet 2005 mikulas:
+
+	Allow image map elements without href and only with javascript
+
+Thu May 12 04:15:43 MET 2005 user:
+
+	Fixed crash with -anonymous and "frame at full-screen" in menu
+
+Sun May  8 15:37:22 cet 2005 mikulas:
+
+	Fix lockup with terminal height only 1 or 2 characters
+
+Fri May  6 20:06:50 MET 2005 user:
+
+	Make '*' work in graphics mode too
+	Fixed badly displayed images when image displaying was toggled
+
+Thu Apr 21 21:52:28 cet 2005 mikulas:
+
+	Do not count time that connection waits in queue
+
+Fri Apr 15 17:37:51 MET 2005 user:
+
+	Do not parse <TITLE> inside <SCRIPT>
+
+Sat Apr  2 20:32:01 MET DST 2005 mikulas:
+
+	Workaround for bug in Sun C compiler
+
+Fri Apr  1 00:21:39 MET DST 2005 mikulas:
+
+	Accept &#13; as line break in textarea (fixes bugzilla)
+
+Thu Mar 24 04:06:53 MET 2005 Federico G. Schwindt <fgsch@lodoss.net>:
+
+	Use MD5 functions from libc when available
+
+Mon Mar  7 22:36:45 MET 2005 user:
+
+	Support for another smb client --- smbc by Martin Zlomek
+
+Wed Mar  2 23:39:30 CET 2005 mikulas:
+
+	Fixed crash of javascript with debuglevel<2 (uninitialized memory)
+	Fixed possible touching of data beyond allocated space in javascript
+
+=== Release 2.1pre17
+
+Wed Feb 23 19:46:01 MET 2005 mikulas:
+
+	Correct implementation of non-aggressive cache (i.e. allow more keywords
+	in Cache-Control
+
+Wed Feb 23 18:36:52 MET 2005 mikulas:
+
+	Allow typing only characters valid in current character set into form
+	fields on web
+
+Wed Feb 23 16:31:56 MET 2005 Serge Winitzki <serge at cosmos dot phy dot tufts dot edu>:
+
+	Updated Russian translation
+
+Wed Feb 23 16:25:41 MET 2005 mikulas:
+
+	Allow cookies without a value
+
+Mon Feb 14 13:15:00 MET 2005 user:
+
+	When server returns cookie values as "deleted", delete it
+
+Tue Feb  1 18:22:11 MET 2005 user:
+
+	Fixed non-working find next/previous in view menu
+
+Thu Jan 27 19:09:46 CET 2005 mikulas:
+
+	Fixed wrong prototypes causing compilation problem on MacOS X and some
+	other systems
+
+Thu Jan 27 16:28:35 MET 2005 mikulas:
+
+	Fixed configure failure on Solaris
+
+Thu Jan 27 00:23:09 CET 2005 Brain
+
+	javascript: set form action 
+
+=== Release 2.1pre16
+
+Sat Jan 22 20:27:41 cet 2005 mikulas:
+
+	Fixed empty lines in lists in graphics mode
+
+Sat Jan 22 04:40:28 cet 2005 mikulas:
+
+	On OS/2 use 8.3 temp names, allowing DOS viewers
+
+Sat Jan 22 03:55:08 cet 2005 mikulas:
+
+	Send Accept-Language
+
+Sat Jan 22 02:05:47 MET 2005 user:
+
+	Display is scrolled to see the whole textarea when modifying it
+
+Wed Jan 19 02:57:56 MET 2005 Jakub Bogusz <qboosh@pld-linux.org>:
+
+	Updated Polish translation
+
+Wed Jan 19 01:39:44 MET 2005 mikulas:
+
+	-dump url
+	Completed option documentation in links -h
+
+Sun Jan 16 23:57:58 MET 2005 user:
+
+	Fixed bug in svgalib accelerator (tested for different operations)
+
+Mon Jan 10 23:04:22 MET 2005 mikulas:
+
+	Support for border on framebuffer (use -mode left,top,right,bottom)
+	to set screen border
+
+Sun Jan  2 20:46:18 MET 2005 Dieter <netbsd@sopwith.solgatos.com>:
+
+	Fix warnings on 64-bit machines
+
+Sun Jan  2 20:39:51 MET 2005 Edward Rosten <er258@hermes.cam.ac.uk>:
+
+	Block ad images
+
+Sun Jan  2 18:51:15 cet 2005 mikulas:
+
+	Do not cache redirects if redirect loop is going to happen
+
+Wed Nov 17 15:16:01 MET 2004 user:
+
+	Support for mms:// urls
+
+Tue Nov 16 15:18:55 MET 2004 mikulas:
+
+	Send content-type when uploading files
+
+Tue Nov  9 00:12:05 MET 2004 user:
+
+	^O to go to next form field in braill mode
+
+Sun Oct 31 17:17:53 MET 2004 mikulas:
+
+	Correct jump at tag if it points to position, that moves during loading
+
+Sat Oct 23 22:14:03 MET 2004 user:
+
+	Disallow opening new windows in anonymous mode
+
+Fri Oct 22 22:31:20 MET DST 2004 mikulas:
+
+	Fixed bugs discovered with mangleme:
+	http://lcamtuf.coredump.cx/mangleme/mangle2.cgi
+	memory leak with nested <select multiple name=n> tags
+	integer overflow in frame widths causes an internal error
+	internal error with base url only containing //
+	internal error with base url containing javascript:
+	fixed incorrect generating of title (does not cause crash, but excessive
+		memory allocation)
+	fixed some quadratic algorithms in title displaying
+	internal error with invalid codebase attribute in OBJECT tag
+	fixed quadratic algorithm in menu creating
+
+Fri Oct 22 20:12:05 MET DST 2004 mikulas:
+
+	Cleaned up configure script, wrote some more replacements of non-present
+	functions
+
+Fri Oct 22 20:11:56 MET DST 2004 mikulas:
+
+	Fixed a lot of cases where overflowed integer arithmetic could cause
+	memory allocation corruption
+
+Sat Oct 16 21:38:00 MET 2004 user:
+
+	Allow browsing local and ftp files with '#' in filename
+
+Mon Oct 11 01:26:54 CEST 2004 Karel Karlik <kkar8447@ss1000.ms.mff.cuni.cz>:
+
+	Fixed framebuffer in 15 and 16-bit modes
+
+Wed Oct  6 00:39:27 MET 2004 user:
+
+	Improved parsing of ftp directories in Windows NT format
+
+Sun Oct  3 17:37:32 MET 2004 user:
+
+	Correct reporting of error on ftp directories
+
+Sat Oct  2 04:29:40 MET 2004 user:
+
+	Ctrl-U cuts into clipboard
+
+Fri Oct  1 15:51:37 MET 2004 user:
+
+	Display the whole page when connection to an image stucks
+
+Thu Sep 23 18:47:11 MET 2004 user:
+
+	Resolving of double '..' in references
+
+Fri Sep 10 04:23:24 cet 2004 mikulas:
+
+	Correctly find file extension if '?' and ';' is in ftp file
+
+Fri Sep  3 03:07:52 MET DST 2004 Wojciech Puchar <wojtek@tensor.3miasto.net>:
+
+	Portability fixes for SunOS
+
+Fri Sep  3 02:47:18 MET DST 2004 mikulas:
+
+	Fixed memory leak in http authentication
+
+Wed Sep  1 19:08:46 MET DST 2004 Strahinya Radich <mr99164@alas.matf.bg.ac.yu>:
+
+	Updated Serbian translation
+
+Sun Aug 29 17:43:39 MET DST 2004 mikulas:
+
+	Fix crash when saving options in svgalib due to missing shell
+
+Thu Jul 29 13:03:07 MET 2004 user:
+
+	Allowed dots in extensions (for example "ps.gz")
+
+Sun Jul 25 00:34:04 MET DST 2004 mikulas:
+
+	Allow Ctrl-Z in framebuffer driver
+
+Sat Jul 24 14:56:13 MET DST 2004 mikulas:
+
+	Fixed an error when signal interrupted another syscall
+
+Sat Jul 24 02:15:35 MET 2004 user:
+
+	Fixed bad error codes because of errno modified by signal handler
+
+Fri Jul 23 21:29:22 MET 2004 user:
+
+	Fixed links stuck after Ctrl-Z when one code path lasted more than
+	1 second (because of pagefault, too high cpu load or similar)
+
+Fri Jul 23 20:15:29 MET 2004 user:
+
+	Fixed incorrectly displayed character entities (&) in attributes (img
+	alt, etc.)
+
+Tue Jun 29 03:35:32 MET 2004 user:
+
+	Fixed overflow when accessing local files >= 2G
+
+Mon Jun 28 01:34:45 MET 2004 user:
+
+	Ctrl-K cuts current line
+
+Sat Jun 26 13:54:53 MET DST 2004 mikulas:
+
+	Send Content-Type when uploading files
+
+Sat Jun 26 02:24:32 MET 2004 user:
+
+	y and t move word forward and backward in braille terminal
+
+Sat Jun 26 00:35:17 MET 2004 user:
+
+	Resolve dot-number IP address on systems when gethostbyname and
+	gethostbyaddr can't resolve it
+
+Mon Jun 21 15:02:25 MDT 2004 mpat7421:
+
+	Fixed compilation problems on Irix
+
+Sun Jun 20 18:49:53 MET DST 2004 mikulas:
+
+	Posting of <option> fields in correct charset
+
+Sun Jun 20 15:58:08 MET DST 2004 Sam <sam@frida.fri.utc.sk>:
+
+	SDL graphics driver
+
+Sat Jun 19 18:10:05 MET 2004 user:
+
+	Fixed case when '&' entities or special characters were in ftp or disk
+	filenames
+
+Sat Jun 19 18:09:50 MET 2004 user:
+
+	Fixed compilation problem on AIX
+
+Thu Jun 17 20:32:59 MET DST 2004 mikulas:
+
+	Correct handling of Ctrl-Z when executing user viewer
+
+Fri Jun 11 03:17:20 MET 2004 user:
+
+	Fixed incorrect error handling in smb
+
+Sun Jun  6 03:12:00 MET 2004 user:
+
+	Allow '@' in ftp password in url
+
+Thu Jun  3 22:39:24 MET 2004 user:
+
+	Allow characters >= 128 in ftp filenames
+
+Fri May 28 15:40:35 CEST 2004 mikulas
+
+	Handling URLs in form http://host?params
+
+Mon May 17 17:10:22 MET DST 2004 Serge Winitzki <serge at cosmos dot phy dot tufts dot edu>:
+
+	Updated German and Russian localization
+
 === Release 2.1pre15
 
 Wed Apr 28 17:08:38 CEST 2004 BRain

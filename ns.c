@@ -23,6 +23,9 @@
 #define debug(a) 
 extern long MIN1KEY;
 
+void clearvars(parlist*);  /* prototype */
+
+
 /* Funkce, ktere vyhledavaji v "adresnych prostorech" promenne. Jedna sada
  * ma promenne jenom nachazet, cast z nich kdekoliv, cast z nich jenom
  * lokalne, druha cast z nich ma ty promenne vyrobit (existuje-li dana
@@ -328,10 +331,6 @@ void zrusargy(abuf*co,js_context*context)
 	}else	delarg(co,context);
 }
 
-void add_to_parlist(lns*parent,lns*list);
-
-lns* buildin(char*,js_id_name **,plns*,js_context*);
-
 plns * newnamespace(abuf*jmena,abuf*hod,js_context*context)
 {	plns * nns=js_mem_alloc(sizeof(plns));
 	lns*p,*po;
@@ -500,7 +499,7 @@ static inline lns* cloklookup(long key,plns*pns,js_context*context)
 	else	return 0;
 }
 
-inline lns* cllookup(char* retezec,js_id_name **names,plns*lnamespace,js_context*context)
+lns* cllookup(char* retezec,js_id_name **names,plns*lnamespace,js_context*context)
 {       long klic,i;
 	js_id_name*lastname;
 	/* We acquire a key of variable: */
@@ -516,6 +515,16 @@ inline lns* cllookup(char* retezec,js_id_name **names,plns*lnamespace,js_context
 			return 0;
 	} else	return 0;
 	return cloklookup(klic,lnamespace,context);
+}
+
+char *key_2_name(long klic, js_context *context)
+{
+	js_id_name *nm = context->namespace[klic & (HASHNUM - 1)];
+	while (nm) {
+		if (nm->klic == klic / HASHNUM) return nm->jmeno;
+		nm = nm->next;
+	}
+	return NULL;
 }
 
 void add_to_parlist(lns*parent,lns*list)

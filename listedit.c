@@ -182,7 +182,25 @@ long last_mouse_y;
 	#define sirka_scrollovadla 0
 #endif
 
-
+/* prototypes */
+int draw_bfu_element(struct terminal *, int, int, unsigned, long, long, unsigned char, unsigned char);
+struct list *next_in_tree(struct list_description *, struct list *);
+struct list *prev_in_tree(struct list_description *, struct list *);
+void list_insert_behind_item(struct dialog_data *, void *, void *, struct list_description *);
+void list_copy_item(struct dialog_data *, void *, void *, struct list_description *);
+int list_item_add(struct dialog_data *, struct dialog_item_data *);
+int list_folder_add(struct dialog_data *, struct dialog_item_data *);
+int list_item_edit(struct dialog_data *, struct dialog_item_data *);
+int list_item_move(struct dialog_data *, struct dialog_item_data *);
+int list_item_unselect(struct dialog_data *, struct dialog_item_data *);
+int list_item_button(struct dialog_data *, struct dialog_item_data *);
+int is_empty_dir(struct list_description *, struct list *);
+int list_item_delete(struct dialog_data *, struct dialog_item_data *);
+void redraw_list_line(struct terminal *, void *);
+void scroll_list(struct terminal *, void *);
+int list_event_handler(struct dialog_data *, struct event *);
+void create_list_window_fn(struct dialog_data *);
+void close_list_window(struct dialog_data *);
 
 
 /* This function uses these defines from setup.h:
@@ -367,6 +385,9 @@ struct redraw_data
 
 
 void redraw_list(struct terminal *term, void *bla);
+void list_find_next(struct redraw_data *, int);
+void list_search_for_back(struct redraw_data *, unsigned char *);
+void list_search_for(struct redraw_data *, unsigned char *);
 
 
 /* returns next visible item in tree list */
@@ -891,14 +912,12 @@ int list_item_delete(struct dialog_data *dlg,struct dialog_item_data *useless)
 	if (item==(ld->list)||list_empty(*item))return 0;  /* head or empty list */
 	
 	narez=mem_alloc(sizeof(struct ve_skodarne_je_jeste_vetsi_narez));
-	if (!narez)return 1;
 	narez->ld=ld;narez->item=item;narez->dlg=dlg;
 
 	txt=ld->type_item(term, item,0);
 	if (!txt)
 	{
 		txt=mem_alloc(sizeof(unsigned char));
-		if (!txt)internal("Cannot allocate memory.\n");
 		*txt=0;
 	}
 
@@ -983,7 +1002,6 @@ void redraw_list(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 
@@ -1060,7 +1078,6 @@ void redraw_list(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 
@@ -1161,7 +1178,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 
@@ -1202,7 +1218,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 			if (!term->spec->block_cursor || term->spec->braille) set_cursor(term, dlg->x + DIALOG_LB + x, y, dlg->x + DIALOG_LB + x, y);
@@ -1218,6 +1233,7 @@ void redraw_list_line(struct terminal *term, void *bla)
 		}
 
 		/* starou radku musim prekreslit celou, protoze ji BFU mohlo oznacit */
+		if (!direction) goto skip_old_1;
 		if (ld->type)	/* tree */
 		{
 			unsigned char *txt;
@@ -1234,7 +1250,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 
@@ -1278,7 +1293,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 			if (!txt)
 			{
 				txt=mem_alloc(sizeof(unsigned char));
-				if (!txt)internal("Cannot allocate memory.\n");
 				*txt=0;
 			}
 
@@ -1291,6 +1305,7 @@ void redraw_list_line(struct terminal *term, void *bla)
 			set_line_color(term,dlg->x+DIALOG_LB+x,y,w-x,COLOR_MENU);
 			mem_free(txt);
 		}
+		skip_old_1:;
 #ifdef G
 	}
 	else
@@ -1313,7 +1328,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 		if (!txt)
 		{
 			txt=mem_alloc(sizeof(unsigned char));
-			if (!txt)internal("Cannot allocate memory.\n");
 			*txt=0;
 		}
 
@@ -1355,6 +1369,7 @@ void redraw_list_line(struct terminal *term, void *bla)
 		term->dev->drv->set_clip_area(term->dev,&old_area);
 		mem_free(txt);
 		
+		if (!direction) goto skip_old_2;
 		n=0;
 		x=0;
 		/* previous/next */
@@ -1383,7 +1398,6 @@ void redraw_list_line(struct terminal *term, void *bla)
 		if (!txt)
 		{
 			txt=mem_alloc(sizeof(unsigned char));
-			if (!txt)internal("Cannot allocate memory.\n");
 			*txt=0;
 		}
 
@@ -1406,6 +1420,7 @@ void redraw_list_line(struct terminal *term, void *bla)
 		term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,bg_color);
 		term->dev->drv->set_clip_area(term->dev,&old_area);
 		mem_free(txt);
+		skip_old_2:;
 #endif
 	}
 }
@@ -1584,7 +1599,7 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 		{
 			struct redraw_data *r;
 
-			if (!(r=mem_alloc(sizeof(struct redraw_data)))) return EVENT_NOT_PROCESSED;
+			r=mem_alloc(sizeof(struct redraw_data));
 			r->ld=ld;
 			r->dlg=dlg;
 
@@ -1595,7 +1610,7 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 		{
 			struct redraw_data *r;
 
-			if (!(r=mem_alloc(sizeof(struct redraw_data)))) return EVENT_NOT_PROCESSED;
+			r=mem_alloc(sizeof(struct redraw_data));
 			r->ld=ld;
 			r->dlg=dlg;
 
@@ -1663,7 +1678,7 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
-		if (ev->x==KBD_HOME)
+		if (ev->x==KBD_HOME || (upcase(ev->x) == 'A' && ev->y & KBD_CTRL))
 		{
 			if (ld->current_pos==ld->list)return EVENT_PROCESSED;  /* already on the top */
 			ld->win_offset=ld->list;
@@ -1671,9 +1686,10 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			ld->win_pos=0;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
-		if (ev->x==KBD_END)
+		if (ev->x==KBD_END || (upcase(ev->x) == 'E' && ev->y & KBD_CTRL))
 		{
 			int a;
 
@@ -1685,9 +1701,10 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			ld->win_pos=a-1;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
-		if (ev->x==KBD_PAGE_UP)
+		if (ev->x==KBD_PAGE_UP || (upcase(ev->x) == 'B' && ev->y & KBD_CTRL))
 		{
 			int a;
 
@@ -1700,9 +1717,10 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			if (a<ld->n_items){ld->current_pos=ld->win_offset;ld->win_pos=0;}
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
-		if (ev->x==KBD_PAGE_DOWN)
+		if (ev->x==KBD_PAGE_DOWN || (upcase(ev->x) == 'F' && ev->y & KBD_CTRL))
 		{
 			int a;
 			struct list*p=ld->win_offset;
@@ -1716,6 +1734,7 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				ld->win_pos=a;
 				rd.n=0;
 				draw_to_window(dlg->win,redraw_list,&rd);
+				draw_to_window(dlg->win,redraw_list_line,&rd);
 				return EVENT_PROCESSED;
 			}
 			/* here is whole screen only - the window was full before pressing the page-down key */
@@ -1729,6 +1748,7 @@ int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			if (a<ld->n_items){ld->current_pos=prev_in_tree(ld,ld->list);ld->win_pos=ld->n_items-1;}
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
 		break;
@@ -2034,8 +2054,7 @@ int create_list_window(
 	if (ld->button_fn)a++;
 	if (ld->type==1)a++;
 
-	if (!(d = mem_alloc(sizeof(struct dialog) + a * sizeof(struct dialog_item)))) return 1;
-	memset(d, 0, sizeof(struct dialog) + a * sizeof(struct dialog_item));
+	d = mem_calloc(sizeof(struct dialog) + a * sizeof(struct dialog_item));
 	
 	d->title=TEXT(ld->window_title);
 	d->fn=create_list_window_fn;

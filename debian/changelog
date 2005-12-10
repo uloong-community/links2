@@ -1,3 +1,58 @@
+links2 (2.1pre20-1) unstable; urgency=low
+
+  * New upstream version.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Sat, 10 Dec 2005 16:57:42 +0100
+
+links2 (2.1pre19-1) unstable; urgency=low
+
+  * New upstream version.
+  * Use update-alternatives system. (closes: #334905)
+  * Added an xlinks2 wrapper. (closes: #261748)
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Sun, 20 Nov 2005 14:25:00 +0100
+
+links2 (2.1pre18-2) unstable; urgency=low
+
+  * Fix build-depends. (Closes: #327494)
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Thu, 15 Sep 2005 23:34:23 +0200
+
+links2 (2.1pre18-1) unstable; urgency=low
+
+  * New upstream version.
+  * Rebuild for the latest libdirectfb depends. (Closes: #326418)
+  * Bump standards version.
+  * Update build depends.
+  * Removed patch of #308470, since it's available for hurd-i386 now.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Sat,  3 Sep 2005 10:11:41 +0200
+
+links2 (2.1pre16-2) unstable; urgency=low
+
+  * Applied patch to fix FTBFS on hurd-i386. (Closes: #308470)
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Tue, 10 May 2005 21:41:18 +0200
+
+links2 (2.1pre16-1) unstable; urgency=low
+
+  * New upstream version. (Closes: #267686)
+  * Fixed debian/copyright.
+  * Added support for libsvga1-dev (on i386 and amd64).
+  * Added libdirectfb-dev.
+  * Removed --without-svgalib from debian/rules.
+  * Updated debian/docs, added README.Debian about svgalib.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Mon, 24 Jan 2005 22:53:45 +0100
+
+links2 (2.1pre15-4) unstable; urgency=low
+
+  * Applied patch to fix FTBFS on kfreebsd-gnu. (Closes: #276592)
+  * Added www-browser provides.
+  * Added menu icon.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Sat, 22 Jan 2005 18:25:35 +0100
+
 links2 (2.1pre15-3) unstable; urgency=medium
 
   * Updated for libtiff4-dev

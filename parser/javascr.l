@@ -81,6 +81,11 @@ js_context * js_context_ptr;
 extern vrchol*js_strom;
 extern vrchol*js_last;
 
+int mygetc(FILE *);
+int myungetc(int, FILE *);
+long civilize(char*);
+int f(void);
+
 int mygetc(FILE *stream)
 {	int i=EOF;
 	if(js_get_char<=js_get_char_upto)i=*js_get_char++;
@@ -109,7 +114,7 @@ long civilize(char* string)
 	int i=0,j=0,k;
 	while(string[i])
 	{	while(string[i]&&string[i]!='\\') { result[j++]=string[i++];}
-		if(string[i])
+		if(string[i]&&string[i+1])
 		{	switch(string[++i])
 			{	case 'n':
 				case 'r':
@@ -136,7 +141,7 @@ long civilize(char* string)
 		}
 	}
 	result[j]='\0';
-	if(j>strlen(string))internal("Strilim do pameti!\n");
+	if((size_t)j>strlen(string))internal("Strilim do pameti!\n");
 	js_mem_free(string);
 	return (long) result;
 }
@@ -504,6 +509,7 @@ int f(void){return 0;}
    je, jestli ne, tak dojdeme na konec, pak zname posledniho a za nej to
    povesime
 */
+	if ((unsigned)yyleng >= MAXINT) overalloc();
 	retezec=(char*)js_mem_alloc(yyleng+1);
 	for(j=0;j<yyleng;j++)retezec[j]=yytext[j];
 	retezec[j]=0;
@@ -541,6 +547,7 @@ int f(void){return 0;}
 	}
 
 /*	yylval=(long)js_mem_alloc(sizeof(js_id_name));
+	if ((unsigned)yyleng >= MAXINT) overalloc();
 	(((js_id_name*)yylval)->jmeno)=retezec=(char*)js_mem_alloc(yyleng+1);
 	(((js_id_name*)yylval)->next)=0;/nema dosud naslednika/
 	for(j=0;j<yyleng;j++)retezec[j]=yytext[j];
@@ -563,7 +570,8 @@ int f(void){return 0;}
 	}
 
 <INITIAL>\/([^\\\/\*\n\r]|\\[^\n\r])([^\n\r\/\\]|\\[^\n\r])*\/[A-Za-z0-9\_\$]*	{
-	j=1;	rawstr=js_mem_alloc(yyleng-1);	while(j<(yyleng-1)){rawstr[j-1]=yytext[j];j++;}
+	if ((unsigned)yyleng >= MAXINT) overalloc();
+	j=0;	rawstr=js_mem_alloc(yyleng+1);	while(j<(yyleng+1)){rawstr[j]=yytext[j];j++;}
 	rawstr[j-1]=0;
 	yylval=civilize(rawstr);
 #ifdef DEBUZIM
@@ -574,6 +582,7 @@ int f(void){return 0;}
 }
 
 <*>('((\\.)|(\\([ \t]*)((\r)|(\n)|(\r\n)))|[^\\\'])*')		{/*RETEZCOVY LITERAL*/
+	if ((unsigned)yyleng >= MAXINT) overalloc();
 		j=1;	rawstr=js_mem_alloc(yyleng-1);	while(j<(yyleng-1)){rawstr[j-1]=yytext[j];j++;}
 		rawstr[j-1]=0;/*konec stringu, spadla klec!*/
 		yylval=civilize(rawstr);
@@ -585,6 +594,7 @@ int f(void){return 0;}
 }
 
 <*>(\"((\\.)|(\\([ \t]*)((\r)|(\n)|(\r\n)))|[^\\\"])*\")	{
+	if ((unsigned)yyleng >= MAXINT) overalloc();
 		j=1;	rawstr=js_mem_alloc(yyleng-1);	while(j<(yyleng-1)){rawstr[j-1]=yytext[j];j++;}
 		rawstr[j-1]=0;
 		yylval=civilize(rawstr); 
@@ -626,7 +636,6 @@ int f(void){return 0;}
 a (f)ungetc, aby to fungovalo. js_create_context a js_destroy_context budou
 jinde.*/
 
-extern vrchol*js_strom;
 static vrchol*pom_js_strom;
 vrchol* previous;/*Tady se bude ukladat pointer na posledni allokovany kus stromu*/
 
@@ -649,7 +658,9 @@ void js_execute_code(js_context* context,unsigned char * code,int len, void (*ca
 	context->callback=callback;
 	js_context_ptr=context;
         if(context->code)
-        {       pomstr=js_mem_alloc(context->codelen+len+1);
+        {       if ((unsigned)context->codelen + (unsigned)len > MAXINT - 1) overalloc();
+		if ((unsigned)context->codelen + (unsigned)len < (unsigned)context->codelen) overalloc();
+		pomstr=js_mem_alloc(context->codelen+len+1);
                 strncpy(pomstr,context->code,context->codelen);
                 pomstr[context->codelen]='\0';
                 strncat(pomstr,code,len);
@@ -657,7 +668,8 @@ void js_execute_code(js_context* context,unsigned char * code,int len, void (*ca
                 js_mem_free(context->code);
                 context->code=pomstr;
                 pomstr=0;
-        }else { context->code=js_mem_alloc(len+1);
+        }else { if ((unsigned)len >= MAXINT) overalloc();
+		context->code=js_mem_alloc(len+1);
                 strncpy(context->code,code,len);
                 context->code[len]='\0';
         }
@@ -696,10 +708,12 @@ Tadyhle prolezeme vsechny funkce a zapamatujeme si, kam s nimi.*/
 	}
 	context->current=js_strom;
 
-	/* odsud se zadne upcally voalt nemuzou. muzou se volat az z funkce js_do_code volane z nuloveho timeru   !!! Mikulasova sekce !!! */
+	/* odsud se zadne upcally volat nemuzou. muzou se volat az z funkce js_do_code volane z nuloveho timeru   !!! Mikulasova sekce !!! */
 /*        if (context->t != -1) internal("there is already code executing in this context");*/
 /*	if(context->code)
-	{	pomstr=js_mem_alloc(context->codelen+len+1);
+        {       if ((unsigned)context->codelen + (unsigned)len > MAXINT - 1) overalloc();
+		if ((unsigned)context->codelen + (unsigned)len < (unsigned)context->codelen) overalloc();
+		pomstr=js_mem_alloc(context->codelen+len+1);
 		strncpy(pomstr,context->code,context->codelen);
 		pomstr[context->codelen]='\0';
 		strncat(pomstr,code,len);
@@ -707,7 +721,8 @@ Tadyhle prolezeme vsechny funkce a zapamatujeme si, kam s nimi.*/
 		js_mem_free(context->code);
 		context->code=pomstr;
 		pomstr=0;
-	}else {	context->code=js_mem_alloc(len+1);
+	}else {	if ((unsigned)len >= MAXINT) overalloc();
+		context->code=js_mem_alloc(len+1);
 		strncpy(context->code,code,len);
 		context[code]='\0';
 	}
