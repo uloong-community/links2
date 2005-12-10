@@ -5,15 +5,100 @@
 
 #include "links.h"
 
-void open_in_new_window(struct terminal *term, void (*xxx)(struct terminal *, void (*)(struct terminal *, unsigned char *, unsigned char *), struct session *ses), struct session *ses);
 void send_open_in_new_xterm_target(struct terminal *term, void (*open_window)(struct terminal *term, unsigned char *, unsigned char *), struct session *ses);
+
+void copy_vs(struct view_state *, struct view_state *);
+void add_event_desc(unsigned char **, int *, unsigned char *, unsigned char *);
+void set_link(struct f_data_c *);
+int find_tag(struct f_data *, unsigned char *);
+int comp_links(struct link *, struct link *);
+void draw_link(struct terminal *, struct f_data_c *, int);
+void free_link(struct f_data_c *);
+void clear_link(struct terminal *, struct f_data_c *);
+int get_range(struct f_data *, int, int, int, struct search **, struct search **);
+int is_in_range(struct f_data *, int, int, unsigned char *, int *, int *);
+void get_searched(struct f_data_c *, struct point **, int *);
+void draw_searched(struct terminal *, struct f_data_c *);
+void draw_current_link(struct terminal *, struct f_data_c *);
+struct link *get_first_link(struct f_data_c *);
+struct link *get_last_link(struct f_data_c *);
+void init_ctrl(struct form_control *, struct form_state *);
+void draw_form_entry(struct terminal *, struct f_data_c *, struct link *);
+
+void x_draw_form_entry(struct session *, struct f_data_c *, struct link *);
+void draw_forms(struct terminal *, struct f_data_c *);
+void set_xchar(struct terminal *, int, int, unsigned);
+void draw_frame_lines(struct terminal *, struct frameset_desc *, int, int);
+void clr_xl(struct f_data_c *);
+void draw_doc_c(struct terminal *, struct f_data_c *);
+void draw_fd_nrd(struct f_data_c *);
+int in_viewx(struct f_data_c *, struct link *);
+int in_viewy(struct f_data_c *, struct link *);
+int in_view(struct f_data_c *, struct link *);
+int next_in_view(struct f_data_c *, int, int, int (*)(struct f_data_c *, struct link *), void (*)(struct f_data_c *, struct link *));
+void page_down(struct session *, struct f_data_c *, int);
+void page_up(struct session *, struct f_data_c *, int);
+void down(struct session *, struct f_data_c *, int);
+void up(struct session *, struct f_data_c *, int);
+void hscroll(struct session *, struct f_data_c *, int);
+void right(struct session *, struct f_data_c *, int);
+void left(struct session *, struct f_data_c *, int);
+int get_at_pos(struct f_data *, int, int);
+void cursor_word(struct session *, struct f_data_c *, int);
+void cursor_word_back(struct session *, struct f_data_c *, int);
+void cursor_home(struct session *, struct f_data_c *, int);
+void cursor_end(struct session *, struct f_data_c *, int);
+void br_next_link(struct session *, struct f_data_c *, int);
+void br_prev_link(struct session *, struct f_data_c *, int);
+void home(struct session *, struct f_data_c *, int);
+void x_end(struct session *, struct f_data_c *, int);
+int has_form_submit(struct f_data *, struct form_control *);
+void free_succesful_controls(struct list_head *);
+unsigned char *encode_textarea(unsigned char *);
+void get_succesful_controls(struct f_data_c *, struct form_control *, struct list_head *);
+unsigned char *strip_file_name(unsigned char *);
+void encode_string(unsigned char *, unsigned char **, int *);
+void encode_controls(struct list_head *, unsigned char **, int *, int, int);
+void encode_multipart(struct session *, struct list_head *, unsigned char **, int *, unsigned char *, int, int);
+unsigned char *get_link_url(struct session *, struct f_data_c *, struct link *, int *);
+struct menu_item *clone_select_menu(struct menu_item *);
+void free_select_menu(struct menu_item *);
+void back(struct session *, struct f_data_c *, int);
+void set_form_position(struct f_data_c *, struct link *, struct event *);
+int textarea_adjust_viewport(struct f_data_c *fd, struct link *l);
+void set_br_pos(struct f_data_c *, struct link *);
+int point_intersect(struct point *, int, struct point *, int);
+int find_next_link_in_search(struct f_data_c *, int);
+void rep_ev(struct session *, struct f_data_c *, void (*)(struct session *, struct f_data_c *, int), int);
+struct link *choose_mouse_link(struct f_data_c *, struct event *);
+void goto_link_number(struct session *, unsigned char *);
+int frame_ev(struct session *, struct f_data_c *, struct event *);
+int event_catchable(struct event *ev);
+int call_keyboard_event(struct f_data_c *fd, unsigned char *code, struct event *ev);
+int send_to_frame(struct session *, struct event *);
+void do_mouse_event(struct session *, struct event *);
+void send_enter(struct terminal *, void *, struct session *);
+void send_download_image(struct terminal *, void *, struct session *);
+void send_download(struct terminal *, void *, struct session *);
+void send_submit(struct terminal *, void *, struct session *);
+void send_reset(struct terminal *, void *, struct session *);
+void copy_link_location(struct terminal *, void *, struct session *);
+void send_open_in_new_xterm(struct terminal *, void (*)(struct terminal *, unsigned char *, unsigned char *), struct session *);
+void send_image(struct terminal *, void *, struct session *);
+void save_formatted(struct session *, unsigned char *);
+unsigned char *print_current_titlex(struct f_data_c *, int);
+unsigned char *print_current_linkx(struct f_data_c *, struct terminal *);
+unsigned char *print_current_linkx_plus(struct f_data_c *, struct terminal *);
+void scroll(struct session *, struct f_data_c *, int);
+
 
 struct view_state *create_vs(void)
 {
 	struct view_state *vs;
-	if (!(vs = mem_calloc(sizeof(struct view_state)))) return NULL;
+	vs = mem_calloc(sizeof(struct view_state));
 	vs->refcount = 1;
 	vs->current_link = -1;
+	vs->orig_link = -1;
 	vs->frame_pos = -1;
 	vs->plain = -1;
 	vs->form_info = DUMMY;
@@ -35,12 +120,12 @@ void destroy_vs(struct view_state *vs)
 
 void copy_vs(struct view_state *dst, struct view_state *src)
 {
+	int i;
 	memcpy(dst, src, sizeof(struct view_state));
-	if ((dst->form_info = mem_alloc(src->form_info_len * sizeof(struct form_state)))) {
-		int i;
-		memcpy(dst->form_info, src->form_info, src->form_info_len * sizeof(struct form_state));
-		for (i = 0; i < src->form_info_len; i++) if (src->form_info[i].value) dst->form_info[i].value = stracpy(src->form_info[i].value);
-	}
+	if ((unsigned)src->form_info_len > MAXINT / sizeof(struct form_state)) overalloc();
+	dst->form_info = mem_alloc(src->form_info_len * sizeof(struct form_state));
+	memcpy(dst->form_info, src->form_info, src->form_info_len * sizeof(struct form_state));
+	for (i = 0; i < src->form_info_len; i++) if (src->form_info[i].value) dst->form_info[i].value = stracpy(src->form_info[i].value);
 }
 
 #ifdef JS
@@ -95,20 +180,51 @@ void copy_js_event_spec(struct js_event_spec **target, struct js_event_spec *sou
 	*target = NULL;
 	if (!source) return;
 	create_js_event_spec(target);
-	if (!((t = *target))) return;
-	copy_string(&t->move_code, source->move_code);
-	copy_string(&t->over_code, source->over_code);
-	copy_string(&t->out_code, source->out_code);
-	copy_string(&t->down_code, source->down_code);
-	copy_string(&t->up_code, source->up_code);
-	copy_string(&t->click_code, source->click_code);
-	copy_string(&t->dbl_code, source->dbl_code);
-	copy_string(&t->blur_code, source->blur_code);
-	copy_string(&t->focus_code, source->focus_code);
-	copy_string(&t->change_code, source->change_code);
-	copy_string(&t->keypress_code, source->keypress_code);
-	copy_string(&t->keyup_code, source->keyup_code);
-	copy_string(&t->keydown_code, source->keydown_code);
+	t = *target;
+	t->move_code = stracpy(source->move_code);
+	t->over_code = stracpy(source->over_code);
+	t->out_code = stracpy(source->out_code);
+	t->down_code = stracpy(source->down_code);
+	t->up_code = stracpy(source->up_code);
+	t->click_code = stracpy(source->click_code);
+	t->dbl_code = stracpy(source->dbl_code);
+	t->blur_code = stracpy(source->blur_code);
+	t->focus_code = stracpy(source->focus_code);
+	t->change_code = stracpy(source->change_code);
+	t->keypress_code = stracpy(source->keypress_code);
+	t->keyup_code = stracpy(source->keyup_code);
+	t->keydown_code = stracpy(source->keydown_code);
+}
+
+static inline int copy_string(unsigned char **dest, unsigned char *src)
+{
+	if (!src) return 0;
+	if (*dest) {
+		if (!strcmp(src, *dest)) return 0;
+		mem_free(*dest);
+	}
+	*dest = stracpy(src);
+	return 1;
+}
+
+int join_js_event_spec(struct js_event_spec **target, struct js_event_spec *source)
+{
+	if (!source) return 0;
+	create_js_event_spec(target);
+	return
+	copy_string(&(*target)->move_code, source->move_code) |
+	copy_string(&(*target)->over_code, source->over_code) |
+	copy_string(&(*target)->out_code, source->out_code) |
+	copy_string(&(*target)->down_code, source->down_code) |
+	copy_string(&(*target)->up_code, source->up_code) |
+	copy_string(&(*target)->click_code, source->click_code) |
+	copy_string(&(*target)->dbl_code, source->dbl_code) |
+	copy_string(&(*target)->blur_code, source->blur_code) |
+	copy_string(&(*target)->focus_code, source->focus_code) |
+	copy_string(&(*target)->change_code, source->change_code) |
+	copy_string(&(*target)->keypress_code, source->keypress_code) |
+	copy_string(&(*target)->keyup_code, source->keyup_code) |
+	copy_string(&(*target)->keydown_code, source->keydown_code);
 }
 
 void add_event_desc(unsigned char **str, int *l, unsigned char *fn, unsigned char *desc)
@@ -160,6 +276,11 @@ void copy_js_event_spec(struct js_event_spec **target, struct js_event_spec *sou
 {
 }
 
+int join_js_event_spec(struct js_event_spec **target, struct js_event_spec *source)
+{
+	return 0;
+}
+
 unsigned char *print_js_event_spec(struct js_event_spec *j)
 {
 	return stracpy("");
@@ -171,12 +292,12 @@ static inline int c_in_view(struct f_data_c *);
 void set_pos_x(struct f_data_c *, struct link *);
 void set_pos_y(struct f_data_c *, struct link *);
 void find_link(struct f_data_c *, int, int);
-void next_frame(struct session *, int);
 void update_braille_link(struct f_data_c *f);
 
 void check_vs(struct f_data_c *f)
 {
 	struct view_state *vs = f->vs;
+	int ovx, ovy, ol, obx, oby;
 	if (f->f_data->frame_desc) {
 		struct f_data_c *ff;
 		int n = 0;
@@ -185,6 +306,11 @@ void check_vs(struct f_data_c *f)
 		if (vs->frame_pos >= n) vs->frame_pos = n - 1;
 		return;
 	}
+	ovx = f->vs->orig_view_posx;
+	ovy = f->vs->orig_view_pos;
+	ol = f->vs->orig_link;
+	obx = f->vs->orig_brl_x;
+	oby = f->vs->orig_brl_y;
 	if (vs->current_link >= f->f_data->nlinks) vs->current_link = f->f_data->nlinks - 1;
 	if (!F) {
 		if (vs->current_link != -1 && !c_in_view(f)) {
@@ -194,12 +320,23 @@ void check_vs(struct f_data_c *f)
 		if (vs->current_link == -1) find_link(f, 1, 0);
 		if (f->ses->term->spec->braille) {
 			if (vs->brl_x >= f->f_data->x) vs->brl_x = f->f_data->x - 1;
-			if (vs->brl_x < 0) vs->brl_x = 0;
+			if (vs->brl_x >= vs->view_posx + f->xw) vs->brl_x = vs->view_posx + f->xw - 1;
+			if (vs->brl_x < vs->view_posx) vs->brl_x = vs->view_posx;
 			if (vs->brl_y >= f->f_data->y) vs->brl_y = f->f_data->y - 1;
-			if (vs->brl_y < 0) vs->brl_y = 0;
+			if (vs->brl_y >= vs->view_pos + f->yw) vs->brl_y = vs->view_pos + f->yw - 1;
+			if (vs->brl_y < vs->view_pos) vs->brl_y = vs->view_pos;
 			update_braille_link(f);
 		}
+#ifdef G
+	} else {
+		/*if (vs->current_link >= 0 && !is_link_in_view(f, vs->current_link)) vs->current_link = -1;*/
+#endif
 	}
+	f->vs->orig_view_posx = ovx;
+	f->vs->orig_view_pos = ovy;
+	if (!f->ses->term->spec->braille) f->vs->orig_link = ol;
+	f->vs->orig_brl_x = obx;
+	f->vs->orig_brl_y = oby;
 }
 
 void set_link(struct f_data_c *f)
@@ -224,14 +361,20 @@ void sort_links(struct f_data *f)
 {
 	int i;
 	if (F) return;
+	/*if (F) goto skip_sort;*/
 	if (f->nlinks) qsort(f->links, f->nlinks, sizeof(struct link), (void *)comp_links);
-	if (!(f->lines1 = mem_alloc(f->y * sizeof(struct link *)))) return;
-	if (!(f->lines2 = mem_alloc(f->y * sizeof(struct link *)))) {
-		mem_free(f->lines1);
-		return;
-	}
-	memset(f->lines1, 0, f->y * sizeof(struct link *));
-	memset(f->lines2, 0, f->y * sizeof(struct link *));
+	/*
+	skip_sort:
+	mem_free(f->link_events);
+	if ((unsigned)f->nlinks > MAXINT / sizeof(struct js_event_spec *)) overalloc();
+	f->link_events = mem_alloc(f->nlinks * sizeof(struct js_event_spec *));
+	f->nlink_events = f->nlinks;
+	for (i = 0; i < f->nlinks; i++) copy_js_event_spec(&f->link_events[i], f->links[i].js_event);
+	if (F) return;
+	*/
+	if ((unsigned)f->y > MAXINT / sizeof(struct link *)) overalloc();
+	f->lines1 = mem_calloc(f->y * sizeof(struct link *));
+	f->lines2 = mem_calloc(f->y * sizeof(struct link *));
 	for (i = 0; i < f->nlinks; i++) {
 		int p, q, j;
 		struct link *link = &f->links[i];
@@ -306,12 +449,8 @@ struct line_info *format_text(unsigned char *text, int width, int wrap)
 			sk = 1;
 			put:
 			if (!(lnn & (ALLOC_GR-1))) {
-				struct line_info *_ln;
-				if (!(_ln = mem_realloc(ln, (lnn + ALLOC_GR) * sizeof(struct line_info)))) {
-					mem_free(ln);
-					return NULL;
-				}
-				ln = _ln;
+				if ((unsigned)lnn > MAXINT / sizeof(struct line_info) - ALLOC_GR) overalloc();
+				ln = mem_realloc(ln, (lnn + ALLOC_GR) * sizeof(struct line_info));
 			}
 			ln[lnn].st = b;
 			ln[lnn++].en = text;
@@ -408,7 +547,8 @@ void draw_link(struct terminal *t, struct f_data_c *scr, int l)
 				if (fs) q = _area_cursor(link->form, fs);
 				/*else internal("link has no form control");*/
 			}
-			if (!(scr->link_bg = mem_alloc(link->n * sizeof(struct link_bg)))) return;
+			if ((unsigned)link->n > MAXINT / sizeof(struct link_bg)) overalloc();
+			scr->link_bg = mem_alloc(link->n * sizeof(struct link_bg));
 			scr->link_bg_n = link->n;
 			for (i = 0; i < link->n; i++) {
 				int x = link->pos[i].x + xp - vx;
@@ -533,9 +673,8 @@ void get_searched(struct f_data_c *scr, struct point **pt, int *pl)
 				co = ((co >> 3) & 0x0700) | ((co << 3) & 0x3800);
 				set_color(t, x, y, co);*/
 				if (!(len & (ALLOC_GR - 1))) {
-					struct point *npt;
-					if (!(npt = mem_realloc(points, sizeof(struct point) * (len + ALLOC_GR)))) continue;
-					points = npt;
+					if ((unsigned)len > MAXINT / sizeof(struct point) - ALLOC_GR) overalloc();
+					points = mem_realloc(points, sizeof(struct point) * (len + ALLOC_GR));
 				}
 				points[len].x = s1[i].x + j;
 				points[len++].y = s1[i].y;
@@ -645,8 +784,8 @@ struct form_state *find_form_state(struct f_data_c *f, struct form_control *form
 	int n = form->g_ctrl_num;
 	if (n < vs->form_info_len) fs = &vs->form_info[n];
 	else {
-		if (!(fs = mem_realloc(vs->form_info, (n + 1) * sizeof(struct form_state))))
-			return NULL;
+		if ((unsigned)n > MAXINT / sizeof(struct form_state) - 1) overalloc();
+		fs = mem_realloc(vs->form_info, (n + 1) * sizeof(struct form_state));
 		vs->form_info = fs;
 		memset(fs + vs->form_info_len, 0, (n + 1 - vs->form_info_len) * sizeof(struct form_state));
 		vs->form_info_len = n + 1;
@@ -694,7 +833,7 @@ void draw_form_entry(struct terminal *t, struct f_data_c *f, struct link *l)
 			x = l->pos[0].x + xp - vx; y = l->pos[0].y + yp - vy;
 			for (i = 0; i < form->size; i++, x++)
 				if (x >= xp && y >= yp && x < xp+xw && y < yp+yw) {
-					if (fs->value && i >= -fs->vpos && i < strlen(fs->value) - fs->vpos) set_only_char(t, x, y, form->type != FC_PASSWORD ? fs->value[i + fs->vpos] : '*');
+					if (fs->value && i >= -fs->vpos && (size_t)i < strlen(fs->value) - fs->vpos) set_only_char(t, x, y, form->type != FC_PASSWORD ? fs->value[i + fs->vpos] : '*');
 					else set_only_char(t, x, y, '_');
 				}
 			break;
@@ -761,6 +900,9 @@ struct xdfe {
 	struct f_data_c *f;
 	struct link *l;
 };
+
+/* prototypes */
+void y_draw_form_entry(struct terminal *, struct xdfe *);
 
 void y_draw_form_entry(struct terminal *t, struct xdfe *x)
 {
@@ -831,6 +973,12 @@ void draw_frame_lines(struct terminal *t, struct frameset_desc *fsd, int xp, int
 	}
 }
 
+void set_brl_cursor(struct terminal *t, struct f_data_c *scr)
+{
+	set_cursor(t, scr->xp + scr->vs->brl_x - scr->vs->view_posx, scr->yp + scr->vs->brl_y - scr->vs->view_pos, scr->xp + scr->vs->brl_x - scr->vs->view_posx, scr->yp + scr->vs->brl_y - scr->vs->view_pos);
+	set_window_ptr(scr->ses->win, scr->xp + scr->vs->brl_x - scr->vs->view_posx, scr->yp + scr->vs->brl_y - scr->vs->view_pos);
+}
+
 void draw_doc(struct terminal *t, struct f_data_c *scr)
 {
 	int active = scr->active;
@@ -863,8 +1011,7 @@ void draw_doc(struct terminal *t, struct f_data_c *scr)
 				set_cursor(t, xp + xw - 1, yp + yw - 1, xp + xw - 1, yp + yw - 1);
 				set_window_ptr(scr->ses->win, xp, yp);
 			} else {
-				set_cursor(t, xp + scr->vs->brl_x - scr->vs->view_posx, yp + scr->vs->brl_y - scr->vs->view_pos, xp + scr->vs->brl_x - scr->vs->view_posx, yp + scr->vs->brl_y - scr->vs->view_pos);
-				set_window_ptr(scr->ses->win, xp + scr->vs->brl_x - scr->vs->view_posx, yp + scr->vs->brl_y - scr->vs->view_pos);
+				set_brl_cursor(t, scr);
 			}
 		}
 	}
@@ -872,7 +1019,7 @@ void draw_doc(struct terminal *t, struct f_data_c *scr)
 	if (scr->f_data->frame_desc) {
 		struct f_data_c *f;
 		int n;
-	 	if (!F) {
+		if (!F) {
 			fill_area(t, xp, yp, xw, yw, scr->f_data->y ? scr->f_data->bg : ' ');
 			draw_frame_lines(t, scr->f_data->frame_desc, xp, yp);
 		}
@@ -888,13 +1035,37 @@ void draw_doc(struct terminal *t, struct f_data_c *scr)
 		if (vy > scr->f_data->y) vy = scr->f_data->y - 1;
 		if (vy < 0) vy = 0;
 		vs->view_pos = vy;
+		vs->orig_view_pos = vy;
+		vs->view_posx = 0;
+		vs->orig_view_posx = 0;
 		if (t->spec->braille) {
 			vs->brl_y = vy;
 			vs->brl_x = 0;
+			vs->orig_brl_y = vy;
+			vs->orig_brl_x = 0;
 		}
 		if (!F) set_link(scr);
-		mem_free(scr->goto_position);	/* !!! FIXME: opravit goto_position */
+		if (scr->went_to_position) mem_free(scr->went_to_position);
+		scr->went_to_position = scr->goto_position;
 		scr->goto_position = NULL;
+		if (t->spec->braille) set_brl_cursor(t, scr);
+	}
+	if (vs->view_pos != vs->orig_view_pos || vs->view_posx != vs->orig_view_posx || vs->current_link != vs->orig_link || (t->spec->braille && (vs->brl_x != vs->orig_brl_x || vs->brl_y != vs->orig_brl_y))) {
+		int ol;
+		vs->view_pos = vs->orig_view_pos;
+		vs->view_posx = vs->orig_view_posx;
+		vs->brl_x = vs->orig_brl_x;
+		vs->brl_y = vs->orig_brl_y;
+		ol = vs->orig_link;
+		if (ol < scr->f_data->nlinks) vs->current_link = ol;
+		if (!F && !t->spec->braille) set_link(scr);
+		check_vs(scr);
+		if (!t->spec->braille) {
+			vs->orig_link = ol;
+		} else {
+			vs->orig_link = vs->current_link;
+			set_brl_cursor(t, scr);
+		}
 	}
 	if (!F) {
 		vx = vs->view_posx;
@@ -910,7 +1081,7 @@ void draw_doc(struct terminal *t, struct f_data_c *scr)
 		scr->yl = vy;
 		fill_area(t, xp, yp, xw, yw, scr->f_data->y ? scr->f_data->bg : ' ');
 		if (!scr->f_data->y) return;
-		while (vs->view_pos >= scr->f_data->y) vs->view_pos -= yw;
+		while (vs->view_pos >= scr->f_data->y) vs->view_pos -= yw ? yw : 1;
 		if (vs->view_pos < 0) vs->view_pos = 0;
 		if (vy != vs->view_pos) vy = vs->view_pos, check_vs(scr);
 		for (y = vy <= 0 ? 0 : vy; y < (-vy + scr->f_data->y <= yw ? scr->f_data->y : yw + vy); y++) {
@@ -982,7 +1153,7 @@ int dump_to_file(struct f_data *fd, int h)
 	int x, y;
 	unsigned char *buf;
 	int bptr = 0;
-	if (!(buf = mem_alloc(D_BUF))) return -1;
+	buf = mem_alloc(D_BUF);
 	for (y = 0; y < fd->y; y++) for (x = 0; x <= fd->data[y].l; x++) {
 		int c;
 		if (x == fd->data[y].l) c = '\n';
@@ -1002,6 +1173,52 @@ int dump_to_file(struct f_data *fd, int h)
 		return -1;
 	}
 	mem_free(buf);
+	if (fd->opt.num_links && fd->nlinks) {
+		static char head[] = "\nLinks:\n";
+		int i;
+		if ((int)hard_write(h, head, strlen(head)) != (int)strlen(head)) return -1;
+		for (i = 0; i < fd->nlinks; i++) {
+			struct link *lnk = &fd->links[i];
+			unsigned char *s = init_str();
+			int l = 0;
+			add_num_to_str(&s, &l, i + 1);
+			add_to_str(&s, &l, ". ");
+			if (lnk->where) {
+				add_to_str(&s, &l, lnk->where);
+			} else if (lnk->where_img) {
+				add_to_str(&s, &l, "Image: ");
+				add_to_str(&s, &l, lnk->where_img);
+			} else if (lnk->type == L_BUTTON) {
+				struct form_control *fc = lnk->form;
+				if (fc->type == FC_RESET) add_to_str(&s, &l, "Reset form");
+				else if (fc->type == FC_BUTTON || !fc->action) add_to_str(&s, &l, "Button");
+				else {
+					if (!fc->method == FM_GET) add_to_str(&s, &l, "Submit form: ");
+					else add_to_str(&s, &l, "Post form: ");
+					add_to_str(&s, &l, fc->action);
+				}
+			} else if (lnk->type == L_CHECKBOX || lnk->type == L_SELECT || lnk->type == L_FIELD || lnk->type == L_AREA) {
+				struct form_control *fc = lnk->form;
+				if (fc->type == FC_RADIO) add_to_str(&s, &l, "Radio button");
+				else if (fc->type == FC_CHECKBOX) add_to_str(&s, &l, "Checkbox");
+				else if (fc->type == FC_SELECT) add_to_str(&s, &l, "Select field");
+				else if (fc->type == FC_TEXT) add_to_str(&s, &l, "Text field");
+				else if (fc->type == FC_TEXTAREA) add_to_str(&s, &l, "Text area");
+				else if (fc->type == FC_FILE) add_to_str(&s, &l, "File upload");
+				else if (fc->type == FC_PASSWORD) add_to_str(&s, &l, "Password field");
+				else goto unknown;
+				if (fc->name && fc->name[0]) add_to_str(&s, &l, ", Name "), add_to_str(&s, &l, fc->name);
+				if ((fc->type == FC_CHECKBOX || fc->type == FC_RADIO) && fc->default_value && fc->default_value[0]) add_to_str(&s, &l, ", Value "), add_to_str(&s, &l, fc->default_value);
+			}
+			unknown:
+			add_to_str(&s, &l, "\n");
+			if (hard_write(h, s, l) != l) {
+				mem_free(s);
+				return -1;
+			}
+			mem_free(s);
+		}
+	}
 	return 0;
 }
 
@@ -1050,12 +1267,14 @@ int next_in_view(struct f_data_c *f, int p, int d, int (*fn)(struct f_data_c *, 
 	while (p >= p1 && p <= p2) {
 		if (fn(f, &f->f_data->links[p])) {
 			f->vs->current_link = p;
+			f->vs->orig_link = f->vs->current_link;
 			if (cntr) cntr(f, &f->f_data->links[p]);
 			return 1;
 		}
 		p += d;
 	}
 	f->vs->current_link = -1;
+	f->vs->orig_link = f->vs->current_link;
 	return 0;
 }
 
@@ -1074,6 +1293,7 @@ void set_pos_x(struct f_data_c *f, struct link *l)
 	/*if ((f->vs->view_posx = xm - f->xw) > xl) f->vs->view_posx = xl;*/
 	if (f->vs->view_posx + f->xw < xm) f->vs->view_posx = xm - f->xw;
 	if (f->vs->view_posx > xl) f->vs->view_posx = xl;
+	f->vs->orig_view_posx = f->vs->view_posx;
 }
 
 void set_pos_y(struct f_data_c *f, struct link *l)
@@ -1087,6 +1307,7 @@ void set_pos_y(struct f_data_c *f, struct link *l)
 	}
 	if ((f->vs->view_pos = (ym + yl) / 2 - f->f_data->opt.yw / 2) > f->f_data->y - f->f_data->opt.yw) f->vs->view_pos = f->f_data->y - f->f_data->opt.yw;
 	if (f->vs->view_pos < 0) f->vs->view_pos = 0;
+	f->vs->orig_view_pos = f->vs->view_pos;
 }
 
 void update_braille_link(struct f_data_c *f)
@@ -1095,6 +1316,16 @@ void update_braille_link(struct f_data_c *f)
 	struct link *l1, *l2;
 	struct view_state *vs = f->vs;
 	struct f_data *f_data = f->f_data;
+	if (vs->brl_x >= f->f_data->x && f->f_data->x) vs->brl_x = f->f_data->x - 1;
+	if (vs->brl_x >= vs->view_posx + f->xw) vs->view_posx = vs->brl_x - f->xw + 1;
+	if (vs->brl_x < vs->view_posx) vs->view_posx = vs->brl_x;
+	if (vs->brl_y >= f_data->y && f_data->y) vs->brl_y = f->f_data->y - 1;
+	if (vs->brl_y >= vs->view_pos + f->yw) vs->view_pos = vs->brl_y - f->yw + 1;
+	if (vs->brl_y < vs->view_pos) vs->view_pos = vs->brl_y;
+	vs->orig_brl_x = vs->brl_x;
+	vs->orig_brl_y = vs->brl_y;
+	vs->orig_view_pos = vs->view_pos;
+	vs->orig_view_posx = vs->view_posx;
 	if (vs->brl_y >= f_data->y) goto no_link;
 	l1 = f_data->lines1[vs->brl_y];
 	l2 = f_data->lines2[vs->brl_y];
@@ -1103,12 +1334,14 @@ void update_braille_link(struct f_data_c *f)
 		for (i = 0; i < l1->n; i++) if (l1->pos[i].x == vs->brl_x && l1->pos[i].y == vs->brl_y) {
 			if (l1 - f_data->links != vs->current_link) vs->brl_in_field = 0;
 			vs->current_link = l1 - f_data->links;
+			vs->orig_link = vs->current_link;
 			return;
 		}
 	}
 	no_link:
 	vs->brl_in_field = 0;
 	vs->current_link = -1;
+	vs->orig_link = vs->current_link;
 }
 
 void find_link(struct f_data_c *f, int p, int s)
@@ -1142,21 +1375,24 @@ void find_link(struct f_data_c *f, int p, int s)
 		return;
 	}
 	f->vs->current_link = l;
+	f->vs->orig_link = f->vs->current_link;
 	set_pos_x(f, link);
 	return;
 	nolink:
 	f->vs->current_link = -1;
+	f->vs->orig_link = f->vs->current_link;
 }
 
 void page_down(struct session *ses, struct f_data_c *f, int a)
 {
-	if (f->vs->view_pos + f->f_data->opt.yw < f->f_data->y) f->vs->view_pos += f->f_data->opt.yw, find_link(f, 1, a);
+	if (f->vs->view_pos + f->f_data->opt.yw < f->f_data->y) f->vs->view_pos += f->f_data->opt.yw, f->vs->orig_view_pos = f->vs->view_pos, find_link(f, 1, a);
 	else {
 		if (!ses->term->spec->braille) find_link(f, -1, a);
 		else if (f->f_data->y) f->vs->brl_y = f->f_data->y - 1;
 	}
 	if (ses->term->spec->braille) {
 		if (f->vs->view_pos > f->vs->brl_y) f->vs->brl_y = f->vs->view_pos;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 	}
 }
@@ -1170,8 +1406,10 @@ void page_up(struct session *ses, struct f_data_c *f, int a)
 	if (f->vs->view_pos < 0) {
 		f->vs->view_pos = 0;
 	}
+	f->vs->orig_view_pos = f->vs->view_pos;
 	if (ses->term->spec->braille) {
 		if (f->vs->brl_y < 0) f->vs->brl_y = 0;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 	}
 }
@@ -1183,6 +1421,7 @@ void down(struct session *ses, struct f_data_c *f, int a)
 		if (f->vs->brl_y < f->f_data->y - 1) f->vs->brl_y++;
 		else if (f->f_data->y) f->vs->brl_y = f->f_data->y - 1;
 		else f->vs->brl_y = 0;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		if (f->vs->brl_y >= f->vs->view_pos + f->yw) {
 			page_down(ses, f, 1);
 			return;
@@ -1202,6 +1441,7 @@ void up(struct session *ses, struct f_data_c *f, int a)
 	if (ses->term->spec->braille) {
 		if (f->vs->brl_y > 0) f->vs->brl_y--;
 		else f->vs->brl_y = 0;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		if (f->vs->brl_y < f->vs->view_pos) {
 			page_up(ses, f, 0);
 			return;
@@ -1220,9 +1460,11 @@ void scroll(struct session *ses, struct f_data_c *f, int a)
 	f->vs->view_pos += a;
 	if (f->vs->view_pos > f->f_data->y - f->f_data->opt.yw && a > 0) f->vs->view_pos = f->f_data->y - f->f_data->opt.yw;
 	if (f->vs->view_pos < 0) f->vs->view_pos = 0;
+	f->vs->orig_view_pos = f->vs->view_pos;
 	if (ses->term->spec->braille) {
 		if (f->vs->view_pos + f->yw <= f->vs->brl_y) f->vs->brl_y = f->vs->view_pos + f->yw - 1;
 		if (f->vs->view_pos > f->vs->brl_y) f->vs->brl_y = f->vs->view_pos;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 		return;
 	}
@@ -1235,9 +1477,11 @@ void hscroll(struct session *ses, struct f_data_c *f, int a)
 	f->vs->view_posx += a;
 	if (f->vs->view_posx >= f->f_data->x) f->vs->view_posx = f->f_data->x - 1;
 	if (f->vs->view_posx < 0) f->vs->view_posx = 0;
+	f->vs->orig_view_posx = f->vs->view_posx;
 	if (ses->term->spec->braille) {
 		if (f->vs->view_posx + f->xw <= f->vs->brl_x) f->vs->brl_x = f->vs->view_posx + f->xw - 1;
 		if (f->vs->view_posx > f->vs->brl_x) f->vs->brl_x = f->vs->view_posx;
+		f->vs->orig_brl_x = f->vs->brl_x;
 		update_braille_link(f);
 		return;
 	}
@@ -1252,6 +1496,7 @@ void right(struct session *ses, struct f_data_c *f, int a)
 		if (f->vs->brl_x < f->f_data->x - 1) f->vs->brl_x++;
 		else if (f->f_data->x) f->vs->brl_x = f->f_data->x - 1;
 		else f->vs->brl_x = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
 		if (f->vs->brl_x >= f->vs->view_posx + f->xw) {
 			hscroll(ses, f, 1);
 			return;
@@ -1266,6 +1511,7 @@ void left(struct session *ses, struct f_data_c *f, int a)
 	if (ses->term->spec->braille) {
 		if (f->vs->brl_x > 0) f->vs->brl_x--;
 		else f->vs->brl_x = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
 		if (f->vs->brl_x < f->vs->view_posx) {
 			hscroll(ses, f, -1);
 			return;
@@ -1275,10 +1521,75 @@ void left(struct session *ses, struct f_data_c *f, int a)
 	}
 }
 
+int get_at_pos(struct f_data *f, int x, int y)
+{
+	unsigned ch;
+	struct line *ln;
+	if (y < 0 || y >= f->y) return -1;
+	ln = &f->data[y];
+	if (x < 0 || x >= ln->l) ch = ln->c;
+	else ch = ln->d[x];
+	if (ch & 0x8000) return 0;
+	ch &= 0xff;
+	return ch != 0 && ch != 1 && ch != ' ' && ch != '~';
+}
+
+void cursor_word(struct session *ses, struct f_data_c *f, int a)
+{
+	if (ses->term->spec->braille) {	
+		int p = 1;
+		int q;
+		int x = f->vs->brl_x, y = f->vs->brl_y;
+		while (1) {
+			q = get_at_pos(f->f_data, x, y);
+			if (q == -1) return;
+			if (!p && q) {
+				f->vs->brl_x = x;
+				f->vs->brl_y = y;
+				f->vs->orig_brl_x = f->vs->brl_x;
+				f->vs->orig_brl_y = f->vs->brl_y;
+				update_braille_link(f);
+				return;
+			}
+			x++;
+			if (x >= f->f_data->x) x = 0, y++;
+			p = q;
+		}
+	}
+}
+
+void cursor_word_back(struct session *ses, struct f_data_c *f, int a)
+{
+	if (ses->term->spec->braille) {	
+		int p = 0;
+		int q;
+		int x = f->vs->brl_x, y = f->vs->brl_y;
+		int px, py;
+		while (1) {
+			px = x, py = y;
+			x--;
+			if (x < 0) x = f->f_data->x - 1, y--;
+			if (x < 0) x = 0;
+			q = get_at_pos(f->f_data, x, y);
+			if (q == -1) return;
+			if (p && !q) {
+				f->vs->brl_x = px;
+				f->vs->brl_y = py;
+				f->vs->orig_brl_x = f->vs->brl_x;
+				f->vs->orig_brl_y = f->vs->brl_y;
+				update_braille_link(f);
+				return;
+			}
+			p = q;
+		}
+	}
+}
+
 void cursor_home(struct session *ses, struct f_data_c *f, int a)
 {
 	if (ses->term->spec->braille) {
 		f->vs->brl_x = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
 		update_braille_link(f);
 		return;
 	}
@@ -1289,6 +1600,7 @@ void cursor_end(struct session *ses, struct f_data_c *f, int a)
 	if (ses->term->spec->braille) {
 		if (f->f_data->x) f->vs->brl_x = f->f_data->x - 1;
 		else f->vs->brl_x = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
 		update_braille_link(f);
 		return;
 	}
@@ -1309,6 +1621,7 @@ void br_next_link(struct session *ses, struct f_data_c *f, int a)
 		cl = NULL, ol = NULL;
 		for (l = f_data->lines1[y]; l && l < f_data->links + f_data->nlinks && (!cl || l <= cl); l++) {
 			if (!l->n) continue;
+			if (a && !l->form) continue;
 			if (l->pos[0].y > vs->brl_y || (l->pos[0].y == vs->brl_y && l->pos[0].x > vs->brl_x)) if (vs->current_link == -1 || l != f_data->links + vs->current_link) {
 				if (!ol || l->pos[0].y < ol->pos[0].y || (l->pos[0].y == ol->pos[0].y && l->pos[0].x < ol->pos[0].x)) {
 					ol = l;
@@ -1320,9 +1633,12 @@ void br_next_link(struct session *ses, struct f_data_c *f, int a)
 		vs->brl_x = ol->pos[0].x;
 		vs->brl_y = ol->pos[0].y;
 		while (vs->brl_y >= vs->view_pos + f->yw) {
-			vs->view_pos += f->yw;
+			vs->view_pos += f->yw ? f->yw : 1;
 			if (vs->view_pos >= f_data->y) vs->view_pos = f_data->y - !!f_data->y;
+			vs->orig_view_pos = vs->view_pos;
 		}
+		vs->orig_brl_x = vs->brl_x;
+		vs->orig_brl_y = vs->brl_y;
 		set_pos_x(f, ol);
 		update_braille_link(f);
 	}
@@ -1355,9 +1671,12 @@ void br_prev_link(struct session *ses, struct f_data_c *f, int a)
 		vs->brl_x = ol->pos[0].x;
 		vs->brl_y = ol->pos[0].y;
 		while (vs->brl_y < vs->view_pos) {
-			vs->view_pos -= f->yw;
+			vs->view_pos -= f->yw ? f->yw : 1;
 			if (vs->view_pos < 0) vs->view_pos = 0;
+			vs->orig_view_pos = vs->view_pos;
 		}
+		vs->orig_brl_x = vs->brl_x;
+		vs->orig_brl_y = vs->brl_y;
 		set_pos_x(f, ol);
 		update_braille_link(f);
 	}
@@ -1366,8 +1685,12 @@ void br_prev_link(struct session *ses, struct f_data_c *f, int a)
 void home(struct session *ses, struct f_data_c *f, int a)
 {
 	f->vs->view_pos = f->vs->view_posx = 0;
+	f->vs->orig_view_pos = f->vs->view_pos;
+	f->vs->orig_view_posx = f->vs->view_posx;
 	if (ses->term->spec->braille) {
 		f->vs->brl_x = f->vs->brl_y = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 		return;
 	}
@@ -1379,10 +1702,14 @@ void x_end(struct session *ses, struct f_data_c *f, int a)
 	f->vs->view_posx = 0;
 	if (f->vs->view_pos < f->f_data->y - f->f_data->opt.yw) f->vs->view_pos = f->f_data->y - f->f_data->opt.yw;
 	if (f->vs->view_pos < 0) f->vs->view_pos = 0;
+	f->vs->orig_view_pos = f->vs->view_pos;
+	f->vs->orig_view_posx = f->vs->view_posx;
 	if (ses->term->spec->braille) {
 		if (f->f_data->y) f->vs->brl_y = f->f_data->y - 1;
 		else f->vs->brl_y = 0;
 		f->vs->brl_x = 0;
+		f->vs->orig_brl_x = f->vs->brl_x;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 		return;
 	}
@@ -1451,8 +1778,7 @@ void get_succesful_controls(struct f_data_c *f, struct form_control *fc, struct 
 			if (form->type == FC_BUTTON) continue;
 			if (form->type == FC_SELECT && !form->nvalues) continue;
 			fi_rep:
-			if (!(sub = mem_alloc(sizeof(struct submitted_value)))) continue;
-			memset(sub, 0, sizeof(struct submitted_value));
+			sub = mem_calloc(sizeof(struct submitted_value));
 			sub->type = form->type;
 			sub->name = stracpy(form->name);
 			switch (form->type) {
@@ -1570,7 +1896,7 @@ void encode_controls(struct list_head *l, unsigned char **data, int *len,
 void encode_multipart(struct session *ses, struct list_head *l, unsigned char **data, int *len,
 		      unsigned char *bound, int cp_from, int cp_to)
 {
-	int *nbp, *bound_ptrs = DUMMY;
+	int *bound_ptrs = DUMMY;
 	int nbound_ptrs = 0;
 	unsigned char *m1, *m2;
 	struct submitted_value *sv;
@@ -1582,25 +1908,39 @@ void encode_multipart(struct session *ses, struct list_head *l, unsigned char **
 	*len = 0;
 	*data = init_str();
 	foreach(sv, *l) {
+		unsigned char *ct;
 		bnd:
 		add_to_str(data, len, "--");
 		if (!(nbound_ptrs & (ALLOC_GR-1))) {
-			if (!(nbp = mem_realloc(bound_ptrs, (nbound_ptrs + ALLOC_GR) * sizeof(int)))) goto xx;
-			bound_ptrs = nbp;
+			if ((unsigned)nbound_ptrs > MAXINT / sizeof(int) - ALLOC_GR) overalloc();
+			bound_ptrs = mem_realloc(bound_ptrs, (nbound_ptrs + ALLOC_GR) * sizeof(int));
 		}
 		bound_ptrs[nbound_ptrs++] = *len;
-		xx:
 		add_bytes_to_str(data, len, bound, BL);
 		if (flg) break;
 		add_to_str(data, len, "\r\nContent-Disposition: form-data; name=\"");
 		add_to_str(data, len, sv->name);
+		add_to_str(data, len, "\"");
 		if (sv->type == FC_FILE) {
-			add_to_str(data, len, "\"; filename=\"");
+			add_to_str(data, len, "; filename=\"");
 			add_to_str(data, len, strip_file_name(sv->value));
 				/* It sends bad data if the file name contains ", but
 				   Netscape does the same */
+			add_to_str(data, len, "\"");
+			if ((ct = get_content_type(NULL, sv->value))) {
+				add_to_str(data, len, "\r\nContent-Type: ");
+				add_to_str(data, len, ct);
+				if (strlen(ct) >= 4 && !casecmp(ct, "text", 4)) {
+					add_to_str(data, len, "; charset=");
+					if (!F) add_to_str(data, len, get_cp_mime_name(ses->term->spec->charset));
+#ifdef G
+					else add_to_str(data, len, get_cp_mime_name(ses->ds.assume_cp));
+#endif
+				}
+				mem_free(ct);
+			}
 		}
-		add_to_str(data, len, "\"\r\n\r\n");
+		add_to_str(data, len, "\r\n\r\n");
 		if (sv->type != FC_FILE) {
 			if (sv->type == FC_TEXT || sv->type == FC_PASSWORD || sv->type == FC_TEXTAREA)
 				p = convert_string(convert_table, sv->value, strlen(sv->value), NULL);
@@ -1688,7 +2028,7 @@ unsigned char *get_form_url(struct session *ses, struct f_data_c *f, struct form
 #ifdef JS
 	if (form->onsubmit)
 	{
-		jsint_execute_code(f,form->onsubmit,strlen(form->onsubmit),-1,form->form_num,form->form_num);
+		jsint_execute_code(f,form->onsubmit,strlen(form->onsubmit),-1,form->form_num,form->form_num, NULL);
 		if (onsubmit)*onsubmit=1;
 	}
 #endif
@@ -1707,24 +2047,20 @@ unsigned char *get_form_url(struct session *ses, struct f_data_c *f, struct form
 		goto x;
 	}
 	if (form->method == FM_GET) {
-		if ((go = mem_alloc(strlen(form->action) + 1 + len + 1))) {
-			unsigned char *pos;
-			strcpy(go, form->action);
-			if ((pos = strchr(go, '#'))) {
-				unsigned char *poss = pos;
-				pos = stracpy(pos);
-				*poss = 0;
-			}
-			if (strchr(go, '?')) strcat(go, "&");
-			else strcat(go, "?");
-			strcat(go, data);
-			if (pos) strcat(go, pos), mem_free(pos);
-		}
+		unsigned char *pos, *da;
+		if (strlen(form->action) + 2 + len < (unsigned)len) overalloc();
+		go = mem_alloc(strlen(form->action) + 1 + len + 1);
+		strcpy(go, form->action);
+		pos = extract_position(go);
+		if (!(da = get_url_data(go))) da = go;
+		if (strchr(da, '?')) strcat(go, "&");
+		else strcat(go, "?");
+		strcat(go, data);
+		if (pos) strcat(go, pos), mem_free(pos);
 	} else {
 		int l = 0;
 		int i;
 		go = init_str();
-		if (!go) goto x;
 		add_to_str(&go, &l, form->action);
 		add_chr_to_str(&go, &l, POST_CHAR);
 		if (form->method == FM_POST) add_to_str(&go, &l, "application/x-www-form-urlencoded\n");
@@ -1776,6 +2112,7 @@ struct menu_item *clone_select_menu(struct menu_item *m)
 	struct menu_item *n = DUMMY;
 	int i = 0;
 	do {
+		if ((unsigned)i > MAXINT / sizeof(struct menu_item) - 1) overalloc();
 		n = mem_realloc(n, (i + 1) * sizeof(struct menu_item));
 		n[i].text = stracpy(m->text);
 		n[i].rtext = stracpy(m->rtext);
@@ -1819,7 +2156,7 @@ int enter(struct session *ses, struct f_data_c *f, int a)
 	link = &f->f_data->links[f->vs->current_link];
 #ifdef JS
 	if (link->js_event&&link->js_event->click_code)
-		jsint_execute_code(f,link->js_event->click_code,strlen(link->js_event->click_code),-1,(link->type==L_BUTTON&&link->form&&link->form->type==FC_SUBMIT)?link->form->form_num:-1,-1);
+		jsint_execute_code(f,link->js_event->click_code,strlen(link->js_event->click_code),-1,(link->type==L_BUTTON&&link->form&&link->form->type==FC_SUBMIT)?link->form->form_num:-1,-1, NULL);
 #endif
 	if (link->type == L_LINK || link->type == L_BUTTON) {
 		int has_onsubmit;
@@ -1890,7 +2227,7 @@ int enter(struct session *ses, struct f_data_c *f, int a)
 #ifdef JS
 		if (link->js_event&&link->js_event->focus_code)
 		{
-			jsint_execute_code(f,link->js_event->focus_code,strlen(link->js_event->focus_code),-1,-1,-1);
+			jsint_execute_code(f,link->js_event->focus_code,strlen(link->js_event->focus_code),-1,-1,-1, NULL);
 		}
 #endif
 		add_empty_window(ses->term, (void (*)(void *))free_select_menu, m);
@@ -1906,7 +2243,7 @@ int enter(struct session *ses, struct f_data_c *f, int a)
 		{
 			struct link *lnk=&(f->f_data->links[f->vs->current_link]);
 			if (lnk->js_event&&lnk->js_event->focus_code)
-				jsint_execute_code(f,lnk->js_event->focus_code,strlen(lnk->js_event->focus_code),-1,-1,-1);
+				jsint_execute_code(f,lnk->js_event->focus_code,strlen(lnk->js_event->focus_code),-1,-1,-1, NULL);
 		}
 #endif
 #ifdef G
@@ -1924,6 +2261,8 @@ int enter(struct session *ses, struct f_data_c *f, int a)
 					if (f->f_data->links[f->vs->current_link].n) {
 						f->vs->brl_x = f->f_data->links[f->vs->current_link].pos[0].x;
 						f->vs->brl_y = f->f_data->links[f->vs->current_link].pos[0].y;
+						f->vs->orig_brl_x = f->vs->brl_x;
+						f->vs->orig_brl_y = f->vs->brl_y;
 					}
 				}
 			}
@@ -1953,8 +2292,8 @@ void back(struct session *ses, struct f_data_c *f, int a)
 
 void selected_item(struct terminal *term, void *pitem, struct session *ses)
 {
-	int item = (int)pitem;
-	int old_item=item;
+	long item = (my_intptr_t)pitem;
+	long old_item=item;
 	struct f_data_c *f = current_frame(ses);
 	struct link *l;
 	struct form_state *fs;
@@ -1982,12 +2321,12 @@ void selected_item(struct terminal *term, void *pitem, struct session *ses)
 	/* execute onchange handler */
 #ifdef JS
 	if (old_item!=item&&l->js_event&&l->js_event->change_code)
-		jsint_execute_code(f,l->js_event->change_code,strlen(l->js_event->change_code),-1,-1,-1);
+		jsint_execute_code(f,l->js_event->change_code,strlen(l->js_event->change_code),-1,-1,-1, NULL);
 #endif
 	/* execute onblur handler */
 #ifdef JS
 	if (l->js_event&&l->js_event->blur_code)
-		jsint_execute_code(f,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1);
+		jsint_execute_code(f,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1, NULL);
 #endif
 	draw_to_window(ses->win, (void (*)(struct terminal *, void *))draw_doc, f);
 	change_screen_status(ses);
@@ -2050,10 +2389,28 @@ void set_form_position(struct f_data_c *fd, struct link *l, struct event *ev)
 			if (!find_pos_in_link(fd,l,ev,&xx,&yy))
 			{
 				xx+=fs->vpos;
-				fs->state=xx < strlen(fs->value) ? (xx<0?0:xx) : strlen(fs->value);
+				fs->state=(size_t)xx < strlen(fs->value) ? (size_t)(xx<0?0:xx) : strlen(fs->value);
 			}
 		}
 	}
+}
+
+int textarea_adjust_viewport(struct f_data_c *fd, struct link *l)
+{
+	struct form_control *fc = l->form;
+	struct view_state *vs = fd->vs;
+	int r = 0;
+	if (l->pos[0].x + fc->cols > fd->xw + vs->view_posx)
+		vs->view_posx = l->pos[0].x + fc->cols - fd->xw, r = 1;
+	if (l->pos[0].x < vs->view_posx)
+		vs->view_posx = l->pos[0].x, r = 1;
+	if (l->pos[0].y + fc->rows > fd->yw + vs->view_pos)
+		vs->view_pos = l->pos[0].y + fc->rows - fd->yw, r = 1;
+	if (l->pos[0].y < vs->view_pos)
+		vs->view_pos = l->pos[0].y, r = 1;
+	vs->orig_view_pos = vs->view_pos;
+	vs->orig_view_posx = vs->view_posx;
+	return r;
 }
 
 void set_br_pos(struct f_data_c *fd, struct link *l)
@@ -2071,12 +2428,14 @@ void set_br_pos(struct f_data_c *fd, struct link *l)
 /* executes onkey-press/up/down handler */
 static void field_op_changed(struct f_data_c *f, struct link *lnk)
 {
+	/*
 	if (lnk->js_event&&lnk->js_event->keydown_code)
-		jsint_execute_code(f,lnk->js_event->keydown_code,strlen(lnk->js_event->keydown_code),-1,-1,-1);
+		jsint_execute_code(f,lnk->js_event->keydown_code,strlen(lnk->js_event->keydown_code),-1,-1,-1, NULL);
 	if (lnk->js_event&&lnk->js_event->keypress_code)
-		jsint_execute_code(f,lnk->js_event->keypress_code,strlen(lnk->js_event->keypress_code),-1,-1,-1);
+		jsint_execute_code(f,lnk->js_event->keypress_code,strlen(lnk->js_event->keypress_code),-1,-1,-1, NULL);
 	if (lnk->js_event&&lnk->js_event->keyup_code)
-		jsint_execute_code(f,lnk->js_event->keyup_code,strlen(lnk->js_event->keyup_code),-1,-1,-1);
+		jsint_execute_code(f,lnk->js_event->keyup_code,strlen(lnk->js_event->keyup_code),-1,-1,-1, NULL);
+	*/
 }
 #endif
 
@@ -2105,7 +2464,7 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 			}
 #endif
 		} else if (ev->x == KBD_RIGHT && (!ses->term->spec->braille || f->vs->brl_in_field)) {
-			if (fs->state < strlen(fs->value)) {
+			if ((size_t)fs->state < strlen(fs->value)) {
 				if (!F) fs->state = fs->state + 1;
 #ifdef G
 				else {
@@ -2186,7 +2545,7 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 					int y;
 					for (y = 0; ln[y].st; y++) if (fs->value + fs->state >= ln[y].st && fs->value + fs->state < ln[y].en + (ln[y+1].st != ln[y].en)) {
 						fs->state = ln[y].en - fs->value;
-						if (fs->state && fs->state < strlen(fs->value) && ln[y+1].st == ln[y].en) fs->state--;
+						if (fs->state && (size_t)fs->state < strlen(fs->value) && ln[y+1].st == ln[y].en) fs->state--;
 						goto yyyy;
 					}
 					fs->state = strlen(fs->value);
@@ -2194,40 +2553,39 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 					mem_free(ln);
 				}
 			} else fs->state = strlen(fs->value);
-		} else if (!ev->y && (ev->x >= 32 && ev->x < gf_val(256, MAXINT))) {
+		} else if (!(ev->y & (KBD_CTRL | KBD_ALT)) && (ev->x >= 32 && ev->x < gf_val(256, MAXINT) && gf_val(cp2u(ev->x, ses->term->spec->charset) != -1, 1))) {
 			set_br_pos(f, l);
 			if (!form->ro && utf8len(fs->value) < form->maxlength) {
 				unsigned char *v;
-				if ((v = mem_realloc(fs->value, strlen(fs->value) + 12))) {
-					unsigned char a_[2];
-					unsigned char *nw;
-					int ll;
-					if (!F) {
-						nw = a_;
-						a_[0] = ev->x;
-						a_[1] = 0;
+				unsigned char a_[2];
+				unsigned char *nw;
+				int ll;
+				v = mem_realloc(fs->value, strlen(fs->value) + 12);
+				if (!F) {
+					nw = a_;
+					a_[0] = ev->x;
+					a_[1] = 0;
 #ifdef G
-					} else {
-						nw = encode_utf_8(ev->x);
+				} else {
+					nw = encode_utf_8(ev->x);
 #endif
-					}
-					ll = strlen(nw);
-					if (ll > 10) goto bad;
-					fs->value = v;
-					memmove(v + fs->state + ll, v + fs->state, strlen(v + fs->state) + 1);
-					memcpy(&v[fs->state], nw, ll);
-					fs->state += ll;
-#ifdef JS
-					fs->changed=1;
-					field_op_changed(f,l);
-#endif
-					bad:;
 				}
+				ll = strlen(nw);
+				if (ll > 10) goto bad;
+				fs->value = v;
+				memmove(v + fs->state + ll, v + fs->state, strlen(v + fs->state) + 1);
+				memcpy(&v[fs->state], nw, ll);
+				fs->state += ll;
+#ifdef JS
+				fs->changed=1;
+				field_op_changed(f,l);
+#endif
+				bad:;
 			}
-		} else if ((ev->x == KBD_INS && ev->y == KBD_CTRL) || (upcase(ev->x) == 'Z' && ev->y == KBD_CTRL)) {
+		} else if ((ev->x == KBD_INS && ev->y & KBD_CTRL) || (upcase(ev->x) == 'Z' && ev->y & KBD_CTRL)) {
 			set_br_pos(f, l);
 			set_clipboard_text(ses->term, fs->value);
-		} else if ((ev->x == KBD_DEL && ev->y == KBD_SHIFT) || (upcase(ev->x) == 'X' && ev->y == KBD_CTRL)) {
+		} else if ((ev->x == KBD_DEL && ev->y & KBD_SHIFT) || (upcase(ev->x) == 'X' && ev->y & KBD_CTRL)) {
 			set_br_pos(f, l);
 			set_clipboard_text(ses->term, fs->value);
 			if (!form->ro) fs->value[0] = 0;
@@ -2236,19 +2594,18 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 			fs->changed=1;
 			field_op_changed(f,l);
 #endif
-		} else if ((ev->x == KBD_INS && ev->y == KBD_SHIFT) || (upcase(ev->x) == 'V' && ev->y == KBD_CTRL)) {
+		} else if ((ev->x == KBD_INS && ev->y & KBD_SHIFT) || (upcase(ev->x) == 'V' && ev->y & KBD_CTRL)) {
 			char * clipboard;
 			set_br_pos(f, l);
 			clipboard = get_clipboard_text(ses->term);
 			if (!clipboard) goto brk;
 			if (!form->ro && utf8len(fs->value) + utf8len(clipboard) <= form->maxlength) {
 				unsigned char *v;
-				if ((v = mem_realloc(fs->value, strlen(fs->value) + strlen(clipboard) +1))) {
-					fs->value = v;
-					memmove(v + fs->state + strlen(clipboard), v + fs->state, strlen(v) - fs->state + 1);
-					memcpy(v + fs->state, clipboard, strlen(clipboard));
-					fs->state += strlen(clipboard);
-				}
+				v = mem_realloc(fs->value, strlen(fs->value) + strlen(clipboard) +1);
+				fs->value = v;
+				memmove(v + fs->state + strlen(clipboard), v + fs->state, strlen(v) - fs->state + 1);
+				memcpy(v + fs->state, clipboard, strlen(clipboard));
+				fs->state += strlen(clipboard);
 			}
 			mem_free(clipboard);
 #ifdef JS
@@ -2257,17 +2614,16 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 #endif
 			brk:;
 		} else if (ev->x == KBD_ENTER && form->type == FC_TEXTAREA && (!ses->term->spec->braille || f->vs->brl_in_field)) {
-			if (!form->ro && strlen(fs->value) < form->maxlength) {
+			if (!form->ro && strlen(fs->value) < (size_t)form->maxlength) {
 				unsigned char *v;
-				if ((v = mem_realloc(fs->value, strlen(fs->value) + 2))) {
-					fs->value = v;
-					memmove(v + fs->state + 1, v + fs->state, strlen(v + fs->state) + 1);
-					v[fs->state++] = '\n';
+				v = mem_realloc(fs->value, strlen(fs->value) + 2);
+				fs->value = v;
+				memmove(v + fs->state + 1, v + fs->state, strlen(v + fs->state) + 1);
+				v[fs->state++] = '\n';
 #ifdef JS
-					fs->changed=1;
-					field_op_changed(f,l);
+				fs->changed=1;
+				field_op_changed(f,l);
 #endif
-				}
 			}
 		} else if (ev->x == KBD_ENTER) {
 			x = 0;
@@ -2288,7 +2644,7 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 #endif
 				;
 			}
-		} else if (ev->x == KBD_DEL) {
+		} else if (ev->x == KBD_DEL || (upcase(ev->x) == 'D' && ev->y & KBD_CTRL)) {
 			int ll = 1;
 			set_br_pos(f, l);
 #ifdef G
@@ -2298,15 +2654,51 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 				ll = p - (fs->value + fs->state);
 			}
 #endif
-			if (!form->ro && fs->state < strlen(fs->value)) memmove(fs->value + fs->state, fs->value + fs->state + ll, strlen(fs->value + fs->state + ll) + 1)
+			if (!form->ro && (size_t)fs->state < strlen(fs->value)) memmove(fs->value + fs->state, fs->value + fs->state + ll, strlen(fs->value + fs->state + ll) + 1)
 #ifdef JS
 				, fs->changed=1, field_op_changed(f,l)
 #endif
 				;
-		} else if (upcase(ev->x) == 'U' && ev->y == KBD_CTRL) {
+		} else if (upcase(ev->x) == 'U' && ev->y & KBD_CTRL) {
 			set_br_pos(f, l);
-			if (!form->ro) memmove(fs->value, fs->value + fs->state, strlen(fs->value + fs->state) + 1);
+			if (!form->ro) {
+				char *a = memacpy(fs->value, fs->state);
+				if (a) {
+					set_clipboard_text(ses->term, a);
+					mem_free(a);
+				}
+				memmove(fs->value, fs->value + fs->state, strlen(fs->value + fs->state) + 1);
+			}
 			fs->state = 0;
+#ifdef JS
+			fs->changed=1;
+			field_op_changed(f,l);
+#endif
+		} else if (upcase(ev->x) == 'K' && ev->y & KBD_CTRL) {
+			set_br_pos(f, l);
+			if (!form->ro) {
+				if (form->type == FC_TEXTAREA) {
+					struct line_info *ln, *lnx;
+					if ((lnx = format_text(fs->value, form->cols, form->wrap))) {
+						for (ln = lnx; ln->st; ln++) {
+							if (!(ln + 1)->st || (ln + 1)->st > fs->value + fs->state) {
+								unsigned l;
+								unsigned char *cp = memacpy(ln->st, ln->en - ln->st);
+								set_clipboard_text(ses->term, cp);
+								mem_free(cp);
+								l = ln->en - ln->st + ((ln + 1)->st && (ln + 1)->st > ln->en);
+								memmove(ln->st, ln->st + l, strlen(ln->st + l) + 1);
+								fs->state = ln->st - fs->value;
+								break;
+							}
+						}
+						mem_free(lnx);
+					}
+				} else {
+					set_clipboard_text(ses->term, fs->state + fs->value);
+					fs->value[fs->state] = 0;
+				}
+			}
 #ifdef JS
 			fs->changed=1;
 			field_op_changed(f,l);
@@ -2317,10 +2709,15 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct eve
 			x = 0;
 		}
 	} else x = 0;
-	if (!F && x) x_draw_form_entry(ses, f, l);
+	if (!F && x) {
+		if (((ev->x != KBD_UP && ev->x != KBD_DOWN) || (ses->term->spec->braille)) && form->type == FC_TEXTAREA && textarea_adjust_viewport(f, l));
+		else x_draw_form_entry(ses, f, l);
+	}
 	if (!x && ses->term->spec->braille) {
 		f->vs->brl_x = ses->term->cx - f->xp + f->vs->view_posx;
 		f->vs->brl_y = ses->term->cy - f->yp + f->vs->view_pos;
+		f->vs->orig_brl_x = f->vs->brl_x;
+		f->vs->orig_brl_y = f->vs->brl_y;
 	}
 	return x;
 }
@@ -2406,6 +2803,8 @@ int find_next_link_in_search(struct f_data_c *f, int d)
 		}
 		f->vs->brl_x = pt[opt].x;
 		f->vs->brl_y = pt[opt].y;
+		f->vs->orig_brl_x = f->vs->brl_x;
+		f->vs->orig_brl_y = f->vs->brl_y;
 		update_braille_link(f);
 		mem_free(pt);
 		return 0;
@@ -2461,6 +2860,8 @@ void find_next(struct session *ses, struct f_data_c *f, int a)
 				if (max > f->vs->view_posx + f->xw) f->vs->view_posx = max - f->xw;
 				if (min < f->vs->view_posx) f->vs->view_posx = min;
 			}
+			f->vs->orig_view_pos = f->vs->view_pos;
+			f->vs->orig_view_posx = f->vs->view_posx;
 			set_link(f);
 			find_next_link_in_search(f, ses->search_direction * 2);
 			return;
@@ -2468,10 +2869,10 @@ void find_next(struct session *ses, struct f_data_c *f, int a)
 		if ((p += ses->search_direction * f->yw) > f->f_data->y) p = 0;
 		if (p < 0) {
 			p = 0;
-			while (p < f->f_data->y) p += f->yw;
+			while (p < f->f_data->y) p += f->yw ? f->yw : 1;
 			p -= f->yw;
 		}
-	} while ((c += f->yw) < f->f_data->y + f->yw);
+	} while ((c += f->yw ? f->yw : 1) < f->f_data->y + f->yw);
 	msg_box(ses->term, NULL, TEXT(T_SEARCH), AL_CENTER, TEXT(T_SEARCH_STRING_NOT_FOUND), NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC);
 }
 
@@ -2515,14 +2916,19 @@ void goto_link_number(struct session *ses, unsigned char *num)
 	if (!f || !f->vs) return;
 	if (n < 0 || n > f->f_data->nlinks) return;
 	f->vs->current_link = n - 1;
+	f->vs->orig_link = f->vs->current_link;
 	link = &f->f_data->links[f->vs->current_link];
 	if (ses->term->spec->braille) {
 		if (link->n) {
 			f->vs->brl_x = link->pos[0].x;
 			f->vs->brl_y = link->pos[0].y;
+			f->vs->orig_brl_x = f->vs->brl_x;
+			f->vs->orig_brl_y = f->vs->brl_y;
 		}
 	}
 	check_vs(f);
+	f->vs->orig_view_pos = f->vs->view_pos;
+	f->vs->orig_view_posx = f->vs->view_posx;
 	if (link->type != L_AREA && link->type != L_FIELD) enter(ses, f, 0);
 }
 
@@ -2559,37 +2965,40 @@ int frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 			fd->vs->brl_in_field = 1;
 			return 1;
 		}
-	if (ev->ev == EV_KBD && ev->x >= '0'+!ses->kbdprefix.rep && ev->x <= '9' && (!fd->f_data->opt.num_links || ev->y)) {
+	if (ev->ev == EV_KBD && ev->x >= '0'+!ses->kbdprefix.rep && ev->x <= '9' && (!fd->f_data->opt.num_links || (ev->y & (KBD_CTRL | KBD_ALT)))) {
 		if (!ses->kbdprefix.rep) ses->kbdprefix.rep_num = 0;
 		if ((ses->kbdprefix.rep_num = ses->kbdprefix.rep_num * 10 + ev->x - '0') > 65536) ses->kbdprefix.rep_num = 65536;
 		ses->kbdprefix.rep = 1;
 		return 1;
 	}
 	if (ev->ev == EV_KBD) {
-		if (ev->x == KBD_PAGE_DOWN || (ev->x == ' ' && (!ev->y || ev->y == KBD_CTRL))) rep_ev(ses, fd, page_down, 0);
-		else if (ev->x == KBD_PAGE_UP || (upcase(ev->x) == 'B' && (!ev->y || ev->y == KBD_CTRL))) rep_ev(ses, fd, page_up, 0);
+		if (ev->x == KBD_PAGE_DOWN || (ev->x == ' ' && (!(ev->y & KBD_ALT))) || (upcase(ev->x) == 'F' && ev->y & KBD_CTRL)) rep_ev(ses, fd, page_down, 0);
+		else if (ev->x == KBD_PAGE_UP || (upcase(ev->x) == 'B' && (!(ev->y & KBD_ALT)))) rep_ev(ses, fd, page_up, 0);
 		else if (ev->x == KBD_DOWN) rep_ev(ses, fd, down, 0);
 		else if (ev->x == KBD_UP) rep_ev(ses, fd, up, 0);
 		else if (ev->x == KBD_LEFT && ses->term->spec->braille) rep_ev(ses, fd, left, 0);
 		else if (ev->x == KBD_RIGHT && ses->term->spec->braille) rep_ev(ses, fd, right, 0);
 		else if (ev->x == '{' && ses->term->spec->braille) rep_ev(ses, fd, cursor_home, 0);
 		else if (ev->x == '}' && ses->term->spec->braille) rep_ev(ses, fd, cursor_end, 0);
-		else if (((ev->x == KBD_TAB && !(ev->y & (KBD_SHIFT | KBD_CTRL | KBD_ALT)) && fd == ses->screen) || (upcase(ev->x) == 'T' && ev->y & KBD_CTRL)) && ses->term->spec->braille) rep_ev(ses, fd, br_next_link, 0);
-		else if (((ev->x == KBD_TAB && ev->y & (KBD_SHIFT | KBD_CTRL | KBD_ALT) && fd == ses->screen) || (upcase(ev->x) == 'Y' && ev->y & KBD_CTRL)) && ses->term->spec->braille) rep_ev(ses, fd, br_prev_link, 0);
+		else if (upcase(ev->x) == 'Y' && !(ev->y & (KBD_CTRL | KBD_ALT)) && ses->term->spec->braille) rep_ev(ses, fd, cursor_word, 0);
+		else if (upcase(ev->x) == 'T' && !(ev->y & (KBD_CTRL | KBD_ALT)) && ses->term->spec->braille) rep_ev(ses, fd, cursor_word_back, 0);
+		else if (((ev->x == KBD_TAB && !ev->y && fd == ses->screen) || (upcase(ev->x) == 'Y' && ev->y & KBD_CTRL)) && ses->term->spec->braille) rep_ev(ses, fd, br_next_link, 0);
+		else if (((ev->x == KBD_TAB && ev->y && fd == ses->screen) || (upcase(ev->x) == 'T' && ev->y & KBD_CTRL)) && ses->term->spec->braille) rep_ev(ses, fd, br_prev_link, 0);
+		else if (upcase(ev->x) == 'O' && ev->y & KBD_CTRL && ses->term->spec->braille) rep_ev(ses, fd, br_next_link, 1);
 		/* Copy current link to clipboard */
-		else if ((ev->x == KBD_INS && ev->y == KBD_CTRL) || (upcase(ev->x) == 'C' && ev->y == KBD_CTRL)) {
+		else if ((ev->x == KBD_INS && ev->y & KBD_CTRL) || (upcase(ev->x) == 'C' && ev->y & KBD_CTRL)) {
 			unsigned char *current_link = print_current_link(ses);
 			if (current_link) {
 				set_clipboard_text(ses->term, current_link);
 				mem_free(current_link);
 			}
 		}
-		else if (ev->x == KBD_INS || (upcase(ev->x) == 'P' && ev->y == KBD_CTRL)) rep_ev(ses, fd, scroll, -1 - !ses->kbdprefix.rep);
-		else if (ev->x == KBD_DEL || (upcase(ev->x) == 'N' && ev->y == KBD_CTRL)) rep_ev(ses, fd, scroll, 1 + !ses->kbdprefix.rep);
+		else if (ev->x == KBD_INS || (upcase(ev->x) == 'P' && ev->y & KBD_CTRL)) rep_ev(ses, fd, scroll, -1 - !ses->kbdprefix.rep);
+		else if (ev->x == KBD_DEL || (upcase(ev->x) == 'N' && ev->y & KBD_CTRL)) rep_ev(ses, fd, scroll, 1 + !ses->kbdprefix.rep);
 		else if (ev->x == '[') rep_ev(ses, fd, hscroll, -1 - 7 * !ses->kbdprefix.rep);
 		else if (ev->x == ']') rep_ev(ses, fd, hscroll, 1 + 7 * !ses->kbdprefix.rep);
-		/*else if (upcase(ev->x) == 'Y' && ev->y == KBD_CTRL) rep_ev(ses, fd, scroll, -1);
-		else if (upcase(ev->x) == 'E' && ev->y == KBD_CTRL) rep_ev(ses, fd, scroll, 1);*/
+		/*else if (upcase(ev->x) == 'Y' && ev->y & KBD_CTRL) rep_ev(ses, fd, scroll, -1);
+		else if (upcase(ev->x) == 'E' && ev->y & KBD_CTRL) rep_ev(ses, fd, scroll, 1);*/
 		else if (ev->x == KBD_HOME || (upcase(ev->x) == 'A' && ev->y & KBD_CTRL)) rep_ev(ses, fd, home, 0);
 		else if (ev->x == KBD_END || (upcase(ev->x) == 'E' && ev->y & KBD_CTRL)) rep_ev(ses, fd, x_end, 0);
 		else if ((ev->x == KBD_RIGHT && !ses->term->spec->braille) || ev->x == KBD_ENTER) {
@@ -2605,7 +3014,8 @@ int frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 			/*skip_link:;*/
 		} else if (ev->x == '*') {
 			ses->ds.images ^= 1; 
-			html_interpret_recursive(fd); 
+			html_interpret_recursive(ses->screen); 
+			draw_formatted(ses);
 		} else if (ev->x == 'i' && !(ev->y & KBD_ALT)) {
 			if (!F || fd->f_data->opt.plain != 2) frm_view_image(ses, fd);
 		} else if (ev->x == 'I' && !(ev->y & KBD_ALT)) {
@@ -2616,8 +3026,8 @@ int frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 		else if (ev->x == '?') search_back_dlg(ses, fd, 0);
 		else if (ev->x == 'n' && !(ev->y & KBD_ALT)) find_next(ses, fd, 0);
 		else if (ev->x == 'N' && !(ev->y & KBD_ALT)) find_next_back(ses, fd, 0);
-		else if (upcase(ev->x) == 'F' && !(ev->y & KBD_ALT)) set_frame(ses, fd, 0);
-		else if (ev->x >= '1' && ev->x <= '9' && !ev->y) {
+		else if (upcase(ev->x) == 'F' && !(ev->y & (KBD_ALT | KBD_CTRL))) set_frame(ses, fd, 0);
+		else if (ev->x >= '1' && ev->x <= '9' && !(ev->y & (KBD_CTRL | KBD_ALT))) {
 			struct f_data *f_data = fd->f_data;
 			int nl, lnl;
 			unsigned char d[2];
@@ -2633,6 +3043,7 @@ int frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 		if (l) {
 			x = 1;
 			fd->vs->current_link = l - fd->f_data->links;
+			fd->vs->orig_link = fd->vs->current_link;
 			if (l->type == L_LINK || l->type == L_BUTTON || l->type == L_CHECKBOX || l->type == L_SELECT) if ((ev->b & BM_ACT) == B_UP) {
 				fd->active = 1;
 				draw_to_window(ses->win, (void (*)(struct terminal *, void *))draw_doc_c, fd);
@@ -2685,6 +3096,70 @@ int is_active_frame(struct session *ses, struct f_data_c *f)
 	return 0;
 }
 
+int event_catchable(struct event *ev)
+{
+	if (!(ev->ev == EV_KBD)) return 0;
+	if (ev->x == KBD_TAB || ev->x == KBD_ESC || ev->x == KBD_CTRL_C || ev->x == KBD_CLOSE) return 0;
+	return 1;
+}
+
+int call_keyboard_event(struct f_data_c *fd, unsigned char *code, struct event *ev)
+{
+	int keycode;
+	unsigned char *shiftkey, *ctrlkey, *altkey;
+	unsigned char *nc;
+	int nl;
+	shiftkey = ev->y & KBD_SHIFT ? "true" : "false";
+	ctrlkey = ev->y & KBD_CTRL ? "true" : "false";
+	altkey = ev->y & KBD_ALT ? "true" : "false";
+	if (ev->x >= 0) {
+		if (ev->x < 0x80 || is_cp_special(fd->ses->term->spec->charset)) keycode = ev->x;
+		else keycode = cp2u(ev->x, fd->ses->term->spec->charset);
+	}
+	else if (ev->x == KBD_ENTER) keycode = 13;
+	else if (ev->x == KBD_BS) keycode = 8;
+	else if (ev->x == KBD_TAB) keycode = 9;
+	else if (ev->x == KBD_ESC) keycode = 27;
+	else if (ev->x == KBD_INS) keycode = 45;
+	else if (ev->x == KBD_DEL) keycode = 46;
+	else if (ev->x == KBD_PAGE_UP) keycode = 33;
+	else if (ev->x == KBD_PAGE_DOWN) keycode = 34;
+	else if (ev->x == KBD_END) keycode = 35;
+	else if (ev->x == KBD_HOME) keycode = 36;
+	else if (ev->x == KBD_LEFT) keycode = 37;
+	else if (ev->x == KBD_UP) keycode = 38;
+	else if (ev->x == KBD_RIGHT) keycode = 39;
+	else if (ev->x == KBD_DOWN) keycode = 40;
+	else if (ev->x == KBD_F1) keycode = 112;
+	else if (ev->x == KBD_F2) keycode = 113;
+	else if (ev->x == KBD_F3) keycode = 114;
+	else if (ev->x == KBD_F4) keycode = 115;
+	else if (ev->x == KBD_F5) keycode = 116;
+	else if (ev->x == KBD_F6) keycode = 117;
+	else if (ev->x == KBD_F7) keycode = 118;
+	else if (ev->x == KBD_F8) keycode = 119;
+	else if (ev->x == KBD_F9) keycode = 120;
+	else if (ev->x == KBD_F10) keycode = 121;
+	else if (ev->x == KBD_F11) keycode = 122;
+	else if (ev->x == KBD_F12) keycode = 123;
+	else return -1;
+	nc = init_str();
+	nl = 0;
+	add_to_str(&nc, &nl, "event = new Object(); event.keyCode = ");
+	add_num_to_str(&nc, &nl, keycode);
+	add_to_str(&nc, &nl, "; event.shiftKey = ");
+	add_to_str(&nc, &nl, shiftkey);
+	add_to_str(&nc, &nl, "; event.ctrlKey = ");
+	add_to_str(&nc, &nl, ctrlkey);
+	add_to_str(&nc, &nl, "; event.altKey = ");
+	add_to_str(&nc, &nl, altkey);
+	add_to_str(&nc, &nl, "; ");
+	add_to_str(&nc, &nl, code);
+	jsint_execute_code(fd, nc, nl, -1, -1, -1, ev);
+	mem_free(nc);
+	return 0;
+}
+
 int send_to_frame(struct session *ses, struct event *ev)
 {
 	int r;
@@ -2696,6 +3171,31 @@ int send_to_frame(struct session *ses, struct event *ev)
 		/*internal("document not formatted");*/
 		return 0;
 	}
+
+#ifdef JS
+	if (!event_catchable(ev) || !fd->f_data || !fd->vs) goto dont_catch;
+	if (fd->vs->current_link >= 0 && fd->vs->current_link < fd->f_data->nlinks) {
+		struct link *l = &fd->f_data->links[fd->vs->current_link];
+		if (ev->b < EVH_LINK_KEYDOWN_PROCESSED && l->js_event && l->js_event->keydown_code) {
+			ev->b = EVH_LINK_KEYDOWN_PROCESSED;
+			if (!(call_keyboard_event(fd, l->js_event->keydown_code, ev))) return 1;
+		}
+		if (ev->b < EVH_LINK_KEYPRESS_PROCESSED && l->js_event && l->js_event->keypress_code) {
+			ev->b = EVH_LINK_KEYPRESS_PROCESSED;
+			if (!(call_keyboard_event(fd, l->js_event->keypress_code, ev))) return 1;
+		}
+	}
+	if (ev->b < EVH_DOCUMENT_KEYDOWN_PROCESSED && fd->f_data->js_event && fd->f_data->js_event->keydown_code) {
+		ev->b = EVH_DOCUMENT_KEYDOWN_PROCESSED;
+		if (!(call_keyboard_event(fd, fd->f_data->js_event->keydown_code, ev))) return 1;
+	}
+	if (ev->b < EVH_DOCUMENT_KEYPRESS_PROCESSED && fd->f_data->js_event && fd->f_data->js_event->keypress_code) {
+		ev->b = EVH_DOCUMENT_KEYPRESS_PROCESSED;
+		if (!(call_keyboard_event(fd, fd->f_data->js_event->keypress_code, ev))) return 1;
+	}
+	dont_catch:
+#endif
+
 	if (!F) r = frame_ev(ses, fd, ev);
 #ifdef G
 	else r = g_frame_ev(ses, fd, ev);
@@ -2716,13 +3216,13 @@ int send_to_frame(struct session *ses, struct event *ev)
 
 			/* process onchange code, if previous link was a textarea or a textfield and has changed */
 			if ((l->type==L_FIELD||l->type==L_AREA) && (fs=find_form_state(fd,l->form)) && fs->changed && l->js_event && l->js_event->change_code)
-				fs->changed=0,jsint_execute_code(fd,l->js_event->change_code,strlen(l->js_event->change_code),-1,-1,-1);
+				fs->changed=0,jsint_execute_code(fd,l->js_event->change_code,strlen(l->js_event->change_code),-1,-1,-1, NULL);
 
 			/* process blur and mouse-out handlers */
 			if (l->js_event&&l->js_event->blur_code)
-				jsint_execute_code(fd,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1);
+				jsint_execute_code(fd,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1, NULL);
 			if (l->js_event&&l->js_event->out_code)
-				jsint_execute_code(fd,l->js_event->out_code,strlen(l->js_event->out_code),-1,-1,-1);
+				jsint_execute_code(fd,l->js_event->out_code,strlen(l->js_event->out_code),-1,-1,-1, NULL);
 		}
 		if (previous_link!=fd->vs->current_link&&fd->f_data&&fd->vs->current_link>=0&&fd->vs->current_link<fd->f_data->nlinks)
 		{
@@ -2730,9 +3230,9 @@ int send_to_frame(struct session *ses, struct event *ev)
 
 			/* process focus and mouse-over handlers */
 			if (l->js_event&&l->js_event->focus_code)
-				jsint_execute_code(fd,l->js_event->focus_code,strlen(l->js_event->focus_code),-1,-1,-1);
+				jsint_execute_code(fd,l->js_event->focus_code,strlen(l->js_event->focus_code),-1,-1,-1, NULL);
 			if (l->js_event&&l->js_event->over_code)
-				jsint_execute_code(fd,l->js_event->over_code,strlen(l->js_event->over_code),-1,-1,-1);
+				jsint_execute_code(fd,l->js_event->over_code,strlen(l->js_event->over_code),-1,-1,-1, NULL);
 		}
 #endif
 	}
@@ -2780,6 +3280,12 @@ void do_for_frame(struct session *ses, void (*f)(struct session *, struct f_data
 		return;
 	}
 	f(ses, fd, a);
+	if (!F) {
+		fd->active = 1;
+		draw_to_window(ses->win, (void (*)(struct terminal *, void *))draw_doc_c, fd);
+		change_screen_status(ses);
+		print_screen_status(ses);
+	}
 }
 
 void do_mouse_event(struct session *ses, struct event *ev)
@@ -2846,7 +3352,7 @@ void send_event(struct session *ses, struct event *ev)
 			back(ses, NULL, 0);
 			goto x;
 		}
-		if (upcase(ev->x) == 'Z' && !ev->y) {
+		if (upcase(ev->x) == 'Z' && !(ev->y & (KBD_CTRL | KBD_ALT))) {
 			back(ses, NULL, 0);
 			goto x;
 		}
@@ -2855,7 +3361,7 @@ void send_event(struct session *ses, struct event *ev)
 			print_screen_status(ses);
 			goto x;
 		}
-		if (upcase(ev->x) == 'T' && ses->term->spec->braille) {
+		if (upcase(ev->x) == 'W' && ses->term->spec->braille) {
 			ses->brl_cursor_mode = 1;
 			print_screen_status(ses);
 			goto x;
@@ -2864,20 +3370,20 @@ void send_event(struct session *ses, struct event *ev)
 			back(ses, NULL, 0);
 			goto x;
 		}
-		if (upcase(ev->x) == 'R' && ev->y == KBD_CTRL) {
+		if (upcase(ev->x) == 'R' && ev->y & KBD_CTRL) {
 			reload(ses, -1);
 			goto x;
 		}
-		if (upcase(ev->x) == 'S' && ev->y == KBD_CTRL) {
+		if (upcase(ev->x) == 'S' && ev->y & KBD_CTRL) {
 			abort_all_connections();
 			goto x;
 		}
-		if (ev->x == 'g' && !ev->y) {
+		if (ev->x == 'g' && !(ev->y & (KBD_CTRL | KBD_ALT))) {
 			quak:
 			dialog_goto_url(ses,"");
 			goto x;
 		}
-		if (ev->x == 'G' && !ev->y) {
+		if (ev->x == 'G' && !(ev->y & (KBD_CTRL | KBD_ALT))) {
 			unsigned char *s;
 			if (list_empty(ses->history)) goto quak;
 			s = stracpy(ses->screen->rq->url);
@@ -2887,9 +3393,10 @@ void send_event(struct session *ses, struct event *ev)
 			mem_free(s);
 			goto x;
 		}
-		if (upcase(ev->x) == 'G' && ev->y == KBD_CTRL) {
-			if (!ses->screen->vs||ses->screen->vs->current_link == -1)goto quak;
-			dialog_goto_url(ses, ses->screen->f_data->links[ses->screen->vs->current_link].where);
+		if (upcase(ev->x) == 'G' && ev->y & KBD_CTRL) {
+			struct f_data_c *fd = current_frame(ses);
+			if (!fd->vs || !fd->f_data || fd->vs->current_link < 0 || fd->vs->current_link >= fd->f_data->nlinks) goto quak;
+			dialog_goto_url(ses, fd->f_data->links[fd->vs->current_link].where);
 			goto x;
 		}
 		/*
@@ -2902,8 +3409,8 @@ void send_event(struct session *ses, struct event *ev)
 			if (!anonymous) menu_bookmark_manager(ses->term, NULL, ses);
 			goto x;
 		}
-		if ((upcase(ev->x) == 'Q' && !ev->y) || ev->x == KBD_CTRL_C) {
-			exit_prog(ses->term, (void *)(ev->x == KBD_CTRL_C), ses);
+		if ((upcase(ev->x) == 'Q' && !(ev->y & (KBD_CTRL | KBD_ALT))) || ev->x == KBD_CTRL_C) {
+		  exit_prog(ses->term, (void *)(my_intptr_t)(ev->x == KBD_CTRL_C), ses);
 			goto x;
 		}
 		if (ev->x == KBD_CLOSE){
@@ -2935,11 +3442,11 @@ void send_event(struct session *ses, struct event *ev)
 					struct form_state *fs;
 					/* select se dela jinde */
 					if (lnk->type!=L_SELECT&&lnk->js_event&&lnk->js_event->blur_code)
-						jsint_execute_code(current_frame(ses),lnk->js_event->blur_code,strlen(lnk->js_event->blur_code),-1,-1,-1);
+						jsint_execute_code(current_frame(ses),lnk->js_event->blur_code,strlen(lnk->js_event->blur_code),-1,-1,-1, NULL);
 
 					/* execute onchange handler of text field/area */
 					if ((lnk->type==L_AREA||lnk->type==L_FIELD)&&lnk->js_event&&lnk->js_event->change_code&&(fs=find_form_state(ses->screen,lnk->form))&&fs->changed)
-						fs->changed=0,jsint_execute_code(current_frame(ses),lnk->js_event->change_code,strlen(lnk->js_event->change_code),-1,-1,-1);
+						fs->changed=0,jsint_execute_code(current_frame(ses),lnk->js_event->change_code,strlen(lnk->js_event->change_code),-1,-1,-1, NULL);
 					
 				}
 #endif
@@ -3083,13 +3590,16 @@ void copy_link_location(struct terminal *term, void *xxx, struct session *ses)
 
 void copy_url_location(struct terminal *term, void *xxx, struct session *ses)
 {
-      unsigned char * url;
-	struct location * current_location;
+	unsigned char *url;
+	struct location *current_location;
 	
 	if (list_empty(ses->history)) return;
 
-	if ((current_location = cur_loc(ses))&& current_location && (url=current_location->url))
-	        set_clipboard_text(term, url);
+	if ((current_location = cur_loc(ses)) && (url = stracpy(current_location->url))) {
+		if (strchr(url, POST_CHAR)) *strchr(url, POST_CHAR) = 0;
+		set_clipboard_text(term, url);
+		mem_free(url);
+	}
 }
 
 /* open a link in a new xterm */
@@ -3161,7 +3671,7 @@ void open_in_new_window(struct terminal *term, void (*xxx)(struct terminal *, vo
 		mem_free(oin);
 		return;
 	}
-	for (oi = oin; oi->text; oi++) add_to_menu(&mi, oi->text, "", oi->hk, MENU_FUNC xxx, oi->fn, 0);
+	for (oi = oin; oi->text; oi++) add_to_menu(&mi, oi->text, "", oi->hk, MENU_FUNC xxx, oi->fn, 0, -1);
 	mem_free(oin);
 	do_menu(term, mi, ses);
 }
@@ -3182,7 +3692,7 @@ void save_url(struct session *ses, unsigned char *url)
 {
 	unsigned char *u;
 	if (!(u = translate_url(url, ses->term->cwd))) {
-		struct status stat = { NULL, NULL, NULL, NULL, S_BAD_URL, PRI_CANCEL, 0, NULL, NULL };
+		struct status stat = { NULL, NULL, NULL, NULL, S_BAD_URL, PRI_CANCEL, 0, NULL, NULL, NULL };
 		print_error_dialog(ses, &stat, TEXT(T_ERROR));
 		return;
 	}
@@ -3240,17 +3750,17 @@ void link_menu(struct terminal *term, void *xxx, struct session *ses)
 	if (link->type == L_LINK && link->where) {
 		if (strlen(link->where) >= 4 && !casecmp(link->where, "MAP@", 4)) {
 			if (!F) {
-				add_to_menu(&mi, TEXT(T_DISPLAY_USEMAP), ">", TEXT(T_HK_DISPLAY_USEMAP), MENU_FUNC send_enter, NULL, 1);
+				add_to_menu(&mi, TEXT(T_DISPLAY_USEMAP), ">", TEXT(T_HK_DISPLAY_USEMAP), MENU_FUNC send_enter, NULL, 1, -1);
 			}
 		}
 		else {
 			int c = can_open_in_new(term);
-			if (!F) add_to_menu(&mi, TEXT(T_FOLLOW_LINK), "", TEXT(T_HK_FOLLOW_LINK), MENU_FUNC send_enter, NULL, 0);
-			if (c) add_to_menu(&mi, TEXT(T_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1);
-			if (!anonymous) add_to_menu(&mi, TEXT(T_DOWNLOAD_LINK), "d", TEXT(T_HK_DOWNLOAD_LINK), MENU_FUNC send_download, NULL, 0);
+			if (!F) add_to_menu(&mi, TEXT(T_FOLLOW_LINK), "", TEXT(T_HK_FOLLOW_LINK), MENU_FUNC send_enter, NULL, 0, -1);
+			if (c) add_to_menu(&mi, TEXT(T_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1, -1);
+			if (!anonymous) add_to_menu(&mi, TEXT(T_DOWNLOAD_LINK), "d", TEXT(T_HK_DOWNLOAD_LINK), MENU_FUNC send_download, NULL, 0, -1);
 #ifdef G
 			if(F && term && term->dev && term->dev->drv && !strcmp(term->dev->drv->name,"x")) 
-				add_to_menu(&mi, TEXT(T_COPY_LINK_LOCATION), "c", TEXT(T_HK_COPY_LINK_LOCATION), MENU_FUNC copy_link_location, NULL, 0);
+				add_to_menu(&mi, TEXT(T_COPY_LINK_LOCATION), "c", TEXT(T_HK_COPY_LINK_LOCATION), MENU_FUNC copy_link_location, NULL, 0, -1);
 #endif
 			/*add_to_menu(&mi, TEXT(T_ADD_BOOKMARK), "A", TEXT(T_HK_ADD_BOOKMARK), MENU_FUNC menu_bookmark_manager, NULL, 0);*/
 
@@ -3258,28 +3768,29 @@ void link_menu(struct terminal *term, void *xxx, struct session *ses)
 	}
 	if ((link->type == L_CHECKBOX || link->type == L_SELECT || link->type == L_FIELD || link->type == L_AREA) && link->form){
 		int c = can_open_in_new(term);
-		add_to_menu(&mi, TEXT(T_SUBMIT_FORM), "", TEXT(T_HK_SUBMIT_FORM), MENU_FUNC send_submit, NULL, 0);
-		if (c && link->form->method == FM_GET) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1);
-		if (!anonymous) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_DOWNLOAD), "d", TEXT(T_HK_SUBMIT_FORM_AND_DOWNLOAD), MENU_FUNC send_download, NULL, 0);
-		add_to_menu(&mi, TEXT(T_RESET_FORM), "", TEXT(T_HK_RESET_FORM), MENU_FUNC send_reset, NULL, 0);
+		add_to_menu(&mi, TEXT(T_SUBMIT_FORM), "", TEXT(T_HK_SUBMIT_FORM), MENU_FUNC send_submit, NULL, 0, -1);
+		if (c && link->form->method == FM_GET) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1, -1);
+		/*if (!anonymous) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_DOWNLOAD), "d", TEXT(T_HK_SUBMIT_FORM_AND_DOWNLOAD), MENU_FUNC send_download, NULL, 0, -1);*/
+		add_to_menu(&mi, TEXT(T_RESET_FORM), "", TEXT(T_HK_RESET_FORM), MENU_FUNC send_reset, NULL, 0, -1);
 	}
 	if (link->type == L_BUTTON && link->form) {
-		if (link->form->type == FC_RESET) add_to_menu(&mi, TEXT(T_RESET_FORM), "", TEXT(T_HK_RESET_FORM), MENU_FUNC send_enter, NULL, 0);
+		if (link->form->type == FC_RESET) add_to_menu(&mi, TEXT(T_RESET_FORM), "", TEXT(T_HK_RESET_FORM), MENU_FUNC send_enter, NULL, 0, -1);
 		else if (link->form->type==FC_BUTTON);
 		else if (link->form->type == FC_SUBMIT || link->form->type == FC_IMAGE) {
 			int c = can_open_in_new(term);
-			add_to_menu(&mi, TEXT(T_SUBMIT_FORM), "", TEXT(T_HK_SUBMIT_FORM), MENU_FUNC send_enter, NULL, 0);
-			if (c && link->form->method == FM_GET) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1);
-			if (!anonymous) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_DOWNLOAD), "d", TEXT(T_HK_SUBMIT_FORM_AND_DOWNLOAD), MENU_FUNC send_download, NULL, 0);
+			add_to_menu(&mi, TEXT(T_SUBMIT_FORM), "", TEXT(T_HK_SUBMIT_FORM), MENU_FUNC send_enter, NULL, 0, -1);
+			if (c && link->form->method == FM_GET) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), c - 1 ? ">" : "", TEXT(T_HK_SUBMIT_FORM_AND_OPEN_IN_NEW_WINDOW), MENU_FUNC open_in_new_window, send_open_in_new_xterm, c - 1, -1);
+			if (!anonymous) add_to_menu(&mi, TEXT(T_SUBMIT_FORM_AND_DOWNLOAD), "d", TEXT(T_HK_SUBMIT_FORM_AND_DOWNLOAD), MENU_FUNC send_download, NULL, 0, -1);
 		}
 	}
 	if (link->where_img) {
-		if (!F || f->f_data->opt.plain != 2) add_to_menu(&mi, TEXT(T_VIEW_IMAGE), "i", TEXT(T_HK_VIEW_IMAGE), MENU_FUNC send_image, NULL, 0);
-		if (!anonymous) add_to_menu(&mi, TEXT(T_DOWNLOAD_IMAGE), "I", TEXT(T_HK_DOWNLOAD_IMAGE), MENU_FUNC send_download_image, NULL, 0);
+		if (!F || f->f_data->opt.plain != 2) add_to_menu(&mi, TEXT(T_VIEW_IMAGE), "i", TEXT(T_HK_VIEW_IMAGE), MENU_FUNC send_image, NULL, 0, -1);
+		if (!anonymous) add_to_menu(&mi, TEXT(T_DOWNLOAD_IMAGE), "I", TEXT(T_HK_DOWNLOAD_IMAGE), MENU_FUNC send_download_image, NULL, 0, -1);
+		if (!anonymous) add_to_menu(&mi, TEXT(T_BLOCK_URL), "", TEXT(T_HK_BLOCK_URL), MENU_FUNC block_add_URL, NULL, 0, -1);
 	}
 	x:
 	no_l:
-	if (!mi->text) add_to_menu(&mi, TEXT(T_NO_LINK_SELECTED), "", M_BAR, NULL, NULL, 0);
+	if (!mi->text) add_to_menu(&mi, TEXT(T_NO_LINK_SELECTED), "", M_BAR, NULL, NULL, 0, -1);
 	do_menu(term, mi, ses);
 }
 
@@ -3658,7 +4169,7 @@ void loc_msg(struct terminal *term, struct location *lo, struct f_data_c *frame)
 void state_msg(struct session *ses)
 {
 	if (list_empty(ses->history)) loc_msg(ses->term, NULL, NULL);
-	else loc_msg(ses->term, cur_loc(ses), ses->screen);
+	else loc_msg(ses->term, cur_loc(ses), current_frame(ses));
 }
 
 void head_msg(struct session *ses)

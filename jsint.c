@@ -36,6 +36,7 @@
 
 #include "struct.h"
 #include "ipret.h"
+#include "builtin_keys.h"
 
 /*
 vypisuje to: jaky kod byl zarazen do fronty. jaky kod byl predan interpretu do js_execute_code. jaky kod byl vykonan a ukoncen intepretem jsint_done_execution
@@ -47,6 +48,7 @@ struct js_request {
 	struct js_request *prev;
 	int onclick_submit;	/* >=0 (znamena cislo formulare) pokud tohle je request onclick handleru u submit tlacitka nebo onsubmit handleru */
 	int onsubmit;		/* dtto pro submit handler */
+	struct event ev;	/* event, ktery se ma poslat pri uspechu */
 	int write_pos;	/* document.write position from END of document. -1 if document.write cannot be used */
 	int wrote;	/* this request called document.write */
 	int len;
@@ -75,14 +77,24 @@ struct js_request {
 
 
 
-/* JESTLI V TYHLE FUNKCI BUDE NEJAKA BUGA, tak za to muze PerM, Clock a pan GNU, 
+/* JESTLI V TYHLE FUNKCI BUDE NEJAKA BUGA, tak za to muze PerM, Clock a pan GNU,
  * ktery tady kolem rusili, ze jsem se nemohl soustredit. Takze se s
  * pripadnejma reklamacema obratte na ne! 
  *
  *  Brain
  */
 
-
+/* prototypes */
+void jsint_send_event(struct f_data_c *fd, struct event *ev);
+int jsint_create(struct f_data_c *);
+void jsint_done_execution(struct f_data_c *);
+int jsint_can_access(struct f_data_c *, struct f_data_c *);
+struct f_data_c *jsint_find_recursive(struct f_data_c *, long);  /* line 89 */
+void *jsint_find_object(struct f_data_c *, long);
+long *__add_id(long *, int *, long );
+long *__add_fd_id(long *, int *, long, long, unsigned char *);
+void send_vodevri_v_novym_vokne(struct terminal *, void (*)(struct terminal *, unsigned char *, unsigned char *), struct session *);
+void __add_all_recursive_in_fd(long **, int *, struct f_data_c *, struct f_data_c *);
 
 
 void jsint_set_cookies(struct f_data_c *fd, int final_flush)
@@ -125,6 +137,7 @@ a_znova:
 
 	/* ted by to mela bejt regulerni susenka */
 	
+	next_par:
 	eq2=NULL,semic2=NULL;
 	if (semic1!=NULL)
 	{
@@ -135,15 +148,37 @@ a_znova:
 	if (eq2&&semic1&&(final_flush||semic2))
 	{
 		unsigned char *p=strstr(semic1+1,"expires");
+		if (!p)p=strstr(semic1+1,"Expires");
 		if (!p)p=strstr(semic1+1,"EXPIRES");
+		if (!p)p=strstr(semic1+1,"domain");
+		if (!p)p=strstr(semic1+1,"Domain");
+		if (!p)p=strstr(semic1+1,"DOMAIN");
+		if (!p)p=strstr(semic1+1,"path");
+		if (!p)p=strstr(semic1+1,"Path");
+		if (!p)p=strstr(semic1+1,"PATH");
+		if (!p)p=strstr(semic1+1,"comment");
+		if (!p)p=strstr(semic1+1,"Comment");
+		if (!p)p=strstr(semic1+1,"COMMENT");
+		if (!p)p=strstr(semic1+1,"max-age");
+		if (!p)p=strstr(semic1+1,"Max-age");
+		if (!p)p=strstr(semic1+1,"Max-Age");
+		if (!p)p=strstr(semic1+1,"MAX-AGE");
+		if (!p)p=strstr(semic1+1,"version");
+		if (!p)p=strstr(semic1+1,"Version");
+		if (!p)p=strstr(semic1+1,"VERSION");
 		if (p&&p>semic1&&p<eq2)  /* za 1. prirazenim nasleduje "expires=", takze to je porad jedna susenka */
-			next=semic2?semic2+1:str+strlen(str);
+			{
+				next=semic2?semic2+1:str+strlen(str);
+				semic1=semic2;
+				goto next_par;
+			}
 	}
 
 	if (*next)next[-1]=0;
 	
 	for (;*str&&WHITECHAR(*str);str++); /* skip whitechars */
 
+	/*debug("set_cookie: \"%s\"", str);*/
 	set_cookie(fd->ses->term, fd->rq->url, str);
 
 	str=next;
@@ -162,7 +197,7 @@ int jsint_create(struct f_data_c *fd)
 	struct js_state *js;
 
 	if (fd->js) internal("javascript state present");
-	if (!(js = mem_calloc(sizeof(struct js_state)))) return 1;
+	js = mem_calloc(sizeof(struct js_state));
 	if (!(js->ctx = js_create_context(fd, ((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_DOCUMENT))) {
 		mem_free(js);
 		return 1;
@@ -181,6 +216,7 @@ void jsint_destroy(struct f_data_c *fd)
 	pr(js_destroy_context(js->ctx)) return;
 	if (js->src) mem_free(js->src);
 	if (js->active) mem_free(js->active);
+	js_zaflaknuto_pameti-=js->newdata;
 	free_list(js->queue);
 	mem_free(js);
 }
@@ -190,7 +226,13 @@ void javascript_func(struct session *ses, unsigned char *hlavne_ze_je_vecirek)
 {
 	unsigned char *code=get_url_data(hlavne_ze_je_vecirek);
 
-	jsint_execute_code(current_frame(ses),code,strlen(code),-1,-1,-1);
+	jsint_execute_code(current_frame(ses),code,strlen(code),-1,-1,-1, NULL);
+}
+
+void jsint_send_event(struct f_data_c *fd, struct event *ev)
+{
+	if (!ev || !ev->b) return;
+	send_event(fd->ses, ev);
 }
 
 /* executes or queues javascript code in frame:
@@ -198,7 +240,8 @@ void javascript_func(struct session *ses, unsigned char *hlavne_ze_je_vecirek)
 	write_pos == -1 if it is not from <SCRIPT> statement and cannot use document.write
 */
 /* data je cislo formulare pro onclick submit handler, jinak se nepouziva */
-void jsint_execute_code(struct f_data_c *fd, unsigned char *code, int len, int write_pos, int onclick_submit, int onsubmit)
+/* ev je udalost, ktera se ma znovu poslat, pokud bylo vraceno true */
+void jsint_execute_code(struct f_data_c *fd, unsigned char *code, int len, int write_pos, int onclick_submit, int onsubmit, struct event *ev)
 {
 	struct js_request *r, *q;
 
@@ -211,19 +254,27 @@ void jsint_execute_code(struct f_data_c *fd, unsigned char *code, int len, int w
 
 	if (len >= 11 && !casecmp(code, "javascript:", 11)) code += 11, len -= 11;
 	
-	if (!js_enable)return;
+	if (!js_enable) {
+		jsint_send_event(fd, ev);
+		return;
+	}
 
 #ifdef TRACE_EXECUTE
 	fprintf(stderr, "Submitted: ^^%.*s^^\n", len, code);
 #endif
 
-	if (!fd->js && jsint_create(fd)) return;
-	if (!(r = mem_calloc(sizeof(struct js_request) + len))) return;
+	if (!fd->js && jsint_create(fd)) {
+		jsint_send_event(fd, ev);
+		return;
+	}
+	if ((unsigned)len > MAXINT - sizeof(struct js_request)) overalloc();
+	r = mem_calloc(sizeof(struct js_request) + len);
 	r->write_pos = write_pos;
 	r->len = len;
 	r->onclick_submit=onclick_submit;
 	r->onsubmit=onsubmit;
 	memcpy(r->code, code, len);
+	if (ev) memcpy(&r->ev, ev, sizeof(struct event));
 	if (write_pos == -1) {
 		struct list_head *l = (struct list_head *)fd->js->queue.prev;
 		add_to_list(*l, r);
@@ -240,6 +291,7 @@ void jsint_done_execution(struct f_data_c *fd)
 {
 	struct js_request *r;
 	struct js_state *js = fd->js;
+	struct event ev = { 0, 0, 0, 0 };
 	if (!js) {
 		internal("no js in frame");
 		return;
@@ -259,6 +311,8 @@ void jsint_done_execution(struct f_data_c *fd)
 	/* js->active obsahuje request prave dobehnuteho skriptu */
 
 	/* dobehl onclick_handler a nezaplatil (vratil false), budou se dit veci */
+	if (js->active->ev.b && js->ctx->zaplatim)
+		memcpy(&ev, &js->active->ev, sizeof(struct event));
 	if ((js->active->onclick_submit)>=0&&!js->ctx->zaplatim)
 	{
 		/* pokud je handler od stejneho formulare, jako je defered, tak odlozeny skok znicime a zlikvidujem prislusny onsubmit handler z fronty */
@@ -308,6 +362,7 @@ void jsint_done_execution(struct f_data_c *fd)
 	}
 	else
 		jsint_run_queue(fd);
+	jsint_send_event(fd, &ev);
 }
 
 void jsint_run_queue(struct f_data_c *fd)
@@ -324,7 +379,7 @@ void jsint_run_queue(struct f_data_c *fd)
 	fprintf(stderr, "Executing: ^^%.*s^^\n", r->len, r->code);
 
 #endif
-	pr(js_execute_code(js->ctx, r->code, r->len, (void (*)(void *))jsint_done_execution));
+	pr(js_execute_code(js->ctx, r->code, r->len, (void (*)(void *))jsint_done_execution)) {};
 }
 
 /* returns: 1 - source is modified by document.write
@@ -429,7 +484,7 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 	{
 		if (onload_code && fd->script_t != -1)
 		{
-			jsint_execute_code(fd,onload_code,strlen(onload_code),-1,-1,-1);
+			jsint_execute_code(fd,onload_code,strlen(onload_code),-1,-1,-1, NULL);
 		}
 		fd->script_t = -1;
 		goto ret;
@@ -486,8 +541,8 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 	while (ee < eof && *ee != '>') ee++;
 	if (ee < eof) ee++;
 	fd->script_t = ee - ss;
-	if (!start || !end) jsint_execute_code(fd, s, e - s, eof - ee,-1,-1);
-	else jsint_execute_code(fd, start, end - start, eof - ee,-1,-1);
+	if (!start || !end) jsint_execute_code(fd, s, e - s, eof - ee,-1,-1, NULL);
+	else jsint_execute_code(fd, start, end - start, eof - ee,-1,-1, NULL);
 	ret:
 	if (onload_code)mem_free(onload_code);
 
@@ -518,7 +573,9 @@ void *jsint_find_object(struct f_data_c *document, long obj_id)
 	switch (type)
 	{
  		/* form element
-		 * obj_id can be from 0 to (form_info_len-1) 
+		 * obj_id can be from 0 up to number of form fields
+		 * (document->vs->form_info_len may be actually lower if the fields were never
+		 * touched)
 		 * returns allocated struct hopla_mladej, you must free it after use
 		 */
 		case JS_OBJ_T_TEXT:
@@ -535,12 +592,11 @@ void *jsint_find_object(struct f_data_c *document, long obj_id)
 			struct hopla_mladej *hopla;
 
 			struct form_control *fc;
-			int n=document->vs->form_info_len;
+			/*int n=document->vs->form_info_len;*/
 			int a=0;
 	
-			if (obj_id<0||obj_id>=n)return NULL;
+			if (obj_id<0/*||obj_id>=n*/)return NULL;
 			hopla=mem_alloc(sizeof(struct hopla_mladej));
-			if (!hopla)return NULL;
 
 			if (!(document->f_data)){mem_free(hopla);return NULL;};
 
@@ -646,8 +702,8 @@ long *__add_id(long *field,int *len,long id)
 		if (field[a]==id)return field;
 	
 	(*len)++;
+	if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 	p=mem_realloc(field,(*len)*sizeof(long));
-	if (!p){mem_free(field);return NULL;}
 
 	p[(*len)-1]=id;
 	return p;
@@ -662,8 +718,8 @@ long *__add_fd_id(long *field,int *len,long fd,long id, unsigned char *name)
 	
 	
 	(*len)+=3;
+	if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 	p=mem_realloc(field,(*len)*sizeof(long));
-	if (!p){mem_free(field);return NULL;}
 
 	p[(*len)-3]=fd;
 	p[(*len)-2]=id;
@@ -761,7 +817,6 @@ long *jsint_resolve(void *context, long obj_id, char *takhle_tomu_u_nas_nadavame
 
 	if (!takhle_tomu_u_nas_nadavame||!(*takhle_tomu_u_nas_nadavame))return NULL;
 	pole_vole=mem_alloc(sizeof(long));
-	if (!pole_vole)return NULL;
 	switch(jsint_object_type(obj_id))
 	{
 		/* searched object can be a frame, image, form or a form element */
@@ -858,7 +913,7 @@ struct js_document_description *js_upcall_get_document_description(void *p, long
 	if (!fd || !fd->f_data || !jsint_can_access(pfd, fd)) return NULL;
 	f = fd->f_data;
 	if (f->js_doc) return f->js_doc;
-	if (!(js_doc = mem_calloc(sizeof(struct js_document_description)))) return NULL;
+	js_doc = mem_calloc(sizeof(struct js_document_description));
 	/* Pro Martina: pridat sem prohlizeni f_data a vytvoreni struktury */
 	/* -------------- */
 	return f->js_doc = js_doc;
@@ -909,12 +964,16 @@ void js_upcall_document_write(void *p, unsigned char *str, int len)
 		if (!(js->src = memacpy(s, eof - s))) return;
 		js->srclen = eof - s;
 	}
-	if (!(s = mem_realloc(js->src, js->srclen + len))) return;
+	if ((unsigned)js->srclen + (unsigned)len > MAXINT) overalloc();
+	if ((unsigned)js->srclen + (unsigned)len < (unsigned)len) overalloc();
+	s = mem_realloc(js->src, js->srclen + len);
 	js->src = s;
 	if ((pos = js->srclen - js->active->write_pos) < 0) pos = 0;
 	memmove(s + pos + len, s + pos, js->srclen - pos);
 	memcpy(s + pos, str, len);
 	js->srclen += len;
+	js->newdata += len;
+	js_zaflaknuto_pameti += len;
 	js->active->wrote = 1;
 }
 
@@ -932,7 +991,6 @@ unsigned char *js_upcall_get_title(void *data)
 	fd=(struct f_data_c *)data;
 
 	title=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!title)internal("Cannot allocate memory in js_upcall_get_title");
 	
 	if (!(get_current_title(fd->ses,title,MAX_STR_LEN))){mem_free(title);return NULL;}
 	if (fd->f_data)
@@ -986,7 +1044,6 @@ unsigned char *js_upcall_get_location(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location.\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 	return loc;	
@@ -1025,13 +1082,13 @@ unsigned char *js_upcall_get_useragent(void *data)
 	if (!data)internal("js_upcall_get_useragent called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
-	if (!fake_useragent||!(*fake_useragent)) {
+	if (!http_bugs.fake_useragent||!(*http_bugs.fake_useragent)) {
 		add_to_str(&retval, &l, "Links (" VERSION_STRING "; ");
 		add_to_str(&retval, &l, system_name);
 		add_to_str(&retval, &l, ")");
 	}
 	else {
-		add_to_str(&retval, &l, fake_useragent);
+		add_to_str(&retval, &l, http_bugs.fake_useragent);
 	}
 
 	return retval;
@@ -1041,20 +1098,20 @@ unsigned char *js_upcall_get_useragent(void *data)
 /* returns allocated string with browser name */
 unsigned char *js_upcall_get_appname(void)
 {
-	if (!fake_useragent||!(*fake_useragent))
+	if (!http_bugs.fake_useragent||!(*http_bugs.fake_useragent))
 		return stracpy("Links");
 	else
-		return stracpy(fake_useragent);
+		return stracpy(http_bugs.fake_useragent);
 }
 
 
 /* returns allocated string with browser name */
 unsigned char *js_upcall_get_appcodename(void)
 {
-	if (!fake_useragent||!(*fake_useragent))
+	if (!http_bugs.fake_useragent||!(*http_bugs.fake_useragent))
 		return stracpy("Links");
 	else
-		return stracpy(fake_useragent);
+		return stracpy(http_bugs.fake_useragent);
 }
 
 
@@ -1064,7 +1121,7 @@ unsigned char *js_upcall_get_appversion(void)
 	unsigned char *str;
 	int l=0;
 
-	if (fake_useragent&&(*fake_useragent))return stracpy(fake_useragent);
+	if (http_bugs.fake_useragent&&(*http_bugs.fake_useragent))return stracpy(http_bugs.fake_useragent);
 	str=init_str();
 	add_to_str(&str,&l,VERSION_STRING);
 	add_to_str(&str,&l," (");
@@ -1085,15 +1142,14 @@ unsigned char *js_upcall_get_referrer(void *data)
 	if (!data)internal("js_upcall_get_referrer called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
-	switch (referer)
+	switch (http_bugs.referer)
 	{
 		case REFERER_FAKE:
-		add_to_str(&retval, &l, fake_referer);
+		add_to_str(&retval, &l, http_bugs.fake_referer);
 		break;
 		
 		case REFERER_SAME_URL:
 		loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-		if (!loc)break;
 		if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);break;}
 		add_to_str(&retval, &l, loc);
 		mem_free(loc);
@@ -1184,7 +1240,6 @@ void js_upcall_confirm(void *data)
 
 	if (!fd->js)return;
 	jsid=mem_alloc(sizeof(struct gimme_js_id));
-	if (!jsid)internal("Cannot allocate memory in js_upcall_confirm.\n");
 	
 	/* kill timer, that called me */
 	js_spec_vykill_timer(fd->js->ctx,0);
@@ -1255,7 +1310,6 @@ void js_upcall_alert(void * data)
 
 	if (!fd->js) return;
 	jsid=mem_alloc(sizeof(struct gimme_js_id));
-	if (!jsid)internal("Cannot allocate memory in js_upcall_alert.\n");
 	
 	/* kill timer, that called me */
 	js_spec_vykill_timer(fd->js->ctx,0);
@@ -1331,7 +1385,6 @@ void js_upcall_close_window(void *data)
 		struct gimme_js_id* jsid;
 
 		jsid=mem_alloc(sizeof(struct gimme_js_id));
-		if (!jsid)internal("Cannot allocate memory in js_upcall_close_window\n");
 	
 		/* fill in jsid */
 		jsid->id=((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_DOCUMENT;
@@ -1412,7 +1465,6 @@ void js_upcall_get_string(void *data)
 
 	if (!fd->js) return;
 	jsid=mem_alloc(sizeof(struct gimme_js_id));
-	if (!jsid)internal("Cannot allocate memory in js_upcall_get_string\n");
 	
 	/* kill timer, that called me */
 	js_spec_vykill_timer(fd->js->ctx,0);
@@ -1497,8 +1549,8 @@ long *js_upcall_get_links(void *data, long document_id, int *len)
 	*len=fd->f_data->nlinks;
 	if (!(*len))return NULL;
 	l=fd->f_data->links;
+	if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 	to_je_Ono=mem_alloc((*len)*sizeof(long));
-	if (!to_je_Ono)internal("Cannot allocate memory in js_upcall_get_links\n");
 
 	for (a=0;a<(*len);a++)
 		/*to_je_Ono[a]=JS_OBJ_T_LINK+(((l+a)->num)<<JS_OBJ_MASK_SIZE);*/
@@ -1550,7 +1602,6 @@ long *js_upcall_get_forms(void *data, long document_id, int *len)
 	if (!(fd->f_data))return NULL;
 
 	to_je_Ono=mem_alloc(sizeof(long));
-	if (!to_je_Ono)internal("Cannot allocate memory in js_upcall_get_forms\n");
 
 	*len=0;
 
@@ -1564,8 +1615,8 @@ long *js_upcall_get_forms(void *data, long document_id, int *len)
 			if ((to_je_Ono[a]>>JS_OBJ_MASK_SIZE)==(fc->form_num))goto already_have;  /* we already have this number */
 		
 		(*len)++;
+		if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 		p=mem_realloc(to_je_Ono,(*len)*sizeof(long));
-		if (!p)internal("Cannot reallocate memoru in js_upcall_get_forms\n");
 		to_je_Ono=p;
 		to_je_Ono[(*len)-1]=JS_OBJ_T_FORM|((fc->form_num)<<JS_OBJ_MASK_SIZE);
 		last=fc->form_num;
@@ -1599,6 +1650,50 @@ unsigned char *js_upcall_get_form_action(void *data, long document_id, long form
 	return stracpy(fc->action);
 }
 
+
+
+/* sets form action 
+ */
+void js_upcall_set_form_action(void *context, long document_id, long form_id, unsigned char *action)
+{
+	struct f_data_c *js_ctx=(struct f_data_c *)context;
+	struct f_data_c *fd;
+	struct form_control *fc;
+
+	if (!js_ctx) {
+		internal("js_upcall_set_form_action called with NULL context pointer\n");
+	}
+
+	fd=jsint_find_document(document_id);
+	if (!fd || !jsint_can_access(js_ctx,fd)) {
+		if (action) mem_free(action);
+		return;
+	}
+
+	if ( (form_id&JS_OBJ_MASK) != JS_OBJ_T_FORM ) {
+		if (action) mem_free(action);
+		return;
+	}
+
+	fc=jsint_find_object(fd,form_id);
+	if (!fc) {
+		if (action) mem_free(action);
+		return;
+	}
+
+	if (fc->action) {
+		mem_free (fc->action);
+		if ( fd->loc && fd->loc->url ) 
+			fc->action=join_urls(fd->loc->url,action);
+		else 
+			fc->action=stracpy(action);
+		fd->f_data->uncacheable=1;
+	}
+
+	if (action) {
+		mem_free(action);
+	}
+}
 
 
 /* returns allocated string with the form target
@@ -1707,7 +1802,6 @@ unsigned char *js_upcall_get_location_protocol(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_protocol\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1731,7 +1825,6 @@ unsigned char *js_upcall_get_location_port(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_port\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1754,7 +1847,6 @@ unsigned char *js_upcall_get_location_hostname(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_hostname\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1778,7 +1870,6 @@ unsigned char *js_upcall_get_location_host(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_host\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1802,7 +1893,6 @@ unsigned char *js_upcall_get_location_pathname(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_pathname\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1827,7 +1917,6 @@ unsigned char *js_upcall_get_location_search(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Canot allocate memory in js_upcall_get_location_search\n");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1852,7 +1941,6 @@ unsigned char *js_upcall_get_location_hash(void *data)
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN*sizeof(unsigned char));
-	if (!loc)internal("Cannot allocate memory in js_upcall_get_location_hash.");
 	
 	if (!(get_current_url(fd->ses,loc,MAX_STR_LEN))){mem_free(loc);return NULL;}
 
@@ -1894,11 +1982,11 @@ long *js_upcall_get_form_elements(void *data, long document_id, long form_id, in
 
 	if (!(*len))return NULL;
 	
+	if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 	pole_Premysla_Zavorace=mem_alloc((*len)*sizeof(long));
-	if (!pole_Premysla_Zavorace)internal("Cannot allocate memory in js_upcall_get_form_elements.");
 	
 	b=0;
-	foreach (fc2, fd->f_data->forms)
+	foreachback (fc2, fd->f_data->forms)
 		if (fc2->form_num==fc->form_num)
 		{
 			switch (fc2->type)
@@ -1946,8 +2034,8 @@ long *js_upcall_get_anchors(void *hej_Hombre, long document_id, int *len)
 	if (!(fd->f_data))return NULL;
 	foreach(t,fd->f_data->tags)(*len)++;
 	if (!(*len))return NULL;
+	if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 	to_je_Ono=mem_alloc((*len)*sizeof(long));
-	if (!to_je_Ono)internal("Cannot allocate memory in js_upcall_get_anchors\n");
 
 	a=0;
 	foreach(t,fd->f_data->tags)
@@ -2048,7 +2136,7 @@ void js_upcall_set_checkbox_radio_default_checked(void *bidak_smirak, long docum
 	if (!js_ctx)internal("js_upcall_set_checkbox_radio_default_checked called with NULL context pointer\n");
 	if ((radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_RADIO&&(radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_CHECKBOX)return;   /* this isn't radio nor TV */
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd))return;
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return;
 
 	hopla=jsint_find_object(fd,radio_tv_id);
 	if (!hopla)return;
@@ -2113,7 +2201,7 @@ void js_upcall_set_form_element_name(void *bidak, long document_id, long ksunt_i
 
 	if (!js_ctx)internal("js_upcall_set_form_element_name called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
 	switch (ksunt_id&JS_OBJ_MASK)
 	{
@@ -2162,7 +2250,7 @@ unsigned char *js_upcall_get_form_element_default_value(void *bidak, long docume
 
 	if (!js_ctx)internal("js_upcall_get_form_element_default_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
 
 	switch (ksunt_id&JS_OBJ_MASK)
 	{
@@ -2204,7 +2292,7 @@ void js_upcall_set_form_element_default_value(void *bidak, long document_id, lon
 
 	if (!js_ctx)internal("js_upcall_set_form_element_default_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
 	switch (ksunt_id&JS_OBJ_MASK)
 	{
@@ -2240,6 +2328,57 @@ void js_upcall_set_form_element_default_value(void *bidak, long document_id, lon
 	if (name)mem_free(name);
 }
 
+static unsigned char **get_js_event_ptr(struct js_event_spec **j, long type)
+{
+	create_js_event_spec(j);
+	if (type == Conkeydown) return &(*j)->keydown_code;
+	else if (type == Conkeypress) return &(*j)->keypress_code;
+	else if (type == Conkeyup) return &(*j)->keyup_code;
+	else return NULL;
+}
+
+void js_upcall_set_form_element_event_handler(void *bidak, long document_id, long ksunt_id, long type, unsigned char *name)
+{
+	struct f_data_c *js_ctx=(struct f_data_c*)bidak;
+	struct f_data_c *fd;
+	struct hopla_mladej *hopla;
+	int i;
+
+	if (!js_ctx)internal("js_upcall_set_form_element_event_handler called with NULL context pointer\n");
+	fd=jsint_find_document(document_id);
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
+	if ((ksunt_id&JS_OBJ_MASK) == JS_OBJ_T_FRAME || (ksunt_id&JS_OBJ_MASK) == JS_OBJ_T_DOCUMENT) {
+		unsigned char **p = get_js_event_ptr(&fd->f_data->js_event, type);
+		if (!p) {
+			mem_free(name);
+			return;
+		}
+		if (*p) mem_free(*p);
+		*p = name;
+		fd->f_data->uncacheable=1;
+		return;
+	}
+	hopla=jsint_find_object(fd,ksunt_id);
+	if (!hopla){if (name)mem_free(name);return;}
+	for (i = 0; i < fd->f_data->nlinks; i++) {
+		struct link *l = &fd->f_data->links[i];
+		if (l->form == hopla->fc) {
+			unsigned char **p = get_js_event_ptr(&l->js_event, type);
+			mem_free(hopla);
+			if (!p) {
+				mem_free(name);
+				return;
+			}
+			if (*p) mem_free(*p);
+			*p = name;
+			fd->f_data->uncacheable=1;
+			return;
+		}
+	}
+	mem_free(hopla);
+	mem_free(name);
+}
+
 
 /* returns allocated string with actual value of password, text or textarea element
  * on error returns NULL
@@ -2255,7 +2394,7 @@ unsigned char *js_upcall_get_form_element_value(void *bidak, long document_id, l
 
 	if (!js_ctx)internal("js_upcall_get_form_element_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
 
 	switch (ksunt_id&JS_OBJ_MASK)
 	{
@@ -2292,7 +2431,7 @@ void js_upcall_set_form_element_value(void *bidak, long document_id, long ksunt_
 
 	if (!js_ctx)internal("js_upcall_set_form_element_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
-	if (!fd||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
+	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
 	fd=jsint_find_document(document_id);
 
@@ -2315,10 +2454,10 @@ void js_upcall_set_form_element_value(void *bidak, long document_id, long ksunt_
 	ct=get_translation_table(fd->f_data->cp,fd->f_data->opt.cp);
 	hopla->fs->value=convert_string(ct,name,strlen(name),NULL);
 
-	if (hopla->fs->state > strlen(hopla->fs->value))
+	if ((size_t)hopla->fs->state > strlen(hopla->fs->value))
 		hopla->fs->state = strlen(hopla->fs->value);
 	if ((ksunt_id&JS_OBJ_MASK) != JS_OBJ_T_TEXTAREA) {
-		if (hopla->fs->vpos > strlen(hopla->fs->value))
+		if ((size_t)hopla->fs->vpos > strlen(hopla->fs->value))
 			hopla->fs->vpos = strlen(hopla->fs->value);
 	}
 	mem_free(hopla);
@@ -2359,10 +2498,13 @@ void js_upcall_click(void *bidak, long document_id, long elem_id)
 				if (l->form&&l->form==hopla->fc)	/* to je on! */
 				{
 					int old_link=fd->vs->current_link;
+					int old_orig_link=fd->vs->orig_link;
 					fd->vs->current_link=a;
+					fd->vs->orig_link=a;
 					enter(fd->ses,fd,0);
 					draw_fd(fd);
 					fd->vs->current_link=old_link;
+					fd->vs->orig_link=old_orig_link;
 					change_screen_status(fd->ses);
 					print_screen_status(fd->ses);
 					break;
@@ -2414,11 +2556,15 @@ void js_upcall_focus(void *bidak, long document_id, long elem_id)
 				l=&(fd->f_data->links[a]);
 				if (l->form&&l->form==hopla->fc)	/* to je on! */
 				{
+					struct session *ses = fd->ses;
+					int x = 0;
+					while (fd != current_frame(ses)) next_frame(ses, 1), x = 1;
 					fd->vs->current_link=a;
+					fd->vs->orig_link=a;
 					if (fd->ses->term->spec->braille) {
 						if (fd->f_data->links[a].n) {
-							fd->vs->brl_x = fd->f_data->links[a].pos[0].x;
-							fd->vs->brl_y = fd->f_data->links[a].pos[0].y;
+							fd->vs->brl_x = fd->vs->orig_brl_x = fd->f_data->links[a].pos[0].x;
+							fd->vs->brl_y = fd->vs->orig_brl_y = fd->f_data->links[a].pos[0].y;
 						}
 					}
 #ifdef G
@@ -2434,9 +2580,10 @@ void js_upcall_focus(void *bidak, long document_id, long elem_id)
 					}
 #endif
 					if (l->js_event&&l->js_event->focus_code)
-						jsint_execute_code(fd,l->js_event->focus_code,strlen(l->js_event->focus_code),-1,-1,-1);
+						jsint_execute_code(fd,l->js_event->focus_code,strlen(l->js_event->focus_code),-1,-1,-1, NULL);
 
-					draw_fd(fd);
+					/*draw_fd(fd);*/
+					draw_formatted(ses);
 					change_screen_status(fd->ses);
 					print_screen_status(fd->ses);
 					break;
@@ -2482,7 +2629,7 @@ void js_upcall_blur(void *bidak, long document_id, long elem_id)
 					{
 						fd->ses->locked_link=0;
 						if (l->js_event&&l->js_event->blur_code)
-							jsint_execute_code(fd,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1);
+							jsint_execute_code(fd,l->js_event->blur_code,strlen(l->js_event->blur_code),-1,-1,-1, NULL);
 
 						/* pro jistotu */
 						draw_fd(fd);
@@ -2516,8 +2663,10 @@ void js_upcall_submit(void *bidak, long document_id, long form_id)
 	if (!form)return;
 
 	u=get_form_url(fd->ses,fd,form,&has_onsubmit);
-	goto_url_f(fd->ses,NULL,u,NULL,fd,form->form_num, has_onsubmit,0,0);
-	mem_free(u);
+	if (u) {
+		goto_url_f(fd->ses,NULL,u,NULL,fd,form->form_num, has_onsubmit,0,0);
+		mem_free(u);
+	}
 	draw_fd(fd);
 	change_screen_status(fd->ses);
 	print_screen_status(fd->ses);
@@ -2617,8 +2766,8 @@ struct js_select_item* js_upcall_get_select_options(void *p, long document_id, l
 	if (!hopla)return NULL;
 
 	*n=hopla->fc->nvalues;
+	if ((unsigned)*n > MAXINT / sizeof(struct js_select_item)) overalloc();
 	elektricke_pole=mem_alloc((*n)*sizeof(struct js_select_item));
-	if (!elektricke_pole)internal("Cannot allocate memory in js_upcall_get_select_options\n");
 
 	for (ukazme_si_na_nej=0;ukazme_si_na_nej<(*n);ukazme_si_na_nej++)
 	{
@@ -2760,7 +2909,6 @@ void js_upcall_goto_url(void * data)
 		}
 	
 		jsid=mem_alloc(sizeof(struct gimme_js_id_string));
-		if (!jsid)internal("Cannot allocate memory in js_upcall_goto_url.\n");
 		
 		/* context must be a valid pointer ! */
 		/* fill in jsid */
@@ -2836,7 +2984,7 @@ static void __js_upcall_goto_history_ok_pressed(void *data)
 
 	if (a<jsid->n&&(fd->js)&&jsid->js_id==fd->js->ctx->js_id){js_downcall_vezmi_null(fd->js->ctx);return;}   /* call downcall */
 
-	go_backwards(fd->ses->term,(void*)(jsid->n),fd->ses);
+	go_backwards(fd->ses->term,(void*)(my_intptr_t)(jsid->n),fd->ses);
 }
 
 
@@ -2865,7 +3013,7 @@ void js_upcall_goto_history(void * data)
 	struct terminal *term;
 	unsigned char *url=NULL;
 	unsigned char txt[16];
-	int history_num=0;
+	long history_num=0;
 
 	/* context must be a valid pointer ! */
 	fd=(struct f_data_c*)(s->ident);
@@ -2917,7 +3065,6 @@ void js_upcall_goto_history(void * data)
 		struct gimme_js_id_string* jsid;
 
 		jsid=mem_alloc(sizeof(struct gimme_js_id_string));
-		if (!jsid)internal("Can't allocate memory in js_upcall_goto_history\n");
 	
 		/* fill in jsid */
 		jsid->id=((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_DOCUMENT;
@@ -3125,8 +3272,10 @@ ty_uz_se_nevratis:
 		if (!nc) nc = 1;
 		else add_to_str(&s, &l, "; ");
 		add_to_str(&s, &l, c->name);
-		add_to_str(&s, &l, "=");
-		add_to_str(&s, &l, c->value);
+		if (c->value) {
+			add_to_str(&s, &l, "=");
+			add_to_str(&s, &l, c->value);
+		}
 	}
 	
 	if (!nc) {mem_free(s);s=NULL;}
@@ -3138,6 +3287,7 @@ ty_uz_se_nevratis:
 		if (!s)s=stracpy(fd->js->ctx->cookies);
 		else {add_to_str(&s,&l,"; ");add_to_str(&s,&l,fd->js->ctx->cookies);}
 	}
+	/*debug("get_cookies: \"%s\"", s);*/
 	return s;
 }
 
@@ -3229,7 +3379,6 @@ long * js_upcall_get_all(void *chuligane, long document_id, int *len)
 	*len=0;
 
 	pole_neorane=mem_alloc(sizeof(long));
-	if (!pole_neorane)return NULL;
 
 	__add_all_recursive_in_fd(&pole_neorane,len,fd,js_ctx);
 
@@ -3267,8 +3416,8 @@ long *js_upcall_get_images(void *chuligane, long document_id, int *len)
 	
 		if (!(*len))return NULL;
 		
+		if ((unsigned)*len > MAXINT / sizeof(long)) overalloc();
 		pole_Premysla_Zavorace=mem_alloc((*len)*sizeof(long));
-		if (!pole_Premysla_Zavorace)internal("Cannot allocate memory in js_upcall_get_images.");
 		
 		a=0;
 		foreachback(fi,fd->f_data->images)
@@ -3646,7 +3795,8 @@ void js_upcall_set_image_src(void *chuligane)
 		if (!gi||!fd->f_data)goto abych_tu_nepovecerel;
 	
 		/* string joinnem s url */
-		if (fd->loc&&fd->loc->url) vecirek=join_urls(fd->loc->url,fax->string);
+		if (fd->f_data&&fd->f_data->script_href_base) vecirek=join_urls(fd->f_data->script_href_base,fax->string);
+		else if (fd->loc&&fd->loc->url) vecirek=join_urls(fd->loc->url,fax->string);
 		else vecirek=stracpy(fax->string);
 		/* a mame to kompatidebilni s verzi pred jointem */
 	
@@ -3763,8 +3913,8 @@ long * js_upcall_get_subframes(void *chuligane, long frame_id, int *count)
 		if (jsint_can_access(fd,f))(*count)++;
 
 	if (!*count)return NULL;
+	if ((unsigned)*count > MAXINT / sizeof(long)) overalloc();
 	pole=mem_alloc((*count)*sizeof(long));
-	if (!pole)return NULL;
 	
 	a=0;
 	foreach(f,fd->subframes)
@@ -3808,7 +3958,7 @@ void js_downcall_vezmi_float(void *context, float f)
 
 #else
 
-void jsint_execute_code(struct f_data_c *fd, unsigned char *code, int len, int write_pos, int onclick_submit, int onsubmit)
+void jsint_execute_code(struct f_data_c *fd, unsigned char *code, int len, int write_pos, int onclick_submit, int onsubmit, struct event *ev)
 {
 }
 

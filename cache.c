@@ -11,6 +11,11 @@ long cache_size;
 
 tcount cache_count = 1;
 
+/* prototypes */
+unsigned char *extract_proxy(unsigned char *);
+int shrink_file_cache(int);
+
+
 long cache_info(int type)
 {
 	int i = 0;
@@ -62,12 +67,8 @@ int get_cache_entry(unsigned char *url, struct cache_entry **f)
 	if (!find_in_cache(url, f)) return 0;
 	shrink_memory(SH_CHECK_QUOTA);
 	url = extract_proxy(url);
-	if (!(e = mem_alloc(sizeof(struct cache_entry)))) return -1;
-	memset(e, 0, sizeof(struct cache_entry));
-	if (!(e->url = mem_alloc(strlen(url)+1))) {
-		mem_free(e);
-		return -1;
-	}
+	e = mem_calloc(sizeof(struct cache_entry));
+	e->url = mem_alloc(strlen(url)+1);
 	strcpy(e->url, url);
 	e->length = 0;
 	e->incomplete = 1;
@@ -82,27 +83,22 @@ int get_cache_entry(unsigned char *url, struct cache_entry **f)
 	return 0;
 }
 
-int get_cache_data(struct cache_entry *e, unsigned char **d, int *l)
-{
-	struct fragment *frag;
-	*d = NULL; *l = 0;
-	if ((void *)(frag = e->frag.next) == &e->frag) return -1;
-	*d = frag->data;
-	*l = frag->length;
-	return 0;
-}
+#define sf(x) e->data_size += (x), cache_size += (x)
 
-#define sf(x) e->data_size += x, cache_size += x
+int page_size = 4096;
 
-#define C_ALIGN(x) (((x) | 0x3fff) + 1)
+#define C_ALIGN(x) ((((x) + sizeof(struct fragment) + 64) | (page_size - 1)) - sizeof(struct fragment) - 64)
 
-int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int length)
+int add_fragment(struct cache_entry *e, off_t offset, unsigned char *data, off_t length)
 {
 	struct fragment *f;
 	struct fragment *nf;
 	int a = 0;
 	int trunc = 0;
+	off_t ca;
 	if (!length) return 0;
+	if (offset + length < 0 || offset + length < offset) overalloc();
+	if (offset + C_ALIGN(length) < 0 || offset + C_ALIGN(length) < offset) overalloc();
 	if (e->length < offset + length) e->length = offset + length;
 	e->count = cache_count++;
 	if (list_empty(e->frag)) e->count2 = cache_count++;
@@ -121,6 +117,7 @@ int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int len
 					f->length = offset-f->offset+length;
 				}
 				else {
+					sf(-(f->offset+f->length-offset));
 					f->length = offset-f->offset;
 					f = f->next;
 					break;
@@ -132,7 +129,11 @@ int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int len
 			goto ch_o;
 		}
 	}
-	if (!(nf = mem_alloc(sizeof(struct fragment)+C_ALIGN(length)))) return -1;
+/* Intel C 9 has a bug and miscompiles this statement (< 0 test is true) */
+	/*if (C_ALIGN(length) > MAXINT - sizeof(struct fragment) || C_ALIGN(length) < 0) overalloc();*/
+	ca = C_ALIGN(length);
+	if (ca > MAXINT - sizeof(struct fragment) || ca < 0) overalloc();
+	nf = mem_alloc(sizeof(struct fragment) + C_ALIGN(length));
 	a = 1;
 	sf(length);
 	nf->offset = offset;
@@ -144,7 +145,7 @@ int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int len
 	ch_o:
 	while ((void *)f->next != &e->frag && f->offset+f->length > f->next->offset) {
 		if (f->offset+f->length < f->next->offset+f->next->length) {
-			if (!(nf = mem_realloc(f, sizeof(struct fragment)+f->next->offset-f->offset+f->next->length))) goto ff;
+			nf = mem_realloc(f, sizeof(struct fragment)+f->next->offset-f->offset+f->next->length);
 			nf->prev->next = nf;
 			nf->next->prev = nf;
 			f = nf;
@@ -152,7 +153,6 @@ int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int len
 			memcpy(f->data+f->length, f->next->data+f->offset+f->length-f->next->offset, f->next->offset+f->next->length-f->offset-f->length);
 			sf(f->next->offset+f->next->length-f->offset-f->length);
 			f->length = f->real_length = f->next->offset+f->next->length-f->offset;
-			ff:;
 		} else {
 			if (memcmp(f->data+f->next->offset-f->offset, f->next->data, f->next->length)) trunc = 1;
 		}
@@ -172,7 +172,7 @@ int add_fragment(struct cache_entry *e, int offset, unsigned char *data, int len
 void defrag_entry(struct cache_entry *e)
 {
 	struct fragment *f, *g, *h, *n, *x;
-	int l;
+	off_t l;
 	if (list_empty(e->frag)) return;
 	f = e->frag.next;
 	if (f->offset) return;
@@ -180,9 +180,10 @@ void defrag_entry(struct cache_entry *e)
 		internal("fragments overlay");
 		return;
 	}
-	if (g == f->next) return;
+	if (g == f->next && f->length == f->real_length) return;
 	for (l = 0, h = f; h != g; h = h->next) l += h->length;
-	if (!(n = mem_alloc(sizeof(struct fragment) + l))) return;
+	if (l > MAXINT - sizeof(struct fragment) || l < 0) overalloc();
+	n = mem_alloc(sizeof(struct fragment) + l);
 	n->offset = 0;
 	n->length = l;
 	n->real_length = l;
@@ -206,7 +207,7 @@ void defrag_entry(struct cache_entry *e)
 	}*/
 }
 
-void truncate_entry(struct cache_entry *e, int off, int final)
+void truncate_entry(struct cache_entry *e, off_t off, int final)
 {
 	struct fragment *f, *g;
 	if (e->length > off) e->length = off, e->incomplete = 1;
@@ -223,9 +224,10 @@ void truncate_entry(struct cache_entry *e, int off, int final)
 			return;
 		}
 		if (f->offset + f->length > off) {
-			f->length = off - f->offset;
 			sf(-(f->offset + f->length - off));
-			if (final && (g = mem_realloc(f, sizeof(struct fragment) + f->length))) {
+			f->length = off - f->offset;
+			if (final) {
+				g = mem_realloc(f, sizeof(struct fragment) + f->length);
 				g->next->prev = g;
 				g->prev->next = g;
 				f = g;
@@ -237,7 +239,7 @@ void truncate_entry(struct cache_entry *e, int off, int final)
 	}
 }
 
-void free_entry_to(struct cache_entry *e, int off)
+void free_entry_to(struct cache_entry *e, off_t off)
 {
 	struct fragment *f, *g;
 	foreach(f, e->frag) {
@@ -355,5 +357,8 @@ int shrink_file_cache(int u)
 
 void init_cache(void)
 {
+#ifdef HAVE_GETPAGESIZE
+	if (getpagesize() && getpagesize() < 0x10000 && !(getpagesize() & (getpagesize() - 1))) page_size = getpagesize();
+#endif
 	register_cache_upcall(shrink_file_cache, "file");
 }

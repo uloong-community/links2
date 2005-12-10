@@ -8,12 +8,12 @@ Upstream Authors: Mikulas Patocka <mikulas@twibright.com>,
 		  Petr Kulhavy <brain@twibright.com>,
 		  Martin Pergel <perm@twibright.com>
 
-Copyright: GPL
+Copyright (c) 1999-2002 Mikulas Patocka,
+          (c) 2000-2002 Karel Kulhavy, Petr Kulhavy, Martin Pergel.
+	  
+Links2 is free software. You can redistribute it and/or modify under
+the terms of the GNU general public license as published by the Free
+Software Foundation; either version 2 of the License, or (at your option)
+any later version.
 
-Links2 is (c) 1999-2002 Mikulas Patocka, (c) 2000-2002 Karel Kulhavy,
-Petr Kulhavy, Martin Pergel. Links2 is a free software. You can
-redistribute it and/or modify under the terms of the GNU general public
-license as published by the Free Software Foundation; either version 2
-of the License, or (at your option) any later version.
-
-Please see /usr/share/common-licenses for the full license.
+Please see /usr/share/common-licenses/GPL for the full license.
