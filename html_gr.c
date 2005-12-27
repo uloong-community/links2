@@ -432,6 +432,7 @@ void split_line_object(struct g_part *p, struct g_object_text *text, unsigned ch
 
 void add_object(struct g_part *p, struct g_object *o)
 {
+	g_nobreak=0;
 	flush_pending_text_to_line(p);
 	p->w.width = rm(par_format) - par_format.leftmargin * G_HTML_MARGIN;
 	if (p->w.pos + o->xw > p->w.width) flush_pending_line_to_obj(p, 0);

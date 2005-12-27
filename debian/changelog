@@ -1,3 +1,9 @@
+links2 (2.1pre20-2) unstable; urgency=low
+
+  * Applied patch to fix a rendering bug.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Tue, 27 Dec 2005 13:00:38 +0100
+
 links2 (2.1pre20-1) unstable; urgency=low
 
   * New upstream version.
