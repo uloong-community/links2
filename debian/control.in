@@ -2,8 +2,8 @@ Source: links2
 Section: net
 Priority: optional
 Maintainer: Gürkan Sengün <gurkan@linuks.mine.nu>
-Build-Depends: debhelper (>= 4.0.0), libpng12-dev | libpng3-dev, libtiff4-dev, libjpeg62-dev, libx11-dev, x-window-system-dev | xlibs-dev, libgpmg1-dev [@linux-gnu@], type-handling (>= 0.2.1), libsvga1-dev [i386 amd64], libdirectfb-dev
-Standards-Version: 3.6.2
+Build-Depends: debhelper (>= 4.0.0), libpng12-dev | libpng3-dev, libtiff4-dev, libjpeg62-dev, libx11-dev, libgpmg1-dev [@linux-gnu@], type-handling (>= 0.2.1), libsvga1-dev [i386 amd64], libdirectfb-dev, x-dev, libssl-dev, libsdl1.2-dev
+Standards-Version: 3.7.2
 
 Package: links2
 Architecture: any
@@ -17,4 +17,4 @@ Description: Web browser running in both graphics and text mode
  bindings on other types, and features anti-aliased font, smooth
  image zooming, 48-bit dithering, and gamma and aspect ratio correction.
  .
- Homepage: http://atrey.karlin.mff.cuni.cz/~clock/twibright/links/
+ Homepage: http://links.twibright.com/

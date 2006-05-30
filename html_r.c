@@ -24,6 +24,7 @@ struct f_data *init_formatted(struct document_options *opt)
 	scr->n_images=0;
 	init_list(scr->images);
 	scr->search_positions = DUMMY;
+	scr->search_lengths = DUMMY;
 	init_list(scr->image_refresh);
 	scr->start_highlight_x = -1;
 	scr->start_highlight_y = -1;
@@ -38,7 +39,7 @@ void r_xpand_spaces(struct part *, int);
 int split_line(struct part *);
 int put_chars_conv(struct part *, unsigned char *, int);
 void html_form_control(struct part *, struct form_control *);
-void add_frameset_entry(struct frameset_desc *, struct frameset_desc *, unsigned char *, unsigned char *, int, int);
+void add_frameset_entry(struct frameset_desc *, struct frameset_desc *, unsigned char *, unsigned char *, int, int, unsigned char);
 void *html_special(struct part *, int, ...);
 void do_format(char *, char *, struct part *, unsigned char *);
 void release_part(struct part *);
@@ -161,6 +162,7 @@ void clear_formatted(struct f_data *scr)
 	if (scr->srch_string) mem_free(scr->srch_string);
 	if (scr->last_search) mem_free(scr->last_search);
 	if (scr->search_positions) mem_free(scr->search_positions);
+	if (scr->search_lengths) mem_free(scr->search_lengths);
 #endif
 	if (scr->refresh) mem_free(scr->refresh);
 	jsint_destroy_document_description(scr);
@@ -868,14 +870,14 @@ void html_form_control(struct part *p, struct form_control *fc)
 	if (fc->type == FC_TEXTAREA) {
 		unsigned char *p;
 		for (p = fc->default_value; p[0]; p++) if (p[0] == '\r') {
-			if (p[1] == '\n') memcpy(p, p + 1, strlen(p)), p--;
+			if (p[1] == '\n') memmove(p, p + 1, strlen(p)), p--;
 			else p[0] = '\n';
 		}
 	}
 	add_to_list(p->data->forms, fc);
 }
 
-void add_frameset_entry(struct frameset_desc *fsd, struct frameset_desc *subframe, unsigned char *name, unsigned char *url, int marginwidth, int marginheight)
+void add_frameset_entry(struct frameset_desc *fsd, struct frameset_desc *subframe, unsigned char *name, unsigned char *url, int marginwidth, int marginheight, unsigned char scrolling)
 {
 	if (fsd->yp >= fsd->y) return;
 	fsd->f[fsd->xp + fsd->yp * fsd->x].subframe = subframe;
@@ -883,6 +885,7 @@ void add_frameset_entry(struct frameset_desc *fsd, struct frameset_desc *subfram
 	fsd->f[fsd->xp + fsd->yp * fsd->x].url = stracpy(url);
 	fsd->f[fsd->xp + fsd->yp * fsd->x].marginwidth = marginwidth;
 	fsd->f[fsd->xp + fsd->yp * fsd->x].marginheight = marginheight;
+	fsd->f[fsd->xp + fsd->yp * fsd->x].scrolling = scrolling;
 	if (++fsd->xp >= fsd->x) fsd->xp = 0, fsd->yp++;
 }
 
@@ -904,7 +907,7 @@ struct frameset_desc *create_frameset(struct f_data *fda, struct frameset_param 
 		fd->f[i].xw = fp->xw[i % fp->x];
 		fd->f[i].yw = fp->yw[i / fp->x];
 	}
-	if (fp->parent) add_frameset_entry(fp->parent, fd, NULL, NULL, -1, -1);
+	if (fp->parent) add_frameset_entry(fp->parent, fd, NULL, NULL, -1, -1, SCROLLING_AUTO);
 	else if (!fda->frame_desc) fda->frame_desc = fd;
 	     else mem_free(fd), fd = NULL;
 	return fd;
@@ -912,7 +915,7 @@ struct frameset_desc *create_frameset(struct f_data *fda, struct frameset_param 
 
 void create_frame(struct frame_param *fp)
 {
-	add_frameset_entry(fp->parent, NULL, fp->name, fp->url, fp->marginwidth, fp->marginheight);
+	add_frameset_entry(fp->parent, NULL, fp->name, fp->url, fp->marginwidth, fp->marginheight, fp->scrolling);
 }
 
 void process_script(struct f_data *f, unsigned char *t)
@@ -1357,6 +1360,7 @@ int compare_opt(struct document_options *o1, struct document_options *o2)
 	    o1->font_size == o2->font_size &&
 	    o1->display_images == o2->display_images &&
 	    o1->image_scale == o2->image_scale &&
+	    o1->porn_enable == o2->porn_enable &&
 	    o1->aspect_on == o2->aspect_on &&
 	    !memcmp(&o1->default_fg, &o2->default_fg, sizeof(struct rgb)) &&
 	    !memcmp(&o1->default_bg, &o2->default_bg, sizeof(struct rgb)) &&
@@ -1430,8 +1434,9 @@ int get_srch(struct f_data *f)
 			int ns = 1;
 			for (x = n->x; x < xm && x < f->data[y].l; x++) {
 				unsigned char c = f->data[y].d[x];
-				if (c < ' ') c = ' ' ;
+				if (c < ' ' || f->data[y].d[x] & ATTR_FRAME) c = ' ';
 				if (c == ' ' && ns) continue;
+				c = charset_upcase(c, f->opt.cp);
 				if (ns) {
 					if (!cc) add_srch_chr(f, c, x, y, 1);
 					else cnt++;
