@@ -26,7 +26,7 @@ config.status: configure
 	CFLAGS="$(CFLAGS)" ./configure --host=$(DEB_HOST_GNU_TYPE) \
         --build=$(DEB_BUILD_GNU_TYPE) --prefix=/usr \
         --mandir=\$${prefix}/share/man --infodir=\$${prefix}/share/info \
-        --enable-graphics --without-ssl --with-x --enable-javascript --with-fb
+        --enable-graphics --with-x --enable-javascript --with-fb
 
 
 build: build-stamp
@@ -39,16 +39,16 @@ clean:
 	dh_testdir
 	dh_testroot
 	-$(MAKE) distclean clean
-	-rm config.{cache,log,status}
+	-rm -f config.{cache,log,status}
 ifneq "$(wildcard /usr/share/misc/config.sub)" ""
 	cp -f /usr/share/misc/config.sub config.sub
 endif
 ifneq "$(wildcard /usr/share/misc/config.guess)" ""
 	cp -f /usr/share/misc/config.guess config.guess
 endif
-	cat debian/control.in \
-	| sed "s/@linux-gnu@/`type-handling any linux-gnu`/g" \
-	> debian/control
+#	cat debian/control.in \
+#	| sed "s/@linux-gnu@/`type-handling any linux-gnu`/g" \
+#	> debian/control
 	dh_clean 
 
 install: build
