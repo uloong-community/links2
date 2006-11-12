@@ -1,12 +1,9 @@
 .\" Process this file with groff -man -Tascii links.1
-.TH LINKS2 1 "Dec, 2000"
+.TH LINKS2 1 "Aug, 2006"
 .SH NAME
 links2 \- lynx-like alternative character mode WWW browser
 .SH SYNOPSIS
 .B links2
-.I "[options] URL"
-.br
-.B xlinks2
 .I "[options] URL"
 .SH DESCRIPTION
 .B links2
@@ -79,14 +76,14 @@ for eaxmple iso-8859-2, windows-1250.
 
 .TP
 \f3-anonymous\f1
-Restrict links so that it can run on an anonymous account.
+Restrict links2 so that it can run on an anonymous account.
 No local file browsing. No downloads. Executing of viewers
 is allowed, but user can't add or modify entries in
 association table.
 
 .TP
 \f3-no-connect\f1
-Runs links as a separate instance - instead of connecting to
+Runs links2 as a separate instance - instead of connecting to
 existing instance.
 
 .TP
@@ -166,7 +163,7 @@ that claim to be HTTP/1.1 compliant but are not)
 \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
 (default 1)
 "1" defaults to using list of servers that have broken HTTP/1.1 support.
-When links finds such server, it will retry the request with HTTP/1.0.
+When links2 finds such server, it will retry the request with HTTP/1.0.
 
 .TP
 \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
@@ -357,7 +354,7 @@ Render frames. (0) causes frames  rendered like in lynx.
 
 .TP
 \f3-html-images \f2<0>/<1>\f1
-Display links to unnamed images as [IMG]
+Display links2 to unnamed images as [IMG]
 
 .TP
 \f3-html-image-names \f2<0>/<1>\f1
@@ -407,7 +404,7 @@ Does name lookup, like command "host".
 .TP
 \f3-version\f1
 Prints the 
-.I links
+.I links2
 version number and exit.
 
 .TP
@@ -415,7 +412,7 @@ version number and exit.
 Printf a help screen
 
 .PP
-More options can be seen with links -h
+More options can be seen with links2 -h
 
 .SH NAVIGATION KEYS
 The keys you may use while navigating are
