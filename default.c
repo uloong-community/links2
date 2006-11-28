@@ -331,16 +331,16 @@ unsigned char *get_home(int *n)
 		add_to_strn(&home_links, config_dir);
 		while (home_links[0] && dir_sep(home_links[strlen(home_links) - 1])) home_links[strlen(home_links) - 1] = 0;
 		if (stat(home_links, &st) != -1 && S_ISDIR(st.st_mode)) {
-			add_to_strn(&home_links, "/links2");
+			add_to_strn(&home_links, "/links");
 		} else {
 			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
 			sleep(3);
 			mem_free(home_links);
 			home_links = stracpy(home);
-			add_to_strn(&home_links, ".links2");
+			add_to_strn(&home_links, ".links");		
 		}
 		mem_free(config_dir);
-	} else add_to_strn(&home_links, ".links2");
+	} else add_to_strn(&home_links, ".links");
 	if (stat(home_links, &st)) {
 #ifdef HAVE_MKDIR
 		if (!mkdir(home_links, 0777)) goto home_creat;

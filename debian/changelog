@@ -1,3 +1,9 @@
+links2 (2.1pre25-1) unstable; urgency=medium
+
+  * New upstream version. (Closes: #398642)
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Tue, 28 Nov 2006 08:03:35 +0100
+
 links2 (2.1pre24-1) unstable; urgency=low
 
   * New upstream version. (Closes: #316261)
