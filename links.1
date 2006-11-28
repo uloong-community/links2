@@ -1,12 +1,12 @@
 .\" Process this file with groff -man -Tascii links.1
-.TH LINKS2 1 "Aug, 2006"
+.TH LINKS 1 "Aug, 2006"
 .SH NAME
-links2 \- lynx-like alternative character mode WWW browser
+links \- lynx-like alternative character mode WWW browser
 .SH SYNOPSIS
-.B links2
+.B links
 .I "[options] URL"
 .SH DESCRIPTION
-.B links2
+.B links
 is a text mode WWW browser with ncurses interface, supporting
 colors, correct table rendering, background downloading, menu
 driven configuration interface and slim code.
@@ -15,7 +15,7 @@ Frames are supported. You can have different file formats
 associated with external viewers. mailto: and telnet:
 are supported via external clients.
 .P
-.I links2
+.I links
 can handle local (file://) or remote (http:// or ftp://) URLs.
 .PP
 
@@ -25,10 +25,10 @@ interface or config file, so usually you do not need to care about them.
 
 .TP
 \f3-g\f1
-Run Links2 in graphics mode. If not given, Links2 will run in text mode.
-Running in graphics mode means that Links2 will probe all compiled\(hyin graphics
-devices and run on the first found. If none found, links2 will not run in text
-mode. This option works only if \(hy\(hyenable\(hygraphics was given to ./configure.
+Run Links in graphics mode. If not given, Links will run in text mode.
+Running in graphics mode means that Links will probe all compiled-in graphics
+devices and run on the first found. If none found, links will not run in text
+mode. This option works only if --enable-graphics was given to ./configure.
 
 .TP
 \f3-no-g\f1
@@ -76,14 +76,14 @@ for eaxmple iso-8859-2, windows-1250.
 
 .TP
 \f3-anonymous\f1
-Restrict links2 so that it can run on an anonymous account.
+Restrict links so that it can run on an anonymous account.
 No local file browsing. No downloads. Executing of viewers
 is allowed, but user can't add or modify entries in
 association table.
 
 .TP
 \f3-no-connect\f1
-Runs links2 as a separate instance - instead of connecting to
+Runs links as a separate instance - instead of connecting to
 existing instance.
 
 .TP
@@ -163,7 +163,7 @@ that claim to be HTTP/1.1 compliant but are not)
 \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
 (default 1)
 "1" defaults to using list of servers that have broken HTTP/1.1 support.
-When links2 finds such server, it will retry the request with HTTP/1.0.
+When links finds such server, it will retry the request with HTTP/1.0.
 
 .TP
 \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
@@ -354,7 +354,7 @@ Render frames. (0) causes frames  rendered like in lynx.
 
 .TP
 \f3-html-images \f2<0>/<1>\f1
-Display links2 to unnamed images as [IMG]
+Display links to unnamed images as [IMG]
 
 .TP
 \f3-html-image-names \f2<0>/<1>\f1
@@ -404,7 +404,7 @@ Does name lookup, like command "host".
 .TP
 \f3-version\f1
 Prints the 
-.I links2
+.I links
 version number and exit.
 
 .TP
@@ -412,7 +412,7 @@ version number and exit.
 Printf a help screen
 
 .PP
-More options can be seen with links2 -h
+More options can be seen with links -h
 
 .SH NAVIGATION KEYS
 The keys you may use while navigating are
@@ -561,17 +561,11 @@ jump at the end
 .B ^E
 jump at the end
 .TP
-.B ^INS
-copy to clipboard
-.TP
-.B ^B
-copy to clipboard
-.TP
 .B ^X
-cut to clipboard (text mode only)
+cut to clipboard
 .TP
 .B ^V
-paste from clipboard (text mode only)
+paste from clipboard
 .TP
 .B ENTER
 enter line
@@ -592,7 +586,7 @@ delete character
 delete from beginning of the line
 .TP
 .B ^K
-delete to the end of the line
+delete to the end of the line or delete line (in textarea)
 .TP
 .B ^W
 auto complete line
@@ -603,54 +597,44 @@ auto complete line
 
 .SH FILES
 .TP
-.IP "~/.links2/.links.cfg"
-Per\(hyuser configfile, automatically created by
-.B links2.
+.IP "~/.links/links.cfg"
+Per-user configfile, automatically created by
+.B links.
 .SH PLATFORMS
-.B links2
+.B links
 is known to work on Linux, FreeBSD, Solaris, IRIX, HPUX, Digital Unix, AIX,
 OS/2 and BeOS.
 Port for Win32 is in state of beta testing.
 .SH BUGS
-Can't connect to some FTP servers (Novell, NT). Connection stays in "Request
-sent" state.
-.PP
-Frames don't work if there's more frames with same name. Turn them off in such
-case.
-.PP
 You can't upload large files; it takes _lots_ of memory.
-.PP
-You shoudn't press '^Z' when you are in a viewer
 .PP
 Please report any other bugs you find to Mikulas Patocka
 <mikulas@artax.karlin.mff.cuni.cz>
 
 .SH LICENSE
-.B links2
+.B links
 is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation; either version 2 of the License, or
 (at your option) any later version.
 
 .SH AUTHOR
-.I links2
+.I links
 was written by 
 .B Mikulas Patocka, Karel 'Clock' Kulhavy, Petr 'Brain' Kulhavy, and Martin 'PerM' Pergel.
 See file 
 .I AUTHORS
 for a list of people contributing to this project.
 .P
-The homepage of links2 can be found at
+The homepage of links can be found at
 .BI http://atrey.karlin.mff.cuni.cz/~clock/twibright/links
 .P
 This manual page was written by Peter Gervai <grin@tolna.net>,
 using excerpts from a (yet?) unknown
-.I links2
+.I links
 fan
 for the Debian GNU/Linux system (but may be used by others). Updated by Karel Kulhavy.
 
 .SH "SEE ALSO"
-.BR elinks (1),
-.BR links (1),
 .BR lynx (1),
 .BR w3m (1)
