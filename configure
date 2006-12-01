@@ -726,7 +726,7 @@ fi
 
 PACKAGE=links
 
-VERSION=2.1pre25
+VERSION=2.1pre26
 
 if test "`cd $srcdir && pwd`" != "`pwd`" && test -f $srcdir/config.status; then
   { echo "configure: error: source directory already configured; run "make distclean" there first" 1>&2; exit 1; }
@@ -6196,6 +6196,7 @@ else
     /usr/X386/include         \
     /usr/x386/include         \
     /usr/XFree86/include/X11  \
+    /usr/include/xorg         \
                               \
     /usr/include              \
     /usr/local/include        \
@@ -6275,6 +6276,7 @@ for ac_dir in `echo "$ac_x_includes" | sed s/include/lib/` \
     /usr/X386/lib         \
     /usr/x386/lib         \
     /usr/XFree86/lib/X11  \
+    /usr/lib/xorg         \
                           \
     /usr/lib              \
     /usr/local/lib        \
