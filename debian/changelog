@@ -1,3 +1,22 @@
+links2 (2.1pre26-2) unstable; urgency=low
+
+  * Apply patch to fix finding of X header files. (Closes: #398642)
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Fri,  1 Dec 2006 09:21:48 +0100
+
+links2 (2.1pre26-1) unstable; urgency=low
+
+  * New upstream version. Reenable smb:// support,
+    it got properly fixed by upstream.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Thu, 30 Nov 2006 09:47:56 +0100
+
+links2 (2.1pre25-2) unstable; urgency=high
+
+  * Disable smb:// support, fixes CVE-2006-5925.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Wed, 29 Nov 2006 09:58:31 +0100
+
 links2 (2.1pre25-1) unstable; urgency=medium
 
   * New upstream version. (Closes: #398642)
