@@ -1,3 +1,16 @@
+links2 (2.1pre26-4) unstable; urgency=high
+
+  * Add another missing build depends to fix the X backend.
+    Thanks to Julien Cristau for the help.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Wed,  6 Dec 2006 14:52:09 +0100
+
+links2 (2.1pre26-3) unstable; urgency=high
+
+  * Add missing build depends to fix the X backend.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Wed,  6 Dec 2006 08:42:21 +0100
+
 links2 (2.1pre26-2) unstable; urgency=low
 
   * Apply patch to fix finding of X header files. (Closes: #398642)
