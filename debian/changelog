@@ -1,3 +1,9 @@
+links2 (2.1pre26-4build1) feisty; urgency=low
+
+  * Rebuild to fix libdirectfb dependency (LP: #92712)
+
+ -- William Grant <william.grant@ubuntu.org.au>  Sat, 17 Mar 2007 16:55:25 +1100
+
 links2 (2.1pre26-4) unstable; urgency=high
 
   * Add another missing build depends to fix the X backend.
