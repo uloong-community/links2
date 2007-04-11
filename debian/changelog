@@ -1,3 +1,16 @@
+links2 (2.1pre28-1) unstable; urgency=low
+
+  * New upstream version.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Wed, 11 Apr 2007 21:17:10 +0200
+
+links2 (2.1pre27-1) unstable; urgency=low
+
+  * New upstream version.
+  * Bump standards version.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Wed, 11 Apr 2007 17:17:26 +0200
+
 links2 (2.1pre26-4) unstable; urgency=high
 
   * Add another missing build depends to fix the X backend.
