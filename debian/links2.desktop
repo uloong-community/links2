@@ -1,0 +1,8 @@
+[Desktop Entry]
+Encoding=UTF-8
+Type=Application
+Name=Links 2
+Exec=xlinks2
+Terminal=false
+Categories=Network;WebBrowser;
+Comment=Web browser running in both graphics and text mode

@@ -20,7 +20,7 @@ config.status: configure
 	CFLAGS="$(CFLAGS)" ./configure --host=$(DEB_HOST_GNU_TYPE) \
         --build=$(DEB_BUILD_GNU_TYPE) --prefix=/usr \
         --mandir=\$${prefix}/share/man --infodir=\$${prefix}/share/info \
-        --enable-graphics --with-x --enable-javascript --with-fb
+        --enable-graphics --with-x --with-fb
 
 build: build-stamp
 
@@ -31,7 +31,7 @@ build-stamp:  config.status
 clean:
 	dh_testdir
 	dh_testroot
-	-$(MAKE) distclean clean
+	[ ! -f Makefile ] || $(MAKE) clean distclean
 	-rm -f config.{cache,log,status}
 ifneq "$(wildcard /usr/share/misc/config.sub)" ""
 	cp -f /usr/share/misc/config.sub config.sub
@@ -60,7 +60,7 @@ install: build
            $(CURDIR)/debian/links2/usr/share/man/man1/links2.1
 	cp -vR doc $(CURDIR)/debian/links2/usr/share/doc/links2/calibration
 	cp links_32x32.xpm $(CURDIR)/debian/links2/usr/share/pixmaps/links2.xpm
-
+	cp debian/links2.desktop debian/links2/usr/share/applications/
 
 # Build architecture-independent files here.
 binary-indep: build install
