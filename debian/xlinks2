@@ -1,2 +1,2 @@
 #!/bin/sh
-links2 -g "$@"
+exec links2 -g "$@"
