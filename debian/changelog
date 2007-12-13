@@ -1,3 +1,14 @@
+links2 (2.1pre32-1) unstable; urgency=low
+
+  * New upstream version.
+  * Build links without X11, graphics capabilities. (Closes: #451744, #451087)
+    Links is now built from this source as well, it is the same upstream author.
+  * debian/control: Bump standards version.
+  * debian/copyright: Reformatted.
+  * debian/rules: Add missing dh_desktop call.
+
+ -- Gürkan Sengün <gurkan@linuks.mine.nu>  Thu, 13 Dec 2007 11:03:56 +0100
+
 links2 (2.1pre31-1) unstable; urgency=low
 
   * New upstream version.
