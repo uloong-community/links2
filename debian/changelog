@@ -1,3 +1,9 @@
+links2 (2.1pre31-1build1) hardy; urgency=low
+
+  * Rebuild for libdirectfb-0.9-25 -> libdirectfb-1.0-0 transition
+
+ -- Luca Falavigna <dktrkranz@ubuntu.com>  Sat, 29 Dec 2007 17:58:36 +0100
+
 links2 (2.1pre31-1) unstable; urgency=low
 
   * New upstream version.
