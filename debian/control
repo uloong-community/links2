@@ -24,11 +24,3 @@ Depends: ${shlibs:Depends}
 Description: Web browser running in text mode
  Links is a text mode WWW browser, similar to Lynx. It displays tables,
  frames, downloads on background, uses HTTP/1.1 keepalive connections.
-
-Package: links-ssl
-Architecture: all
-Depends: links
-Description: Dummy package for transition to links
- Links-ssl is not needed anymore because links can do ssl now. This package
- will upgrade existing installations of links-ssl to links. This dummy
- package can be safely removed afterwards.
