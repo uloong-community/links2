@@ -1,3 +1,19 @@
+links2 (2.1pre37-1.1) unstable; urgency=high
+
+  * Non-maintainer upload by the security team
+  * Make sure links cannot bypass the proxy, if it is configurered only
+    to use it in order to avoid leaking of sensitive information to
+    external programs, fix in session.c (Closes: #492744)
+    Fixes: CVE-2008-3329
+
+ -- Steffen Joeris <white@debian.org>  Sat, 02 Aug 2008 03:33:53 +0000
+
+links2 (2.1pre37-1) unstable; urgency=low
+
+  * New upstream version.
+
+ -- Gürkan Sengün <gurkan@phys.ethz.ch>  Mon, 23 Jun 2008 12:57:39 +0200
+
 links2 (2.1pre36-1) unstable; urgency=low
 
   * New upstream version.
