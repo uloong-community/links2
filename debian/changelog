@@ -1,3 +1,17 @@
+links2 (2.1pre37-1ubuntu2) intrepid; urgency=high
+
+  * SECURITY UPDATE:
+   + session.c: 
+    - Make sure links cannot bypass the proxy, if it is 
+      configurered only to use it in order to avoid leaking 
+      of sensitive information to external programs.
+
+  * References
+   + http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2008-3329
+   + http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=492744
+
+ -- Emanuele Gentili <emgent@ubuntu.com>  Mon, 04 Aug 2008 00:29:52 +0200
+
 links2 (2.1pre37-1ubuntu1) intrepid; urgency=low
 
   * Merge from debian unstable, remaining changes:
