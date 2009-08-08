@@ -1,3 +1,10 @@
+links2 (2.2-1build1) karmic; urgency=low
+
+  * No-change rebuild for libdirectfb-1.0-0 -> libdirectfb-1.2-0
+    transition.
+
+ -- Steve Kowalik <stevenk@ubuntu.com>  Sat, 08 Aug 2009 23:42:29 +1000
+
 links2 (2.2-1) unstable; urgency=low
 
   * New upstream version.
