@@ -1,3 +1,9 @@
+links2 (2.2-1build2) maverick; urgency=low
+
+  * Rebuild for the libdirectfb-1.2-0 -> libdirectfb-1.2-9 transition.
+
+ -- Loïc Minier <loic.minier@ubuntu.com>  Mon, 31 May 2010 13:51:35 +0200
+
 links2 (2.2-1build1) karmic; urgency=low
 
   * No-change rebuild for libdirectfb-1.0-0 -> libdirectfb-1.2-0
