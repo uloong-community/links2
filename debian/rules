@@ -27,7 +27,6 @@ build: build-stamp
 build-stamp:  config.status
 	dh_testdir
 	$(MAKE)
-	
 
 clean:
 	dh_testdir
@@ -43,12 +42,12 @@ endif
 #	cat debian/control.in \
 #	| sed "s/@linux-gnu@/`type-handling any linux-gnu`/g" \
 #	> debian/control
-	dh_clean 
+	dh_clean
 
 install: build
 	dh_testdir
 	dh_testroot
-	dh_clean -k 
+	dh_clean -k
 	dh_installdirs
 	$(MAKE) install DESTDIR=$(CURDIR)/debian/links2
 	#rename links.1 and links to links2.1 and links2
@@ -88,7 +87,6 @@ binary-arch: build install
 	dh_installmenu
 	dh_installmime
 	dh_installman
-	dh_desktop
 	dh_link -plinks2 usr/share/man/man1/links2.1 usr/share/man/man1/xlinks2.1
 	dh_strip
 	dh_compress
