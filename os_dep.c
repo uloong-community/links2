@@ -1749,7 +1749,7 @@ void open_in_new_twterm(struct terminal *term, unsigned char *exe, unsigned char
 void open_in_new_xterm(struct terminal *term, unsigned char *exe, unsigned char *param)
 {
 	unsigned char *xterm;
-	if (!(xterm = getenv("LINKS_XTERM"))) xterm = "xterm -e";
+	if (!(xterm = getenv("LINKS_XTERM"))) xterm = "x-terminal-emulator -e";
 	exec_new_links(term, xterm, exe, param);
 }
 

@@ -6071,6 +6071,7 @@ else
     /usr/X386/include         \
     /usr/x386/include         \
     /usr/XFree86/include/X11  \
+    /usr/include/xorg         \
                               \
     /usr/include              \
     /usr/local/include        \
@@ -6150,6 +6151,7 @@ for ac_dir in `echo "$ac_x_includes" | sed s/include/lib/` \
     /usr/X386/lib         \
     /usr/x386/lib         \
     /usr/XFree86/lib/X11  \
+    /usr/lib/xorg         \
                           \
     /usr/lib              \
     /usr/local/lib        \
