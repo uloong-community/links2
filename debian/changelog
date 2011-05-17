@@ -1,3 +1,9 @@
+links2 (2.3~pre1-1build1) oneiric; urgency=low
+
+  * Rebuild for OpenSSL 1.0.0.
+
+ -- Colin Watson <cjwatson@ubuntu.com>  Tue, 17 May 2011 12:22:12 +0100
+
 links2 (2.3~pre1-1) unstable; urgency=low
 
   [Gürkan Sengün]
