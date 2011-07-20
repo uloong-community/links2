@@ -7,10 +7,7 @@
 
 #include "links.h"
 
-/* prototypes */
-void get_system_name(void);
-
-void get_system_name(void)
+static void get_system_name(void)
 {
 	FILE *f;
 	unsigned char *p;
@@ -953,20 +950,21 @@ unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc)
 
 unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
 {
-	ip__address addr;
+	char addr;
 	unsigned char *p = (unsigned char *)&addr;
+	int retval;
 	if (!*argc) return "Parameter expected";
 	if (*argc >= 2) return "Too many parameters";
 	(*argv)++; (*argc)--;
-	if (do_real_lookup(*(*argv - 1), &addr)) {
-#ifdef HAVE_HERROR
-		herror("error");
+	if ((retval = do_real_lookup(*(*argv - 1), &addr))) {
+#ifdef HAVE_GAI_STRERROR
+		fprintf(stderr, "error: host not found: %s\n", gai_strerror(retval));
 #else
 		fprintf(stderr, "error: host not found\n");
 #endif
 		return "";
 	}
-	printf("%d.%d.%d.%d\n", (int)p[0], (int)p[1], (int)p[2], (int)p[3]);
+	printf("%s\n", addr);
 	fflush(stdout);
 	return "";
 }
@@ -1535,7 +1533,7 @@ struct option links_options[] = {
 	{1, gen_cmd, num_rd, num_wr, 0, 16, &max_tries, "retries", "retries"},
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &receive_timeout, "receive_timeout", "receive-timeout"},
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &unrestartable_receive_timeout, "unrestartable_receive_timeout", "unrestartable-receive-timeout"},
-	{1, gen_cmd, num_rd, num_wr, 0, 256, &max_format_cache_entries, "format_cache_size", "format-cache-size"},
+	{1, gen_cmd, num_rd, num_wr, 0, 999, &max_format_cache_entries, "format_cache_size", "format-cache-size"},
 	{1, gen_cmd, num_rd, num_wr, 0, MAXINT, &memory_cache_size, "memory_cache_size", "memory-cache-size"},
 	{1, gen_cmd, num_rd, num_wr, 0, MAXINT, &image_cache_size, "image_cache_size", "image-cache-size"},
 	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, proxies.http_proxy, "http_proxy", "http-proxy"},
@@ -1676,3 +1674,6 @@ void save_url_history(void)
 	return;
 }
 
+/*
+ * vim: noexpandtab
+ */

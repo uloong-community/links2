@@ -1,3 +1,5 @@
-patches-as-of-link2-2.2-1.diff
+links2-instead-of-links.diff
+x-terminal-emulator-instead-of-xterm.diff
 verify-ssl-certs-510417.diff
-
+ipv6.diff
+improve-message-of-dash-g-602227.diff

@@ -12,7 +12,7 @@ Upstream Authors:
 
 Copyright:
 
-    Copyright (C) 1999-2008 Mikulas Patocka
+    Copyright (C) 1999-2011 Mikulas Patocka
     Copyright (C) 2000-2008 Karel Kulhavy
     Copyright (C) 2000-2008 Petr Kulhavy
     Copyright (C) 2000-2008 Martin Pergel
@@ -22,7 +22,7 @@ the terms of the GNU general public license as published by the Free
 Software Foundation; either version 2 of the License, or (at your option)
 any later version.
 
-Please see /usr/share/common-licenses/GPL for the full license.
+Please see /usr/share/common-licenses/GPL-2 for the full license.
 
     In addition, as a special exception, the copyright holders give
     permission to link the code of portions of this program with the

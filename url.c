@@ -5,7 +5,7 @@
 
 #include "links.h"
 
-struct {
+static const struct {
 	unsigned char *prot;
 	int port;
 	void (*func)(struct connection *);
@@ -36,14 +36,9 @@ struct {
 		{NULL, 0, NULL, NULL,			0, 0, 0, 0, 0}
 };
 
-/* prototypes */
-int check_protocol(unsigned char *, int);
-int get_prot_info(unsigned char *, int *, void (**)(struct connection *), void (**)(struct session *ses, unsigned char *), int *, int *);
-void translate_directories(unsigned char *);
-void insert_wd(unsigned char **, unsigned char *);
 
 
-int check_protocol(unsigned char *p, int l)
+static int check_protocol(unsigned char *p, int l)
 {
 	int i;
 	for (i = 0; protocols[i].prot; i++)
@@ -53,7 +48,7 @@ int check_protocol(unsigned char *p, int l)
 	return -1;
 }
 
-int get_prot_info(unsigned char *prot, int *port, void (**func)(struct connection *), void (**nc_func)(struct session *ses, unsigned char *), int *allow_post, int *bypasses_socks)
+static int get_prot_info(unsigned char *prot, int *port, void (**func)(struct connection *), void (**nc_func)(struct session *ses, unsigned char *), int *allow_post, int *bypasses_socks)
 {
 	int i;
 	for (i = 0; protocols[i].prot; i++)
@@ -115,11 +110,22 @@ int parse_url(unsigned char *url, int *prlen, unsigned char **user, int *uslen, 
 			if (palen) *palen = q - pp - 1;
 		}
 		p = q + 1;
-	} 
-	q = p + strcspn(p, ":/?");
-	if (!*q && protocols[a].need_slash_after_host) return -1;
+	}
+	if (*p == '[') {
+		q = strchr(++p, ']');
+		if (!q++ || (*q != ':' && *q != '/' && *q != '?' && *q != '\0')){
+			/* Missing closing bracket or garbage after that */
+			return -1;
+		}
+		if (holen) *holen = q - p - 1;
+	} else {
+	    q = p + strcspn(p, ":/?");
+		if (holen) *holen = q - p;
+	}
 	if (host) *host = p;
-	if (holen) *holen = q - p;
+	/* XXX: the q needs to point after host including ']' here.
+	 * Thus *holen computation is specific to every upper if-branche */
+	if (!*q && protocols[a].need_slash_after_host) return -1;
 	if (*q == ':') {
 		unsigned char *pp = q + strcspn(q, "/");
 		int cc;
@@ -153,6 +159,10 @@ unsigned char *get_host_and_pass(unsigned char *url)
 	int hl, pl;
 	if (parse_url(url, NULL, &u, NULL, NULL, NULL, &h, &hl, &p, &pl, NULL, NULL, NULL)) return NULL;
 	z = u ? u : h;
+	/* XXX: This will omit opening bracket in case of IPv6 numeric hostname
+	 * Now, the output string is used only as a key into a list, so it
+	 * doesn't matter. When usage changes, we need to build properly balanced
+	 * substring. */
 	k = p ? p + pl : h + hl;
 	return memacpy(z, k - z);
 }
@@ -251,7 +261,7 @@ unsigned char *get_url_data(unsigned char *url)
 
 #define dsep(x) (lo ? dir_sep(x) : (x) == '/')
 
-void translate_directories(unsigned char *url)
+static void translate_directories(unsigned char *url)
 {
 	unsigned char *dd = get_url_data(url);
 	unsigned char *s, *d;
@@ -294,7 +304,7 @@ void translate_directories(unsigned char *url)
 	if ((*d++ = *s++)) goto r;
 }
 
-void insert_wd(unsigned char **up, unsigned char *cwd)
+static void insert_wd(unsigned char **up, unsigned char *cwd)
 {
 	unsigned char *url = *up;
 	if (!url || !cwd || !*cwd) return;
@@ -550,4 +560,3 @@ void add_conv_str(unsigned char **s, int *l, unsigned char *b, int ll, int encod
 		}
 	}
 }
-
