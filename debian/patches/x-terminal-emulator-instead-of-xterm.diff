@@ -1,0 +1,28 @@
+Use x-terminal-emulator instead of xterm.
+
+Index: links2/os_dep.c
+===================================================================
+--- links2.orig/os_dep.c	2011-05-17 02:22:52.922183199 +0200
++++ links2/os_dep.c	2011-05-17 02:53:40.627585638 +0200
+@@ -1737,7 +1737,7 @@
+ static void open_in_new_xterm(struct terminal *term, unsigned char *exe, unsigned char *param)
+ {
+ 	unsigned char *xterm;
+-	if (!(xterm = getenv("LINKS_XTERM"))) xterm = "xterm -e";
++	if (!(xterm = getenv("LINKS_XTERM"))) xterm = "x-terminal-emulator -e";
+ 	exec_new_links(term, xterm, exe, param);
+ }
+ 
+Index: links2/x.c
+===================================================================
+--- links2.orig/x.c	2011-05-17 02:22:52.926183197 +0200
++++ links2/x.c	2011-05-17 02:53:40.627585638 +0200
+@@ -2174,7 +2174,7 @@
+ 
+ 	if (!fg) return system(command);
+ 
+-	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"xterm -e %",command, 0);
++	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"x-terminal-emulator -e %",command, 0);
+ 	retval=system(run);
+ 	mem_free(run);
+ 	return retval;
