@@ -110,11 +110,22 @@ int parse_url(unsigned char *url, int *prlen, unsigned char **user, int *uslen, 
 			if (palen) *palen = q - pp - 1;
 		}
 		p = q + 1;
-	} 
-	q = p + strcspn(p, ":/?");
-	if (!*q && protocols[a].need_slash_after_host) return -1;
+	}
+	if (*p == '[') {
+		q = strchr(++p, ']');
+		if (!q++ || (*q != ':' && *q != '/' && *q != '?' && *q != '\0')){
+			/* Missing closing bracket or garbage after that */
+			return -1;
+		}
+		if (holen) *holen = q - p - 1;
+	} else {
+	    q = p + strcspn(p, ":/?");
+		if (holen) *holen = q - p;
+	}
 	if (host) *host = p;
-	if (holen) *holen = q - p;
+	/* XXX: the q needs to point after host including ']' here.
+	 * Thus *holen computation is specific to every upper if-branche */
+	if (!*q && protocols[a].need_slash_after_host) return -1;
 	if (*q == ':') {
 		unsigned char *pp = q + strcspn(q, "/");
 		int cc;
@@ -148,6 +159,10 @@ unsigned char *get_host_and_pass(unsigned char *url)
 	int hl, pl;
 	if (parse_url(url, NULL, &u, NULL, NULL, NULL, &h, &hl, &p, &pl, NULL, NULL, NULL)) return NULL;
 	z = u ? u : h;
+	/* XXX: This will omit opening bracket in case of IPv6 numeric hostname
+	 * Now, the output string is used only as a key into a list, so it
+	 * doesn't matter. When usage changes, we need to build properly balanced
+	 * substring. */
 	k = p ? p + pl : h + hl;
 	return memacpy(z, k - z);
 }
@@ -545,4 +560,3 @@ void add_conv_str(unsigned char **s, int *l, unsigned char *b, int ll, int encod
 		}
 	}
 }
-

@@ -598,11 +598,9 @@ void set_sigcld(void);
 
 /* dns.c */
 
-typedef unsigned ip__address;
-
-int do_real_lookup(unsigned char *, ip__address *);
-int find_host(unsigned char *, ip__address *, void **, void (*)(void *, int), void *);
-int find_host_no_cache(unsigned char *, ip__address *, void **, void (*)(void *, int), void *);
+int do_real_lookup(unsigned char *, char *);
+int find_host(unsigned char *, char *, void **, void (*)(void *, int), void *);
+int find_host_no_cache(unsigned char *, char *, void **, void (*)(void *, int), void *);
 void kill_dns_request(void **);
 void init_dns(void);
 

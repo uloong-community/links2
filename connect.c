@@ -49,8 +49,8 @@ void connected(struct connection *);
 
 struct conn_info {
 	void (*func)(struct connection *);
-	struct sockaddr_in sa;
-	ip__address addr;
+	struct sockaddr_storage sa;
+	char addr[NI_MAXHOST];
 	int port;
 	int *sock;
 	int real_port;
@@ -104,8 +104,8 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
 	log_data("\nCONNECTION: ", 13);
 	log_data(host, strlen(host));
 	log_data("\n", 1);
-	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
-	else as = find_host(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	else as = find_host(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
 	mem_free(host);
 	if (as) setcstate(c, S_DNS);
 }
@@ -259,34 +259,59 @@ void handle_socks_reply(struct connection *c)
 void dns_found(struct connection *c, int state)
 {
 	int s;
+ 	struct addrinfo hints, *res, *res0;
 	struct conn_info *b = c->newconn;
+ 	char pbuf[NI_MAXSERV];
 	if (state) {
 		setcstate(c, S_NO_DNS);
 		abort_connection(c);
 		return;
 	}
-	if ((s = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP)) == -1) {
-		setcstate(c, -errno);
+ 	sprintf(pbuf, "%d", b->port);
+ 	pbuf[sizeof(pbuf)-1] = '\0';
+ 	memset(&hints, 0, sizeof(hints));
+ 	hints.ai_family = AF_UNSPEC;
+ 	hints.ai_socktype = SOCK_STREAM;
+ 	if (getaddrinfo(b->addr, pbuf, &hints, &res0)) {
+ 		setcstate(c, -EADDRNOTAVAIL);
 		retry_connection(c);
 		return;
 	}
-	*b->sock = s;
-	fcntl(s, F_SETFL, O_NONBLOCK);
-	memset(&b->sa, 0, sizeof(struct sockaddr_in));
-	b->sa.sin_family = AF_INET;
-	b->sa.sin_addr.s_addr = b->addr;
-	b->sa.sin_port = htons(b->port);
-	if (connect(s, (struct sockaddr *)(void *)&b->sa, sizeof b->sa)) {
-		if (errno != EALREADY && errno != EINPROGRESS) {
-			setcstate(c, -errno);
-			retry_connection(c);
-			return;
-		}
-		set_handlers(s, NULL, (void(*)(void *))connected, (void(*)(void *))exception, c);
-		setcstate(c, S_CONN);
-	} else {
-		connected(c);
+
+	for (res = res0; res != NULL; res = res->ai_next) {
+	    if ((s = socket(res->ai_family, res->ai_socktype, res->ai_protocol))
+               == -1) {
+            if (res->ai_next)
+                continue;
+            else {
+                setcstate(c, -errno);
+                retry_connection(c);
+                freeaddrinfo(res0);
+                return;
+            }
+ 	    }
+ 	    *b->sock = s;
+ 	    fcntl(s, F_SETFL, O_NONBLOCK);
+ 	    memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
+ 	    if (connect(s, res->ai_addr, res->ai_addrlen)) {
+            if (res->ai_next) {
+                close(s);
+                continue;
+            } else if (errno != EALREADY && errno != EINPROGRESS) {
+                setcstate(c, -errno);
+                retry_connection(c);
+                freeaddrinfo(res0);
+                return;
+            }
+            set_handlers(s, NULL, (void(*)(void *))connected,
+                    (void(*)(void *))exception, c);
+            setcstate(c, S_CONN);
+        } else {
+            connected(c);
+        }
+        break;
 	}
+    freeaddrinfo(res0);
 }
 
 void connected(struct connection *c)

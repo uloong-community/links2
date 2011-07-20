@@ -211,23 +211,12 @@ if test "$cf_result" = no; then
 	AC_CHECK_LIB(socket, setsockopt)
 fi
 
-#AC_MSG_CHECKING([for gethostbyname])
-#AC_TRY_LINK([#include <netdb.h>], [gethostbyname("")], cf_result=yes, cf_result=no)
-#AC_MSG_RESULT($cf_result)
-AC_CHECK_FUNC(gethostbyname, cf_result=yes, cf_result=no)
-if test "$cf_result" = no; then
-	AC_CHECK_LIB(socket, gethostbyname)
-	if test "$ac_cv_lib_socket_gethostbyname" = no; then
-		AC_CHECK_LIB(nsl, gethostbyname)
-		if test "$ac_cv_lib_nsl_gethostbyname" = no; then
-			AC_ERROR([gethostbyname function not present])
-		fi
-	fi
-fi
-AC_CHECK_FUNC(gethostbyaddr, AC_DEFINE(HAVE_GETHOSTBYADDR))
+AC_CHECK_FUNCS(getaddrinfo getnameinfo freeaddrinfo, [],
+               AC_ERROR([RFC 3493 (getaddrinfo() etc.) not supported]))
 AC_CHECK_FUNC(dhcp_option, AC_DEFINE(HAVE_DHCP_OPTION))
 
-AC_CHECK_FUNC(herror, AC_DEFINE(HAVE_HERROR))
+AC_CHECK_FUNC(gai_strerror, AC_DEFINE([HAVE_GAI_STRERROR], [1],
+              [Define if you have gai_strerror(3) function]))
 AC_CHECK_FUNC(cfmakeraw, AC_DEFINE(HAVE_CFMAKERAW))
 
 AC_HAVE_FUNCS(cygwin_conv_to_full_win32_path)

@@ -9,7 +9,7 @@ struct dnsentry {
 	struct dnsentry *next;
 	struct dnsentry *prev;
 	ttime get_time;
-	ip__address addr;
+	char addr[NI_MAXHOST];
 	char name[1];
 };
 
@@ -28,7 +28,7 @@ struct dnsquery {
 	void (*xfn)(struct dnsquery *, int);
 	int h;
 	struct dnsquery **s;
-	ip__address *addr;
+	char *addr;
 	char name[1];
 };
 
@@ -50,10 +50,10 @@ static inline int get_addr_byte(unsigned char **ptr, unsigned char *res, char st
 }
 
 
-int do_real_lookup(unsigned char *name, ip__address *host)
+int do_real_lookup(unsigned char *name, char *host)
 {
 	unsigned char *n;
-	struct hostent *hst;
+	int retval;
 	if (!*name) return -1;
 	for (n = name; *n; n++) if (*n != '.' && (*n < '0' || *n > '9')) goto nogethostbyaddr;
 	n = name;
@@ -63,26 +63,34 @@ int do_real_lookup(unsigned char *name, ip__address *host)
 	if (get_addr_byte(&n, ((unsigned char *)host + 3), 0)) goto skip_addr;
 	return 0;
 	skip_addr:
-#ifdef HAVE_GETHOSTBYADDR
-	if (!(hst = gethostbyaddr (name, strlen(name), AF_INET)))
-#endif
-		nogethostbyaddr: if (!(hst = gethostbyname(name)))
-			return -1;
-	memcpy(host, hst->h_addr_list[0], sizeof(ip__address));
+		nogethostbyaddr: ;
+	struct addrinfo hints, *res;
+	char hbuf[NI_MAXHOST];
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	if ((retval = getaddrinfo(name, NULL, &hints, &res))) return retval;
+	if ((retval = getnameinfo(res->ai_addr, res->ai_addrlen,
+		hbuf, sizeof(hbuf), NULL, 0, NI_NUMERICHOST))) {
+	    freeaddrinfo(res);
+	    return retval;
+	}
+	freeaddrinfo(res);
+	memcpy(host, hbuf, NI_MAXHOST-1);
 	return 0;
 }
 
 static void lookup_fn(unsigned char *name, int h)
 {
-	ip__address host;
-	if (do_real_lookup(name, &host)) return;
-	write(h, &host, sizeof(ip__address));
+	char host[NI_MAXHOST];
+	if (do_real_lookup(name, host)) return;
+	write(h, host, NI_MAXHOST);
 }
 
 static void end_real_lookup(struct dnsquery *q)
 {
 	int r = 1;
-	if (!q->addr || read(q->h, q->addr, sizeof(ip__address)) != sizeof(ip__address)) goto end;
+	if (!q->addr || read(q->h, q->addr, NI_MAXHOST) != NI_MAXHOST) goto end;
 	r = 0;
 
 	end:
@@ -169,7 +177,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 	}
 	if (!find_in_dns_cache(q->name, &dnsentry)) {
 		if (a) {
-			memcpy(q->addr, &dnsentry->addr, sizeof(ip__address));
+			memcpy(q->addr, &dnsentry->addr, NI_MAXHOST);
 			a = 0;
 			goto e;
 		}
@@ -179,7 +187,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 	if (a) goto e;
 	dnsentry = mem_alloc(sizeof(struct dnsentry) + strlen(q->name) + 1);
 	strcpy(dnsentry->name, q->name);
-	memcpy(&dnsentry->addr, q->addr, sizeof(ip__address));
+	memcpy(&dnsentry->addr, q->addr, NI_MAXHOST);
 	dnsentry->get_time = get_time();
 	add_to_list(dns_cache, dnsentry);
 	e:
@@ -190,7 +198,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 	fn(data, a);
 }
 
-int find_host_no_cache(unsigned char *name, ip__address *addr, void **qp, void (*fn)(void *, int), void *data)
+int find_host_no_cache(unsigned char *name, char *addr, void **qp, void (*fn)(void *, int), void *data)
 {
 	struct dnsquery *q;
 	if (!(q = malloc(sizeof(struct dnsquery) + strlen(name) + 1))) {
@@ -207,13 +215,13 @@ int find_host_no_cache(unsigned char *name, ip__address *addr, void **qp, void (
 	return do_queued_lookup(q);
 }
 
-int find_host(unsigned char *name, ip__address *addr, void **qp, void (*fn)(void *, int), void *data)
+int find_host(unsigned char *name, char *addr, void **qp, void (*fn)(void *, int), void *data)
 {
 	struct dnsentry *dnsentry;
 	if (qp) *qp = NULL;
 	if (!find_in_dns_cache(name, &dnsentry)) {
 		if ((uttime)get_time() - (uttime)dnsentry->get_time > DNS_TIMEOUT) goto timeout;
-		memcpy(addr, &dnsentry->addr, sizeof(ip__address));
+		memcpy(addr, &dnsentry->addr, NI_MAXHOST);
 		fn(data, 0);
 		return 0;
 	}
@@ -255,3 +263,7 @@ void init_dns(void)
 {
 	register_cache_upcall(shrink_dns_cache, "dns");
 }
+
+/*
+ * vim: noexpandtab
+ */
