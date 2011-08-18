@@ -2,8 +2,8 @@ Rename links to links2
 
 Index: links2/mailcap.pl
 ===================================================================
---- links2.orig/mailcap.pl	2011-05-17 02:20:14.098015408 +0200
-+++ links2/mailcap.pl	2011-05-17 02:53:40.627585638 +0200
+--- links2.orig/mailcap.pl	2011-07-20 19:42:09.000000000 +0200
++++ links2/mailcap.pl	2011-08-18 22:09:30.000000000 +0200
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -15,9 +15,9 @@ Index: links2/mailcap.pl
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 Index: links2/default.c
 ===================================================================
---- links2.orig/default.c	2011-05-17 02:22:52.906183169 +0200
-+++ links2/default.c	2011-05-17 02:53:40.631585697 +0200
-@@ -338,16 +338,16 @@
+--- links2.orig/default.c	2011-08-18 22:08:00.000000000 +0200
++++ links2/default.c	2011-08-18 22:09:30.000000000 +0200
+@@ -344,16 +344,16 @@
  		add_to_strn(&home_links, config_dir);
  		while (home_links[0] && dir_sep(home_links[strlen(home_links) - 1])) home_links[strlen(home_links) - 1] = 0;
  		if (stat(home_links, &st) != -1 && S_ISDIR(st.st_mode)) {
@@ -37,7 +37,7 @@ Index: links2/default.c
  	if (stat(home_links, &st)) {
  #ifdef HAVE_MKDIR
  		if (!mkdir(home_links, 0777)) goto home_creat;
-@@ -363,7 +363,7 @@
+@@ -369,7 +369,7 @@
  	first_failed:
  	mem_free(home_links);
  	home_links = stracpy(home);
@@ -48,8 +48,8 @@ Index: links2/default.c
  		if (!mkdir(home_links, 0777)) goto home_creat;
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2011-05-17 02:20:14.094015407 +0200
-+++ links2/links.1	2011-05-17 02:53:40.631585697 +0200
+--- links2.orig/links.1	2011-07-20 19:42:09.000000000 +0200
++++ links2/links.1	2011-08-18 22:09:30.000000000 +0200
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
