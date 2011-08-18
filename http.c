@@ -243,7 +243,13 @@ static void http_send_header(struct connection *c)
 	else add_to_str(&hdr, &l, " HTTP/1.0\r\n");
 	if ((h = get_host_name(host))) {
 		add_to_str(&hdr, &l, "Host: ");
-		add_to_str(&hdr, &l, h);
+		if (strchr(h, ':') != strrchr(h, ':')) {
+		    add_to_str(&hdr, &l, "[");
+		    add_to_str(&hdr, &l, h);
+		    add_to_str(&hdr, &l, "]");
+		} else
+		    add_to_str(&hdr, &l, h);
+
 		mem_free(h);
 		if ((h = get_port_str(host))) {
 			add_to_str(&hdr, &l, ":");
