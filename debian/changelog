@@ -1,3 +1,16 @@
+links2 (2.3-2) unstable; urgency=low
+
+  * Import new IPv6 patch from patch upstream. Fixes several
+    issues. (Closes: #645166)
+  * Fix misspelling of "Windows" in codepage list (LP: #649796)
+  * Add lintian overrides for spelling error false positives in
+    translations.
+  * Add patch to fix spelling and formatting issues lintian found in the
+    man page.
+  * Mention links2 in the description of links (Closes: #500768)
+
+ -- Axel Beckert <abe@debian.org>  Wed, 16 Nov 2011 03:50:41 +0100
+
 links2 (2.3-1) unstable; urgency=low
 
   * New upstream release.

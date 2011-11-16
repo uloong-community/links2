@@ -3,3 +3,5 @@ x-terminal-emulator-instead-of-xterm.diff
 verify-ssl-certs-510417.diff
 ipv6.diff
 improve-message-of-dash-g-602227.diff
+fix-puerile-humor.diff
+fix-typos-in-manpage.diff
