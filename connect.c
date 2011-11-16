@@ -49,8 +49,8 @@ void connected(struct connection *);
 
 struct conn_info {
 	void (*func)(struct connection *);
-	struct sockaddr_in sa;
-	ip__address addr;
+	struct sockaddr_storage sa;
+	char addr[NI_MAXHOST];
 	int port;
 	int *sock;
 	int real_port;
@@ -75,6 +75,7 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
 		host = stracpy(p);
 		real_port = port;
 		port = 1080;
+		/* TODO: Parse proxy specification as IPv6 */
 		if ((p = strchr(host, ':'))) {
 			*p++ = 0;
 			if (!*p) goto badu;
@@ -104,17 +105,21 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
 	log_data("\nCONNECTION: ", 13);
 	log_data(host, strlen(host));
 	log_data("\n", 1);
-	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
-	else as = find_host(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	else as = find_host(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
 	mem_free(host);
 	if (as) setcstate(c, S_DNS);
 }
 
-int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port)
+/* Create new listening socket bound to the same address as socket @cc.
+ * New socket is returned in @sock, address of new socket in @port. Both must
+ * be prellocated.
+ * Return 0, -1 in case of error. */
+int get_pasv_socket(struct connection *c, int cc, int *sock, struct sockaddr_storage *port)
 {
 	int s;
-	struct sockaddr_in sa;
-	struct sockaddr_in sb;
+	struct sockaddr_storage sa;
+	struct sockaddr_storage sb;
 	socklen_t len = sizeof(sa);
 	memset(&sa, 0, sizeof sa);
 	memset(&sb, 0, sizeof sb);
@@ -124,17 +129,26 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
 		retry_connection(c);
 		return -1;
 	}
-	if ((s = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP)) == -1) goto e;
+	if ((s = socket(sa.ss_family, SOCK_STREAM, 0)) == -1) goto e;
 	*sock = s;
 	fcntl(s, F_SETFL, O_NONBLOCK);
-	memcpy(&sb, &sa, sizeof(struct sockaddr_in));
-	sb.sin_port = 0;
+	memcpy(&sb, &sa, sizeof(sa));
+	switch (sb.ss_family) {
+		case AF_INET:
+			((struct sockaddr_in *) &sb)->sin_port = 0;
+			break;
+		case AF_INET6:
+			((struct sockaddr_in6 *) &sb)->sin6_port = 0;
+			break;
+		default:
+			errno = EAFNOSUPPORT;
+			goto e;
+	}
 	if (bind(s, (struct sockaddr *)(void *)&sb, sizeof sb)) goto e;
 	len = sizeof(sa);
 	if (getsockname(s, (struct sockaddr *)(void *)&sa, &len)) goto e;
 	if (listen(s, 1)) goto e;
-	memcpy(port, &sa.sin_addr.s_addr, 4);
-	memcpy(port + 4, &sa.sin_port, 2);
+	memcpy(port, &sa, sizeof(*port));
 	return 0;
 }
 
@@ -259,34 +273,59 @@ void handle_socks_reply(struct connection *c)
 void dns_found(struct connection *c, int state)
 {
 	int s;
+ 	struct addrinfo hints, *res, *res0;
 	struct conn_info *b = c->newconn;
+ 	char pbuf[NI_MAXSERV];
 	if (state) {
 		setcstate(c, S_NO_DNS);
 		abort_connection(c);
 		return;
 	}
-	if ((s = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP)) == -1) {
-		setcstate(c, -errno);
+ 	sprintf(pbuf, "%d", b->port);
+ 	pbuf[sizeof(pbuf)-1] = '\0';
+ 	memset(&hints, 0, sizeof(hints));
+ 	hints.ai_family = AF_UNSPEC;
+ 	hints.ai_socktype = SOCK_STREAM;
+ 	if (getaddrinfo(b->addr, pbuf, &hints, &res0)) {
+ 		setcstate(c, -EADDRNOTAVAIL);
 		retry_connection(c);
 		return;
 	}
-	*b->sock = s;
-	fcntl(s, F_SETFL, O_NONBLOCK);
-	memset(&b->sa, 0, sizeof(struct sockaddr_in));
-	b->sa.sin_family = AF_INET;
-	b->sa.sin_addr.s_addr = b->addr;
-	b->sa.sin_port = htons(b->port);
-	if (connect(s, (struct sockaddr *)(void *)&b->sa, sizeof b->sa)) {
-		if (errno != EALREADY && errno != EINPROGRESS) {
-			setcstate(c, -errno);
-			retry_connection(c);
-			return;
+ 
+ 	for (res = res0; res != NULL; res = res->ai_next) {
+		s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+		if (-1 == s) {
+			if (res->ai_next) {
+				continue;
+			} else {
+				setcstate(c, -errno);
+				retry_connection(c);
+				freeaddrinfo(res0);
+				return;
+			}
 		}
-		set_handlers(s, NULL, (void(*)(void *))connected, (void(*)(void *))exception, c);
-		setcstate(c, S_CONN);
-	} else {
-		connected(c);
+		*b->sock = s;
+		fcntl(s, F_SETFL, O_NONBLOCK);
+		memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
+		if (connect(s, res->ai_addr, res->ai_addrlen)) {
+			if (res->ai_next) {
+				close(s);
+				continue;
+			} else if (errno != EALREADY && errno != EINPROGRESS) {
+				setcstate(c, -errno);
+				retry_connection(c);
+				freeaddrinfo(res0);
+				return;
+			}
+			set_handlers(s, NULL, (void(*)(void *))connected,
+					(void(*)(void *))exception, c);
+			setcstate(c, S_CONN);
+		} else {
+			connected(c);
+		}
+		break;
 	}
+	freeaddrinfo(res0);
 }
 
 void connected(struct connection *c)
@@ -518,3 +557,7 @@ void kill_buffer_data(struct read_buffer *rb, int n)
 	memmove(rb->data, rb->data + n, rb->len - n);
 	rb->len -= n;
 }
+
+/*
+ * vim: noexpandtab
+ */

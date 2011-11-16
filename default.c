@@ -956,20 +956,20 @@ unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc)
 
 unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
 {
-	ip__address addr;
-	unsigned char *p = (unsigned char *)&addr;
+	char addr[NI_MAXHOST];
+	int retval;
 	if (!*argc) return "Parameter expected";
 	if (*argc >= 2) return "Too many parameters";
 	(*argv)++; (*argc)--;
-	if (do_real_lookup(*(*argv - 1), &addr)) {
-#ifdef HAVE_HERROR
-		herror("error");
+	if ((retval = do_real_lookup(*(*argv - 1), addr))) {
+#ifdef HAVE_GAI_STRERROR
+		fprintf(stderr, "error: host not found: %s\n", gai_strerror(retval));
 #else
 		fprintf(stderr, "error: host not found\n");
 #endif
 		return "";
 	}
-	printf("%d.%d.%d.%d\n", (int)p[0], (int)p[1], (int)p[2], (int)p[3]);
+	printf("%s\n", addr);
 	fflush(stdout);
 	return "";
 }
@@ -1209,7 +1209,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Password for anonymous ftp access.\n"
 "\n"
 " -ftp.use-passive <0>/<1>\n"
-"  Use ftp PASV command to bypass firewalls.\n"
+"  Use ftp EPSV command to bypass firewalls.\n"
 "\n"
 " -ftp.fast <0>/<1>\n"
 "  Send more ftp commands simultaneously. Faster response when\n"
@@ -1679,3 +1679,6 @@ void save_url_history(void)
 	return;
 }
 
+/*
+ * vim: noexpandtab
+ */
