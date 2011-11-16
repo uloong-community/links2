@@ -1,11 +1,20 @@
-Refreshed and slightly modified patch from Petr Písař to add IPv6 support to
-links2. Downloaded from http://xpisar.wz.cz/links-ipv6/
+IPv6 support for links
 
-Index: links2/configure.in
-===================================================================
---- links2.orig/configure.in	2011-08-18 22:08:00.000000000 +0200
-+++ links2/configure.in	2011-08-18 22:10:32.000000000 +0200
-@@ -215,23 +215,12 @@
+This adds support for DNS resolution, HTTP(S), FTP, and HTTP proxy. Link local
+addresses are supported too.
+
+Known limitations: The FTP uses EPRT/EPSV instead of PORT/PASV commands. So
+you could not create data connection to ancient servers. Multihomed domains
+are not supported (only first IP address is tried). This is inherent to links
+resolver cache and non-blocking socket connector. Fix would require major
+changes. Socks proxy does not support IPv6 because implemented SOCKSv4 does
+not support it.
+
+diff --git a/configure.in b/configure.in
+index 50c1ba5..48c85bb 100644
+--- a/configure.in
++++ b/configure.in
+@@ -215,23 +215,12 @@ if test "$cf_result" = no; then
  	AC_CHECK_LIB(socket, setsockopt)
  fi
  
@@ -33,11 +42,11 @@ Index: links2/configure.in
  AC_CHECK_FUNC(cfmakeraw, AC_DEFINE(HAVE_CFMAKERAW))
  
  AC_HAVE_FUNCS(cygwin_conv_to_full_win32_path)
-Index: links2/connect.c
-===================================================================
---- links2.orig/connect.c	2011-08-18 22:08:00.000000000 +0200
-+++ links2/connect.c	2011-08-18 22:10:32.000000000 +0200
-@@ -49,8 +49,8 @@
+diff --git a/connect.c b/connect.c
+index 2f0cdee..ae8cbac 100644
+--- a/connect.c
++++ b/connect.c
+@@ -49,8 +49,8 @@ void connected(struct connection *);
  
  struct conn_info {
  	void (*func)(struct connection *);
@@ -48,7 +57,15 @@ Index: links2/connect.c
  	int port;
  	int *sock;
  	int real_port;
-@@ -104,8 +104,8 @@
+@@ -75,6 +75,7 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
+ 		host = stracpy(p);
+ 		real_port = port;
+ 		port = 1080;
++		/* TODO: Parse proxy specification as IPv6 */
+ 		if ((p = strchr(host, ':'))) {
+ 			*p++ = 0;
+ 			if (!*p) goto badu;
+@@ -104,17 +105,21 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
  	log_data("\nCONNECTION: ", 13);
  	log_data(host, strlen(host));
  	log_data("\n", 1);
@@ -59,7 +76,55 @@ Index: links2/connect.c
  	mem_free(host);
  	if (as) setcstate(c, S_DNS);
  }
-@@ -259,34 +259,59 @@
+ 
+-int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port)
++/* Create new listening socket bound to the same address as socket @cc.
++ * New socket is returned in @sock, address of new socket in @port. Both must
++ * be prellocated.
++ * Return 0, -1 in case of error. */
++int get_pasv_socket(struct connection *c, int cc, int *sock, struct sockaddr_storage *port)
+ {
+ 	int s;
+-	struct sockaddr_in sa;
+-	struct sockaddr_in sb;
++	struct sockaddr_storage sa;
++	struct sockaddr_storage sb;
+ 	socklen_t len = sizeof(sa);
+ 	memset(&sa, 0, sizeof sa);
+ 	memset(&sb, 0, sizeof sb);
+@@ -124,17 +129,26 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
+ 		retry_connection(c);
+ 		return -1;
+ 	}
+-	if ((s = socket(PF_INET, SOCK_STREAM, IPPROTO_TCP)) == -1) goto e;
++	if ((s = socket(sa.ss_family, SOCK_STREAM, 0)) == -1) goto e;
+ 	*sock = s;
+ 	fcntl(s, F_SETFL, O_NONBLOCK);
+-	memcpy(&sb, &sa, sizeof(struct sockaddr_in));
+-	sb.sin_port = 0;
++	memcpy(&sb, &sa, sizeof(sa));
++	switch (sb.ss_family) {
++		case AF_INET:
++			((struct sockaddr_in *) &sb)->sin_port = 0;
++			break;
++		case AF_INET6:
++			((struct sockaddr_in6 *) &sb)->sin6_port = 0;
++			break;
++		default:
++			errno = EAFNOSUPPORT;
++			goto e;
++	}
+ 	if (bind(s, (struct sockaddr *)(void *)&sb, sizeof sb)) goto e;
+ 	len = sizeof(sa);
+ 	if (getsockname(s, (struct sockaddr *)(void *)&sa, &len)) goto e;
+ 	if (listen(s, 1)) goto e;
+-	memcpy(port, &sa.sin_addr.s_addr, 4);
+-	memcpy(port + 4, &sa.sin_port, 2);
++	memcpy(port, &sa, sizeof(*port));
+ 	return 0;
+ }
+ 
+@@ -259,34 +273,59 @@ void handle_socks_reply(struct connection *c)
  void dns_found(struct connection *c, int state)
  {
  	int s;
@@ -94,60 +159,67 @@ Index: links2/connect.c
 -			setcstate(c, -errno);
 -			retry_connection(c);
 -			return;
--		}
++ 
++ 	for (res = res0; res != NULL; res = res->ai_next) {
++		s = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
++		if (-1 == s) {
++			if (res->ai_next) {
++				continue;
++			} else {
++				setcstate(c, -errno);
++				retry_connection(c);
++				freeaddrinfo(res0);
++				return;
++			}
+ 		}
 -		set_handlers(s, NULL, (void(*)(void *))connected, (void(*)(void *))exception, c);
 -		setcstate(c, S_CONN);
 -	} else {
 -		connected(c);
-+
-+	for (res = res0; res != NULL; res = res->ai_next) {
-+	    if ((s = socket(res->ai_family, res->ai_socktype, res->ai_protocol))
-+               == -1) {
-+            if (res->ai_next)
-+                continue;
-+            else {
-+                setcstate(c, -errno);
-+                retry_connection(c);
-+                freeaddrinfo(res0);
-+                return;
-+            }
-+ 	    }
-+ 	    *b->sock = s;
-+ 	    fcntl(s, F_SETFL, O_NONBLOCK);
-+ 	    memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
-+ 	    if (connect(s, res->ai_addr, res->ai_addrlen)) {
-+            if (res->ai_next) {
-+                close(s);
-+                continue;
-+            } else if (errno != EALREADY && errno != EINPROGRESS) {
-+                setcstate(c, -errno);
-+                retry_connection(c);
-+                freeaddrinfo(res0);
-+                return;
-+            }
-+            set_handlers(s, NULL, (void(*)(void *))connected,
-+                    (void(*)(void *))exception, c);
-+            setcstate(c, S_CONN);
-+        } else {
-+            connected(c);
-+        }
-+        break;
++		*b->sock = s;
++		fcntl(s, F_SETFL, O_NONBLOCK);
++		memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
++		if (connect(s, res->ai_addr, res->ai_addrlen)) {
++			if (res->ai_next) {
++				close(s);
++				continue;
++			} else if (errno != EALREADY && errno != EINPROGRESS) {
++				setcstate(c, -errno);
++				retry_connection(c);
++				freeaddrinfo(res0);
++				return;
++			}
++			set_handlers(s, NULL, (void(*)(void *))connected,
++					(void(*)(void *))exception, c);
++			setcstate(c, S_CONN);
++		} else {
++			connected(c);
++		}
++		break;
  	}
-+    freeaddrinfo(res0);
++	freeaddrinfo(res0);
  }
  
  void connected(struct connection *c)
-Index: links2/default.c
-===================================================================
---- links2.orig/default.c	2011-08-18 22:09:30.000000000 +0200
-+++ links2/default.c	2011-08-18 22:10:32.000000000 +0200
-@@ -956,20 +956,21 @@
+@@ -518,3 +557,7 @@ void kill_buffer_data(struct read_buffer *rb, int n)
+ 	memmove(rb->data, rb->data + n, rb->len - n);
+ 	rb->len -= n;
+ }
++
++/*
++ * vim: noexpandtab
++ */
+diff --git a/default.c b/default.c
+index 917a7e4..bc293fa 100644
+--- a/default.c
++++ b/default.c
+@@ -956,20 +956,20 @@ unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc)
  
  unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
  {
 -	ip__address addr;
-+	char addr;
- 	unsigned char *p = (unsigned char *)&addr;
+-	unsigned char *p = (unsigned char *)&addr;
++	char addr[NI_MAXHOST];
 +	int retval;
  	if (!*argc) return "Parameter expected";
  	if (*argc >= 2) return "Too many parameters";
@@ -155,7 +227,7 @@ Index: links2/default.c
 -	if (do_real_lookup(*(*argv - 1), &addr)) {
 -#ifdef HAVE_HERROR
 -		herror("error");
-+	if ((retval = do_real_lookup(*(*argv - 1), &addr))) {
++	if ((retval = do_real_lookup(*(*argv - 1), addr))) {
 +#ifdef HAVE_GAI_STRERROR
 +		fprintf(stderr, "error: host not found: %s\n", gai_strerror(retval));
  #else
@@ -168,18 +240,27 @@ Index: links2/default.c
  	fflush(stdout);
  	return "";
  }
-@@ -1679,3 +1680,6 @@
+@@ -1209,7 +1209,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
+ "  Password for anonymous ftp access.\n"
+ "\n"
+ " -ftp.use-passive <0>/<1>\n"
+-"  Use ftp PASV command to bypass firewalls.\n"
++"  Use ftp EPSV command to bypass firewalls.\n"
+ "\n"
+ " -ftp.fast <0>/<1>\n"
+ "  Send more ftp commands simultaneously. Faster response when\n"
+@@ -1679,3 +1679,6 @@ void save_url_history(void)
  	return;
  }
  
 +/*
 + * vim: noexpandtab
 + */
-Index: links2/dns.c
-===================================================================
---- links2.orig/dns.c	2011-08-18 22:08:00.000000000 +0200
-+++ links2/dns.c	2011-08-18 22:13:43.000000000 +0200
-@@ -9,7 +9,7 @@
+diff --git a/dns.c b/dns.c
+index 3c1e1c7..06522df 100644
+--- a/dns.c
++++ b/dns.c
+@@ -9,7 +9,7 @@ struct dnsentry {
  	struct dnsentry *next;
  	struct dnsentry *prev;
  	ttime get_time;
@@ -188,7 +269,7 @@ Index: links2/dns.c
  	char name[1];
  };
  
-@@ -28,7 +28,7 @@
+@@ -28,62 +28,46 @@ struct dnsquery {
  	void (*xfn)(struct dnsquery *, int);
  	int h;
  	struct dnsquery **s;
@@ -197,44 +278,61 @@ Index: links2/dns.c
  	char name[1];
  };
  
-@@ -50,10 +50,10 @@
- }
+ struct list_head dns_cache = {&dns_cache, &dns_cache};
  
+-static inline int get_addr_byte(unsigned char **ptr, unsigned char *res, char stp)
+-{
+-	unsigned u = 0;
+-	if (!(**ptr >= '0' && **ptr <= '9')) return -1;
+-	while (**ptr >= '0' && **ptr <= '9') {
+-		u = u * 10 + **ptr - '0';
+-		if (u >= 256) return -1;
+-		(*ptr)++;
+-	}
+-	if (**ptr != stp) return -1;
+-	(*ptr)++;
+-	*res = u;
+-	return 0;
+-}
+-
  
 -int do_real_lookup(unsigned char *name, ip__address *host)
++/* Resolve @name and return its first IP address as ASCII representation in
++ * @host which must be pre-allocated to NI_MAXHOST bytes.
++ * Return getnameinfo(3) error code, or zero on success. */
++/* TODO: Support multi-homed domain names, link scope addresses. */
 +int do_real_lookup(unsigned char *name, char *host)
  {
  	unsigned char *n;
 -	struct hostent *hst;
-+	int retval;
- 	if (!*name) return -1;
- 	for (n = name; *n; n++) if (*n != '.' && (*n < '0' || *n > '9')) goto nogethostbyaddr;
- 	n = name;
-@@ -63,27 +63,35 @@
- 	if (get_addr_byte(&n, ((unsigned char *)host + 3), 0)) goto skip_addr;
- 	return 0;
- 	skip_addr:
+-	if (!*name) return -1;
+-	for (n = name; *n; n++) if (*n != '.' && (*n < '0' || *n > '9')) goto nogethostbyaddr;
+-	n = name;
+-	if (get_addr_byte(&n, ((unsigned char *)host + 0), '.')) goto skip_addr;
+-	if (get_addr_byte(&n, ((unsigned char *)host + 1), '.')) goto skip_addr;
+-	if (get_addr_byte(&n, ((unsigned char *)host + 2), '.')) goto skip_addr;
+-	if (get_addr_byte(&n, ((unsigned char *)host + 3), 0)) goto skip_addr;
+-	return 0;
+-	skip_addr:
 -#ifdef HAVE_GETHOSTBYADDR
 -	if (!(hst = gethostbyaddr (name, strlen(name), AF_INET)))
 -#endif
 -		nogethostbyaddr: if (!(hst = gethostbyname(name)))
 -			return -1;
 -	memcpy(host, hst->h_addr_list[0], sizeof(ip__address));
-+		nogethostbyaddr: ;
+-	return 0;
++	int retval;
 +	struct addrinfo hints, *res;
 +	char hbuf[NI_MAXHOST];
++	if (!*name) return EAI_NONAME;
 +	memset(&hints, 0, sizeof(hints));
 +	hints.ai_family = AF_UNSPEC;
 +	hints.ai_socktype = SOCK_STREAM;
 +	if ((retval = getaddrinfo(name, NULL, &hints, &res))) return retval;
-+	if ((retval = getnameinfo(res->ai_addr, res->ai_addrlen,
-+		hbuf, sizeof(hbuf), NULL, 0, NI_NUMERICHOST))) {
-+	    freeaddrinfo(res);
-+	    return retval;
-+	}
++	retval = getnameinfo(res->ai_addr, res->ai_addrlen, host, NI_MAXHOST,
++			NULL, 0, NI_NUMERICHOST);
 +	freeaddrinfo(res);
-+	memcpy(host, hbuf, NI_MAXHOST-1);
- 	return 0;
++	return retval;
  }
  
  #ifndef NO_ASYNC_LOOKUP
@@ -256,25 +354,34 @@ Index: links2/dns.c
  	r = 0;
  
  	end:
-@@ -173,7 +181,7 @@
+@@ -110,7 +94,7 @@ static int do_lookup(struct dnsquery *q, int force_async)
+ #ifndef NO_ASYNC_LOOKUP
+ 		sync_lookup:
+ #endif
+-		r = do_real_lookup(q->name, q->addr);
++		r = -!!do_real_lookup(q->name, q->addr);
+ 		q->xfn(q, r);
+ 		return 0;
+ #ifndef NO_ASYNC_LOOKUP
+@@ -173,7 +157,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
  	}
  	if (!find_in_dns_cache(q->name, &dnsentry)) {
  		if (a) {
 -			memcpy(q->addr, &dnsentry->addr, sizeof(ip__address));
-+			memcpy(q->addr, &dnsentry->addr, NI_MAXHOST);
++			memcpy(q->addr, dnsentry->addr, NI_MAXHOST);
  			a = 0;
  			goto e;
  		}
-@@ -183,7 +191,7 @@
+@@ -183,7 +167,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
  	if (a) goto e;
  	dnsentry = mem_alloc(sizeof(struct dnsentry) + strlen(q->name) + 1);
  	strcpy(dnsentry->name, q->name);
 -	memcpy(&dnsentry->addr, q->addr, sizeof(ip__address));
-+	memcpy(&dnsentry->addr, q->addr, NI_MAXHOST);
++	memcpy(dnsentry->addr, q->addr, NI_MAXHOST);
  	dnsentry->get_time = get_time();
  	add_to_list(dns_cache, dnsentry);
  	e:
-@@ -194,7 +202,7 @@
+@@ -194,7 +178,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
  	fn(data, a);
  }
  
@@ -283,7 +390,7 @@ Index: links2/dns.c
  {
  	struct dnsquery *q;
  	if (!(q = malloc(sizeof(struct dnsquery) + strlen(name) + 1))) {
-@@ -211,13 +219,13 @@
+@@ -211,13 +195,13 @@ int find_host_no_cache(unsigned char *name, ip__address *addr, void **qp, void (
  	return do_queued_lookup(q);
  }
  
@@ -295,11 +402,11 @@ Index: links2/dns.c
  	if (!find_in_dns_cache(name, &dnsentry)) {
  		if ((uttime)get_time() - (uttime)dnsentry->get_time > DNS_TIMEOUT) goto timeout;
 -		memcpy(addr, &dnsentry->addr, sizeof(ip__address));
-+		memcpy(addr, &dnsentry->addr, NI_MAXHOST);
++		memcpy(addr, dnsentry->addr, NI_MAXHOST);
  		fn(data, 0);
  		return 0;
  	}
-@@ -259,3 +267,7 @@
+@@ -259,3 +243,7 @@ void init_dns(void)
  {
  	register_cache_upcall(shrink_dns_cache, "dns");
  }
@@ -307,30 +414,289 @@ Index: links2/dns.c
 +/*
 + * vim: noexpandtab
 + */
-Index: links2/http.c
-===================================================================
---- links2.orig/http.c	2011-08-18 22:08:00.000000000 +0200
-+++ links2/http.c	2011-08-18 22:10:32.000000000 +0200
-@@ -243,7 +243,13 @@
+diff --git a/ftp.c b/ftp.c
+index 9367647..05cd9b6 100644
+--- a/ftp.c
++++ b/ftp.c
+@@ -212,12 +212,45 @@ static void ftp_pass_info(struct connection *c, struct read_buffer *rb)
+ 	else ftp_send_retr_req(c, S_GETH);
+ }
+ 
++/* Add EPRT FTP command (RFC 2428) to @string with @length parametrized by
++ * @port. Return 0, -1 in case of error (unknown protocol family or similar). */
++static int ftp_add_eprt(unsigned char **string, int *length, const struct sockaddr_storage *port){
++	unsigned char host_string[NI_MAXHOST];
++	unsigned char port_string[NI_MAXSERV];
++	unsigned char *protocol_string;
++	if (getnameinfo((const struct sockaddr *)port, (socklen_t) sizeof(*port),
++			(char *)host_string, NI_MAXHOST, (char *)port_string, NI_MAXSERV,
++			NI_NUMERICHOST|NI_NUMERICSERV)) return -1;
++	switch (port->ss_family) {
++		/* Numbers assigned by RFC 1070. */
++		case AF_INET:
++			protocol_string = "1";
++			break;
++		case AF_INET6:
++			protocol_string = "2";
++			/* If link-local address, do not send local interface name. */
++			char *interface = strchr(host_string, '%');
++			if (interface) *interface = '\0';
++			break;
++		default:
++			return -1;
++	}
++	add_to_str(string, length, "EPRT |");
++	add_to_str(string, length, protocol_string);
++	add_chr_to_str(string, length, '|');
++	add_to_str(string, length, host_string);
++	add_chr_to_str(string, length, '|');
++	add_to_str(string, length, port_string);
++	add_to_str(string, length, "|\r\n");
++	return 0;
++}
++
+ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
+ {
+ 	unsigned char *d = get_url_data(c->url);
+ 	unsigned char *de;
+ 	int del;
+-	unsigned char pc[6];
++	struct sockaddr_storage pc;
+ 	int ps;
+ 	struct ftp_connection_info *inf, *inf2;
+ 	unsigned char *s;
+@@ -238,7 +271,7 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
+ 	inf->pasv = ftp_options.passive_ftp;
+ 	if (*c->socks_proxy) inf->pasv = 1;
+ 	c->info = inf;
+-	if (!inf->pasv) if ((ps = get_pasv_socket(c, c->sock1, &c->sock2, pc))) {
++	if (!inf->pasv) if ((ps = get_pasv_socket(c, c->sock1, &c->sock2, &pc))) {
+ 		mem_free(d);
+ 		return NULL;
+ 	}
+@@ -254,21 +287,13 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
+ 		inf->pending_commands = 4;
+ 		add_to_str(&s, &l, "TYPE A\r\n");
+ 		if (!inf->pasv) {
+-			add_to_str(&s, &l, "PORT ");
+-			add_num_to_str(&s, &l, pc[0]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[1]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[2]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[3]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[4]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[5]);
+-			add_to_str(&s, &l, "\r\n");
++			if (ftp_add_eprt(&s, &l, &pc)) {
++				mem_free(d);
++				mem_free(s);
++				return NULL;
++			}
+ 		} else {
+-			add_to_str(&s, &l, "PASV\r\n");
++			add_to_str(&s, &l, "EPSV\r\n");
+ 		}
+ 		add_to_str(&s, &l, "CWD /");
+ 		add_bytes_to_str(&s, &l, d, de - d);
+@@ -279,21 +304,13 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
+ 		inf->pending_commands = 3;
+ 		add_to_str(&s, &l, "TYPE I\r\n");
+ 		if (!inf->pasv) {
+-			add_to_str(&s, &l, "PORT ");
+-			add_num_to_str(&s, &l, pc[0]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[1]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[2]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[3]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[4]);
+-			add_chr_to_str(&s, &l, ',');
+-			add_num_to_str(&s, &l, pc[5]);
+-			add_to_str(&s, &l, "\r\n");
++			if (ftp_add_eprt(&s, &l, &pc)) {
++				mem_free(d);
++				mem_free(s);
++				return NULL;
++			}
+ 		} else {
+-			add_to_str(&s, &l, "PASV\r\n");
++			add_to_str(&s, &l, "EPSV\r\n");
+ 		}
+ 		if (c->from && c->no_cache < NC_IF_MOD) {
+ 			add_to_str(&s, &l, "REST ");
+@@ -360,49 +377,37 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
+ 		}
+ 	}
+ 	if (inf->pending_commands > 1) {
+-		unsigned char pc[6];
++		int port = 0;
+ 		if (inf->pasv && inf->opc - (inf->pending_commands - 1) == 2) {
+ 			int i = 3, j;
+-			while (i < rb->len) {
+-				if (rb->data[i] >= '0' && rb->data[i] <= '9') {
+-					for (j = 0; j < 6; j++) {
+-						int n = 0;
+-						while (rb->data[i] >= '0' && rb->data[i] <= '9') {
+-							n = n * 10 + rb->data[i] - '0';
+-							if (n >= 256) goto no_pasv;
+-							if (++i >= rb->len) goto no_pasv;
+-						}
+-						pc[j] = n;
+-						if (j != 5) {
+-							if (rb->data[i] != ',') goto xa;
+-							if (++i >= rb->len) goto xa;
+-							if (rb->data[i] < '0' || rb->data[i] > '9') {
+-								xa:
+-								if (j != 1) goto no_pasv;
+-								pc[4] = pc[0];
+-								pc[5] = pc[1];
+-								{
+-									unsigned a;
+-									struct sockaddr_in sa;
+-									socklen_t nl = sizeof(sa);
+-									if (getpeername(c->sock1, (struct sockaddr *)(void *)&sa, &nl)) goto no_pasv;
+-									if (nl != sizeof(sa)) goto no_pasv;
+-									a = ntohl(sa.sin_addr.s_addr);
+-									pc[0] = a >> 24;
+-									pc[1] = a >> 16;
+-									pc[2] = a >> 8;
+-									pc[3] = a;
+-									goto pasv_ok;
+-								}
+-							}
+-						}
+-					}
+-					goto pasv_ok;
+-				}
++			/* RFC 2428 defines message: <text> (<d><d><d><tcp_port><d>)
++			 * where <d> is one-character delimiter and only port can be
++			 * returned by server. */
++			/* Search from the end (<text> could contain paranthesis) of first
++			 * line in rb->data. */
++			/* Find end of line */
++			while (i < rb->len && rb->data[i] != '\r' && rb->data[i] != '\n')
++				i++;
++			if (i >= rb->len) goto no_pasv;
++			/* Find preceding closing parenthesis */
++			while (i >= 3 && rb->data[i] != ')') i--;
++			if (i < 3) goto no_pasv;
++			/* Delimit port number */
++			j = --i;
++			i--;
++			while (i >= 3 && rb->data[i] != rb->data[j]) i--;
++			if (i < 3) goto no_pasv;
++			i++;
++			/* The port number string is rb->data[i..j-1] */
++			while (i < j) {
++				if (rb->data[i] < '0' || rb->data[i] > '9') goto no_pasv;
++				port = port * 10 + rb->data[i] - '0';
++				if (port < 0) goto no_pasv; /* Interger overflow */
+ 				i++;
+ 			}
++			goto pasv_ok;
+ 			no_pasv:
+-			memset(pc, 0, sizeof pc);
++				port = 0;
+ 			pasv_ok:;
+ 		}
+ 		g = get_ftp_response(c, rb, 0);
+@@ -448,7 +453,7 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
+ 					inf->d = 1;
+ 					set_handlers(c->sock2, (void (*)(void *))got_something_from_data_connection, NULL, NULL, c);
+ #else
+-					make_connection(c, (pc[4] << 8) + pc[5], &c->sock2, created_data_connection);
++					make_connection(c, port, &c->sock2, created_data_connection);
+ #endif
+ 				}
+ 				goto rep;
+@@ -785,3 +790,6 @@ static void ftp_end_request(struct connection *c)
+ 	add_keepalive_socket(c, FTP_KEEPALIVE_TIMEOUT);
+ }
+ 
++/*
++ * vim: noexpandtab
++ */
+diff --git a/http.c b/http.c
+index be43cfd..6c7e217 100644
+--- a/http.c
++++ b/http.c
+@@ -243,7 +243,17 @@ static void http_send_header(struct connection *c)
  	else add_to_str(&hdr, &l, " HTTP/1.0\r\n");
  	if ((h = get_host_name(host))) {
  		add_to_str(&hdr, &l, "Host: ");
 -		add_to_str(&hdr, &l, h);
-+		if (strchr(h, ':') != strrchr(h, ':')) {
-+		    add_to_str(&hdr, &l, "[");
-+		    add_to_str(&hdr, &l, h);
-+		    add_to_str(&hdr, &l, "]");
++		if (strchr(h, ':')) {
++			/* Do not send local interface name.
++			 * TODO: Do it, only if we know this is IPv6 address. */ 
++			char *interface = strchr(h, '%');
++			if (interface) *interface = '\0';
++			add_to_str(&hdr, &l, "[");
++			add_to_str(&hdr, &l, h);
++			add_to_str(&hdr, &l, "]");
 +		} else
-+		    add_to_str(&hdr, &l, h);
++			add_to_str(&hdr, &l, h);
 +
  		mem_free(h);
  		if ((h = get_port_str(host))) {
  			add_to_str(&hdr, &l, ":");
-Index: links2/links.h
-===================================================================
---- links2.orig/links.h	2011-08-18 22:08:00.000000000 +0200
-+++ links2/links.h	2011-08-18 22:10:32.000000000 +0200
-@@ -601,11 +601,9 @@
+@@ -955,3 +965,7 @@ void http_get_header(struct connection *c)
+ 	rb->close = 1;
+ 	read_from_socket(c, c->sock1, rb, http_got_header);
+ }
++
++/*
++ * vim: noexpandtab
++ */
+diff --git a/intl/english.lng b/intl/english.lng
+index 5c8f63f..1787cb1 100644
+--- a/intl/english.lng
++++ b/intl/english.lng
+@@ -179,7 +179,7 @@ T_ERROR_OPENING_FILE, "Error opening file",
+ T_BAD_FTP_RESPONSE, "Bad FTP response",
+ T_FTP_SERVICE_UNAVAILABLE, "FTP service unavailable",
+ T_BAD_FTP_LOGIN, "Bad FTP login",
+-T_FTP_PORT_COMMAND_FAILED, "FTP PORT command failed",
++T_FTP_PORT_COMMAND_FAILED, "FTP EPRT command failed",
+ T_FILE_NOT_FOUND, "File not found",
+ T_FTP_FILE_ERROR, "FTP file error",
+ T_UNKNOWN_ERROR, "Unknown error",
+diff --git a/language.inc b/language.inc
+index 3e5a7a3..43fe57a 100644
+--- a/language.inc
++++ b/language.inc
+@@ -183,7 +183,7 @@ static struct translation translation_english [] = {
+   {T_BAD_FTP_RESPONSE, "Bad FTP response" },
+   {T_FTP_SERVICE_UNAVAILABLE, "FTP service unavailable" },
+   {T_BAD_FTP_LOGIN, "Bad FTP login" },
+-  {T_FTP_PORT_COMMAND_FAILED, "FTP PORT command failed" },
++  {T_FTP_PORT_COMMAND_FAILED, "FTP EPRT command failed" },
+   {T_FILE_NOT_FOUND, "File not found" },
+   {T_FTP_FILE_ERROR, "FTP file error" },
+   {T_UNKNOWN_ERROR, "Unknown error" },
+diff --git a/links.1 b/links.1
+index 0bc6f8b..874129b 100644
+--- a/links.1
++++ b/links.1
+@@ -242,7 +242,7 @@ Password for anonymous ftp access.
+ 
+ .TP
+ \f3-ftp.use-passive \f2<0>/<1>\f1
+-Use ftp PASV command to bypass firewalls.
++Use ftp EPSV command to bypass firewalls.
+ 
+ .TP
+ \f3-ftp.fast \f2<0>/<1>\f1
+diff --git a/links.h b/links.h
+index 08e7e1f..2f8bdf6 100644
+--- a/links.h
++++ b/links.h
+@@ -601,11 +601,9 @@ void set_sigcld(void);
  
  /* dns.c */
  
@@ -345,11 +711,20 @@ Index: links2/links.h
  void kill_dns_request(void **);
  void init_dns(void);
  
-Index: links2/url.c
-===================================================================
---- links2.orig/url.c	2011-08-18 22:08:00.000000000 +0200
-+++ links2/url.c	2011-08-18 22:10:32.000000000 +0200
-@@ -110,11 +110,22 @@
+@@ -898,7 +896,7 @@ struct read_buffer {
+ void exception(struct connection *);
+ void close_socket(int *);
+ void make_connection(struct connection *, int, int *, void (*)(struct connection *));
+-int get_pasv_socket(struct connection *, int, int *, unsigned char *);
++int get_pasv_socket(struct connection *, int, int *, struct sockaddr_storage *);
+ void write_to_socket(struct connection *, int, unsigned char *, int, void (*)(struct connection *));
+ struct read_buffer *alloc_read_buffer(struct connection *c);
+ void read_from_socket(struct connection *, int, struct read_buffer *, void (*)(struct connection *, struct read_buffer *));
+diff --git a/url.c b/url.c
+index 599daad..235bc1c 100644
+--- a/url.c
++++ b/url.c
+@@ -110,11 +110,22 @@ int parse_url(unsigned char *url, int *prlen, unsigned char **user, int *uslen,
  			if (palen) *palen = q - pp - 1;
  		}
  		p = q + 1;
@@ -376,7 +751,7 @@ Index: links2/url.c
  	if (*q == ':') {
  		unsigned char *pp = q + strcspn(q, "/");
  		int cc;
-@@ -148,6 +159,10 @@
+@@ -148,6 +159,10 @@ unsigned char *get_host_and_pass(unsigned char *url)
  	int hl, pl;
  	if (parse_url(url, NULL, &u, NULL, NULL, NULL, &h, &hl, &p, &pl, NULL, NULL, NULL)) return NULL;
  	z = u ? u : h;
@@ -387,8 +762,10 @@ Index: links2/url.c
  	k = p ? p + pl : h + hl;
  	return memacpy(z, k - z);
  }
-@@ -545,4 +560,3 @@
- 		}
+@@ -546,3 +561,6 @@ void add_conv_str(unsigned char **s, int *l, unsigned char *b, int ll, int encod
  	}
  }
--
+ 
++/* 
++ * vim: noexpandtab
++ */

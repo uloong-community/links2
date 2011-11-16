@@ -1,0 +1,42 @@
+Fixes typos and roff formatting issues as found by lintian.
+
+Index: links2/links.1
+===================================================================
+--- links2.orig/links.1	2011-08-19 00:41:50.000000000 +0200
++++ links2/links.1	2011-08-19 00:43:33.000000000 +0200
+@@ -32,7 +32,7 @@
+ 
+ .TP
+ \f3-no-g\f1
+-Run in text mode (overrides previous -g).
++Run in text mode (overrides previous \-g).
+ 
+ .TP
+ \f3-driver \f2<driver name>\f1
+@@ -366,7 +366,7 @@
+ 
+ .TP
+ \f3-html-hard-assume \f2<0>/<1>\f1
+-Use always character set from "-html-assume-codepage" no matter
++Use always character set from "\-html-assume-codepage" no matter
+ what server sent.
+ 
+ .TP
+@@ -437,7 +437,7 @@
+ Printf a help screen
+ 
+ .PP
+-More options can be seen with links2 -h
++More options can be seen with links2 \-h
+ 
+ .SH NAVIGATION KEYS
+ The keys you may use while navigating are
+@@ -560,7 +560,7 @@
+ quit, close window if more windows are open
+ .TP
+ .B =
+-document informations
++document information
+ .TP
+ .B \e
+ toggle HTML source/rendered view

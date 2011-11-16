@@ -84,6 +84,7 @@ binary-arch: build install
 	dh_installmenu
 	dh_installmime
 	dh_installman
+	dh_lintian
 	dh_link -plinks2 usr/share/man/man1/links2.1 usr/share/man/man1/xlinks2.1
 	dh_strip
 	dh_compress

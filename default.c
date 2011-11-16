@@ -956,13 +956,12 @@ unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc)
 
 unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
 {
-	char addr;
-	unsigned char *p = (unsigned char *)&addr;
+	char addr[NI_MAXHOST];
 	int retval;
 	if (!*argc) return "Parameter expected";
 	if (*argc >= 2) return "Too many parameters";
 	(*argv)++; (*argc)--;
-	if ((retval = do_real_lookup(*(*argv - 1), &addr))) {
+	if ((retval = do_real_lookup(*(*argv - 1), addr))) {
 #ifdef HAVE_GAI_STRERROR
 		fprintf(stderr, "error: host not found: %s\n", gai_strerror(retval));
 #else
@@ -1210,7 +1209,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Password for anonymous ftp access.\n"
 "\n"
 " -ftp.use-passive <0>/<1>\n"
-"  Use ftp PASV command to bypass firewalls.\n"
+"  Use ftp EPSV command to bypass firewalls.\n"
 "\n"
 " -ftp.fast <0>/<1>\n"
 "  Send more ftp commands simultaneously. Faster response when\n"

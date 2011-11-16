@@ -243,12 +243,16 @@ static void http_send_header(struct connection *c)
 	else add_to_str(&hdr, &l, " HTTP/1.0\r\n");
 	if ((h = get_host_name(host))) {
 		add_to_str(&hdr, &l, "Host: ");
-		if (strchr(h, ':') != strrchr(h, ':')) {
-		    add_to_str(&hdr, &l, "[");
-		    add_to_str(&hdr, &l, h);
-		    add_to_str(&hdr, &l, "]");
+		if (strchr(h, ':')) {
+			/* Do not send local interface name.
+			 * TODO: Do it, only if we know this is IPv6 address. */ 
+			char *interface = strchr(h, '%');
+			if (interface) *interface = '\0';
+			add_to_str(&hdr, &l, "[");
+			add_to_str(&hdr, &l, h);
+			add_to_str(&hdr, &l, "]");
 		} else
-		    add_to_str(&hdr, &l, h);
+			add_to_str(&hdr, &l, h);
 
 		mem_free(h);
 		if ((h = get_port_str(host))) {
@@ -961,3 +965,7 @@ void http_get_header(struct connection *c)
 	rb->close = 1;
 	read_from_socket(c, c->sock1, rb, http_got_header);
 }
+
+/*
+ * vim: noexpandtab
+ */

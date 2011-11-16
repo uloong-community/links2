@@ -560,3 +560,7 @@ void add_conv_str(unsigned char **s, int *l, unsigned char *b, int ll, int encod
 		}
 	}
 }
+
+/* 
+ * vim: noexpandtab
+ */

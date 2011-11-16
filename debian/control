@@ -26,3 +26,6 @@ Depends: ${shlibs:Depends}, ${misc:Depends}
 Description: Web browser running in text mode
  Links is a text mode WWW browser, similar to Lynx. It displays tables,
  frames, downloads on background, uses HTTP/1.1 keepalive connections.
+ .
+ This version is compiled without graphics mode. See the package
+ links2 for a version with graphics support compiled in.
