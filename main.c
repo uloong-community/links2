@@ -342,7 +342,7 @@ static void init(void)
 			init_dither(drv->depth);
 			F = 1;
 #else
-			fprintf(stderr, "Graphics not enabled when compiling\n");
+			fprintf(stderr, "Graphics not enabled when compiling (use links2 instead for graphics mode)\n");
 			retval = RET_SYNTAX;
 			goto ttt;
 #endif
