@@ -10,10 +10,8 @@ struct dnsentry {
 	struct dnsentry *prev;
 	ttime get_time;
 	char addr[NI_MAXHOST];
-	char name[1];
+	unsigned char name[1];
 };
-
-#define DNS_PIPE_BUFFER	32
 
 #ifndef THREAD_SAFE_LOOKUP
 struct dnsquery *dns_queue = NULL;
@@ -29,11 +27,10 @@ struct dnsquery {
 	int h;
 	struct dnsquery **s;
 	char *addr;
-	char name[1];
+	unsigned char name[1];
 };
 
-struct list_head dns_cache = {&dns_cache, &dns_cache};
-
+static struct list_head dns_cache = {&dns_cache, &dns_cache};
 
 /* Resolve @name and return its first IP address as ASCII representation in
  * @host which must be pre-allocated to NI_MAXHOST bytes.
@@ -51,7 +48,7 @@ int do_real_lookup(unsigned char *name, char *host)
 	hints.ai_socktype = SOCK_STREAM;
 	if ((retval = getaddrinfo(name, NULL, &hints, &res))) return retval;
 	retval = getnameinfo(res->ai_addr, res->ai_addrlen, host, NI_MAXHOST,
-			NULL, 0, NI_NUMERICHOST);
+	        NULL, 0, NI_NUMERICHOST);
 	freeaddrinfo(res);
 	return retval;
 }
@@ -126,7 +123,7 @@ static int do_queued_lookup(struct dnsquery *q)
 #endif
 }
 
-static int find_in_dns_cache(char *name, struct dnsentry **dnsentry)
+static int find_in_dns_cache(unsigned char *name, struct dnsentry **dnsentry)
 {
 	struct dnsentry *e;
 	foreach(e, dns_cache)
@@ -181,7 +178,10 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 int find_host_no_cache(unsigned char *name, char *addr, void **qp, void (*fn)(void *, int), void *data)
 {
 	struct dnsquery *q;
-	if (!(q = malloc(sizeof(struct dnsquery) + strlen(name) + 1))) {
+	retry:
+	if (!(q = (struct dnsquery *)malloc(sizeof(struct dnsquery) + strlen(name) + 1))) {
+		if (out_of_memory(NULL, 0))
+			goto retry;
 		fn(data, -1);
 		return 0;
 	}
@@ -236,7 +236,7 @@ static int shrink_dns_cache(int u)
 		mem_free(e);
 		f = ST_SOMETHING_FREED;
 	}
-	return f | list_empty(dns_cache) * ST_CACHE_EMPTY;
+	return f | (list_empty(dns_cache) ? ST_CACHE_EMPTY : 0);
 }
 
 void init_dns(void)

@@ -2,8 +2,8 @@ Rename links to links2
 
 Index: links2/mailcap.pl
 ===================================================================
---- links2.orig/mailcap.pl	2011-07-20 19:42:09.000000000 +0200
-+++ links2/mailcap.pl	2011-08-18 22:09:30.000000000 +0200
+--- links2.orig/mailcap.pl	2011-11-16 04:02:39.000000000 +0100
++++ links2/mailcap.pl	2011-11-30 00:18:57.000000000 +0100
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -15,9 +15,9 @@ Index: links2/mailcap.pl
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 Index: links2/default.c
 ===================================================================
---- links2.orig/default.c	2011-08-18 22:08:00.000000000 +0200
-+++ links2/default.c	2011-08-18 22:09:30.000000000 +0200
-@@ -344,16 +344,16 @@
+--- links2.orig/default.c	2011-11-30 00:09:53.000000000 +0100
++++ links2/default.c	2011-11-30 00:18:57.000000000 +0100
+@@ -314,16 +314,16 @@
  		add_to_strn(&home_links, config_dir);
  		while (home_links[0] && dir_sep(home_links[strlen(home_links) - 1])) home_links[strlen(home_links) - 1] = 0;
  		if (stat(home_links, &st) != -1 && S_ISDIR(st.st_mode)) {
@@ -37,7 +37,7 @@ Index: links2/default.c
  	if (stat(home_links, &st)) {
  #ifdef HAVE_MKDIR
  		if (!mkdir(home_links, 0777)) goto home_creat;
-@@ -369,7 +369,7 @@
+@@ -339,7 +339,7 @@
  	first_failed:
  	mem_free(home_links);
  	home_links = stracpy(home);
@@ -48,8 +48,8 @@ Index: links2/default.c
  		if (!mkdir(home_links, 0777)) goto home_creat;
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2011-07-20 19:42:09.000000000 +0200
-+++ links2/links.1	2011-08-18 22:09:30.000000000 +0200
+--- links2.orig/links.1	2011-11-30 00:09:53.000000000 +0100
++++ links2/links.1	2011-11-30 00:18:57.000000000 +0100
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
@@ -81,16 +81,16 @@ Index: links2/links.1
  \f3-g\f1
 -Run Links in graphics mode. If not given, Links will run in text mode.
 -Running in graphics mode means that Links will probe all compiled-in graphics
--devices and run on the first found. If none found, links will not run in text
--mode. This option works only if --enable-graphics was given to ./configure.
+-devices and run on the first found. If none found, links will not run in
+-graphics mode. This option works only if --enable-graphics was given
 +Run Links2 in graphics mode. If not given, Links2 will run in text mode.
 +Running in graphics mode means that Links2 will probe all compiled\(hyin graphics
-+devices and run on the first found. If none found, links2 will not run in text
-+mode. This option works only if \(hy\(hyenable\(hygraphics was given to ./configure.
++devices and run on the first found. If none found, links2 will not run in
++graphics mode. This option works only if \(hy\(hyenable\(hygraphics was given
+ to ./configure.
  
  .TP
- \f3-no-g\f1
-@@ -72,7 +72,7 @@
+@@ -73,7 +73,7 @@
  .TP
  \f3-codepage \f2<codepage>\f1
  For dump, convert output to specified character set --
@@ -99,7 +99,7 @@ Index: links2/links.1
  
  .TP
  \f3-anonymous\f1
-@@ -83,7 +83,7 @@
+@@ -84,7 +84,7 @@
  
  .TP
  \f3-no-connect\f1
@@ -108,7 +108,7 @@ Index: links2/links.1
  existing instance.
  
  .TP
-@@ -184,7 +184,7 @@
+@@ -185,7 +185,7 @@
  \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
  (default 1)
  "1" defaults to using list of servers that have broken HTTP/1.1 support.
@@ -117,7 +117,7 @@ Index: links2/links.1
  
  .TP
  \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -288,7 +288,7 @@
+@@ -289,7 +289,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -126,7 +126,7 @@ Index: links2/links.1
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -437,7 +437,7 @@
+@@ -438,7 +438,7 @@
  Printf a help screen
  
  .PP
@@ -135,7 +135,7 @@ Index: links2/links.1
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -586,11 +586,17 @@
+@@ -587,11 +587,17 @@
  .B ^E
  jump at the end
  .TP
@@ -155,7 +155,7 @@ Index: links2/links.1
  .TP
  .B ENTER
  enter line
-@@ -611,7 +617,7 @@
+@@ -612,7 +618,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -164,7 +164,7 @@ Index: links2/links.1
  .TP
  .B ^W
  auto complete line
-@@ -622,41 +628,49 @@
+@@ -623,41 +629,49 @@
  
  .SH FILES
  .TP
