@@ -1,3 +1,5 @@
+Fixes misspelling of "Windows" in codepage list (LP: #649796)
+
 Index: links2/Unicode/cp1250.cp
 ===================================================================
 --- links2.orig/Unicode/cp1250.cp	2011-08-19 00:25:46.000000000 +0200
