@@ -51,7 +51,6 @@ void close_socket(int *s)
 
 struct conn_info {
 	void (*func)(struct connection *);
-	struct sockaddr_storage sa;
 	char addr[NI_MAXHOST];
 	int port;
 	int *sock;
@@ -281,8 +280,8 @@ static void handle_socks_reply(struct connection *c)
 static void dns_found(struct connection *c, int state)
 {
 	int s;
-	struct addrinfo hints, *res, *res0;
 	struct conn_info *b = c->newconn;
+	struct addrinfo hints, *res, *res0;
 	char pbuf[NI_MAXSERV];
 	if (state) {
 		setcstate(c, S_NO_DNS);
@@ -314,7 +313,6 @@ static void dns_found(struct connection *c, int state)
 		}
 		*b->sock = s;
 		fcntl(s, F_SETFL, O_NONBLOCK);
-		memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
 		if (connect(s, res->ai_addr, res->ai_addrlen)) {
 			if (res->ai_next) {
 				close(s);

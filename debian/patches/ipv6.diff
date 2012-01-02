@@ -1,6 +1,6 @@
-From f09197fb8723de868b583a05239da28e6ccf6802 Mon Sep 17 00:00:00 2001
+From 21e89aa23110af7196854b5a7a943cd467d61486 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Petr=20P=C3=ADsa=C5=99?= <petr.pisar@atlas.cz>
-Date: Sun, 27 Nov 2011 23:18:37 +0100
+Date: Sun, 1 Jan 2012 22:59:42 +0100
 Subject: [PATCH] IPv6 support for links
 
 This adds support for DNS resolution, HTTP(S), FTP, and HTTP proxy.
@@ -13,10 +13,10 @@ inherent to links resolver cache and non-blocking socket connector. Fix
 would require major changes. Socks proxy does not support IPv6 because
 implemented SOCKSv4 does not support it.
 
-This is rebase from links-2.3-ipv6-2 patch.
+This is rebase from links-2.4-ipv6 patch.
 ---
  configure.in     |   33 ++----------
- connect.c        |  103 ++++++++++++++++++++++++++-----------
+ connect.c        |  101 +++++++++++++++++++++++++-----------
  default.c        |   17 ++++---
  dns.c            |  150 ++++++++++++------------------------------------------
  ftp.c            |  137 ++++++++++++++++++++++++++++---------------------
@@ -26,13 +26,13 @@ This is rebase from links-2.3-ipv6-2 patch.
  links.1          |    2 +-
  links.h          |   10 ++--
  url.c            |   26 ++++++++--
- 11 files changed, 242 insertions(+), 256 deletions(-)
+ 11 files changed, 240 insertions(+), 256 deletions(-)
 
 diff --git a/configure.in b/configure.in
-index 389642f..2c6c208 100644
+index f734f1f..b5b3fdd 100644
 --- a/configure.in
 +++ b/configure.in
-@@ -380,37 +380,12 @@ if test "$cf_result" = no; then
+@@ -386,37 +386,12 @@ if test "$cf_result" = no; then
  	AC_CHECK_LIB(socket, setsockopt)
  fi
  
@@ -75,21 +75,19 @@ index 389642f..2c6c208 100644
  
  AC_HAVE_FUNCS(cygwin_conv_to_full_win32_path)
 diff --git a/connect.c b/connect.c
-index e719770..9562fd9 100644
+index af48463..6819d25 100644
 --- a/connect.c
 +++ b/connect.c
-@@ -51,8 +51,8 @@ void close_socket(int *s)
+@@ -51,7 +51,7 @@ void close_socket(int *s)
  
  struct conn_info {
  	void (*func)(struct connection *);
--	struct sockaddr_in sa;
 -	ip__address addr;
-+	struct sockaddr_storage sa;
 +	char addr[NI_MAXHOST];
  	int port;
  	int *sock;
  	int real_port;
-@@ -75,6 +75,7 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
+@@ -74,6 +74,7 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
  		host = stracpy(p);
  		real_port = port;
  		port = 1080;
@@ -97,7 +95,7 @@ index e719770..9562fd9 100644
  		if ((p = strchr(host, ':'))) {
  			*p++ = 0;
  			if (!*p) goto badu;
-@@ -106,17 +107,21 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
+@@ -105,17 +106,21 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
  	log_data("\nCONNECTION: ", 13);
  	log_data(host, strlen(host));
  	log_data("\n", 1);
@@ -124,7 +122,7 @@ index e719770..9562fd9 100644
  	socklen_t len = sizeof(sa);
  	memset(&sa, 0, sizeof sa);
  	memset(&sb, 0, sizeof sb);
-@@ -126,17 +131,26 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
+@@ -125,17 +130,26 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
  		retry_connection(c);
  		return -1;
  	}
@@ -156,12 +154,12 @@ index e719770..9562fd9 100644
  	return 0;
  }
  
-@@ -267,37 +281,62 @@ static void handle_socks_reply(struct connection *c)
- static void dns_found(struct connection *c, int state)
+@@ -267,37 +281,60 @@ static void dns_found(struct connection *c, int state)
  {
  	int s;
-+	struct addrinfo hints, *res, *res0;
  	struct conn_info *b = c->newconn;
+-	struct sockaddr_in sa;
++	struct addrinfo hints, *res, *res0;
 +	char pbuf[NI_MAXSERV];
  	if (state) {
  		setcstate(c, S_NO_DNS);
@@ -182,11 +180,11 @@ index e719770..9562fd9 100644
  	}
 -	*b->sock = s;
 -	fcntl(s, F_SETFL, O_NONBLOCK);
--	memset(&b->sa, 0, sizeof(struct sockaddr_in));
--	b->sa.sin_family = AF_INET;
--	b->sa.sin_addr.s_addr = b->addr;
--	b->sa.sin_port = htons(b->port);
--	if (connect(s, (struct sockaddr *)(void *)&b->sa, sizeof b->sa)) {
+-	memset(&sa, 0, sizeof(struct sockaddr_in));
+-	sa.sin_family = AF_INET;
+-	sa.sin_addr.s_addr = b->addr;
+-	sa.sin_port = htons(b->port);
+-	if (connect(s, (struct sockaddr *)(void *)&sa, sizeof sa)) {
 -		if (errno != EALREADY && errno != EINPROGRESS) {
 + 
 + 	for (res = res0; res != NULL; res = res->ai_next) {
@@ -203,7 +201,6 @@ index e719770..9562fd9 100644
 +		}
 +		*b->sock = s;
 +		fcntl(s, F_SETFL, O_NONBLOCK);
-+		memcpy(&b->sa, res->ai_addr, res->ai_addrlen);
 +		if (connect(s, res->ai_addr, res->ai_addrlen)) {
 +			if (res->ai_next) {
 +				close(s);
@@ -237,7 +234,7 @@ index e719770..9562fd9 100644
  }
  
  static void connected(struct connection *c)
-@@ -529,3 +568,7 @@ void kill_buffer_data(struct read_buffer *rb, int n)
+@@ -529,3 +566,7 @@ void kill_buffer_data(struct read_buffer *rb, int n)
  	memmove(rb->data, rb->data + n, rb->len - n);
  	rb->len -= n;
  }
@@ -246,10 +243,10 @@ index e719770..9562fd9 100644
 + * vim: noexpandtab
 + */
 diff --git a/default.c b/default.c
-index cdabba2..55d643e 100644
+index de77997..40c5202 100644
 --- a/default.c
 +++ b/default.c
-@@ -882,20 +882,20 @@ static unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc
+@@ -1186,20 +1186,20 @@ static unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc
  
  static unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
  {
@@ -276,7 +273,7 @@ index cdabba2..55d643e 100644
  	fflush(stdout);
  	return "";
  }
-@@ -1128,7 +1128,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
+@@ -1432,7 +1432,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
  "  Password for anonymous ftp access.\n"
  "\n"
  " -ftp.use-passive <0>/<1>\n"
@@ -285,7 +282,7 @@ index cdabba2..55d643e 100644
  "\n"
  " -ftp.fast <0>/<1>\n"
  "  Send more ftp commands simultaneously. Faster response when\n"
-@@ -1644,3 +1644,6 @@ void save_url_history(void)
+@@ -1948,3 +1948,6 @@ void save_url_history(void)
  	return;
  }
  
@@ -293,7 +290,7 @@ index cdabba2..55d643e 100644
 + * vim: noexpandtab
 + */
 diff --git a/dns.c b/dns.c
-index ddb4eae..624322a 100644
+index 73102ef..e610995 100644
 --- a/dns.c
 +++ b/dns.c
 @@ -5,15 +5,11 @@
@@ -342,13 +339,18 @@ index ddb4eae..624322a 100644
 -#ifdef EXTERNAL_LOOKUP
 -
 -static int do_external_lookup(unsigned char *name, ip__address *host)
--{
++/* Resolve @name and return its first IP address as ASCII representation in
++ * @host which must be pre-allocated to NI_MAXHOST bytes.
++ * Return getnameinfo(3) error code, or zero on success. */
++/* TODO: Support multi-homed domain names, link scope addresses. */
++int do_real_lookup(unsigned char *name, char *host)
+ {
 -	unsigned char buffer[1024];
 -	unsigned char sink[16];
 -	int rd;
 -	int pi[2];
 -	pid_t f;
--	unsigned char *n;
+ 	unsigned char *n;
 -	if (pipe(pi) == -1)
 -		return -1;
 -	f = fork();
@@ -398,13 +400,8 @@ index ddb4eae..624322a 100644
 -#endif
 -
 -int do_real_lookup(unsigned char *name, ip__address *host)
-+/* Resolve @name and return its first IP address as ASCII representation in
-+ * @host which must be pre-allocated to NI_MAXHOST bytes.
-+ * Return getnameinfo(3) error code, or zero on success. */
-+/* TODO: Support multi-homed domain names, link scope addresses. */
-+int do_real_lookup(unsigned char *name, char *host)
- {
- 	unsigned char *n;
+-{
+-	unsigned char *n;
 -	struct hostent *hst;
 -	if (!*name) return -1;
 -	for (n = name; *n; n++) if (*n != '.' && (*n < '0' || *n > '9')) goto nogethostbyaddr;
@@ -451,17 +448,17 @@ index ddb4eae..624322a 100644
  {
 -	ip__address host;
 -	if (do_real_lookup(name, &host)) return;
--	write(h, &host, sizeof(ip__address));
+-	hard_write(h, (unsigned char *)&host, sizeof(ip__address));
 +	char host[NI_MAXHOST];
 +	if (do_real_lookup(name, host)) return;
-+	write(h, host, NI_MAXHOST);
++	hard_write(h, (unsigned char *)host, NI_MAXHOST);
  }
  
  static void end_real_lookup(struct dnsquery *q)
  {
  	int r = 1;
--	if (!q->addr || read(q->h, q->addr, sizeof(ip__address)) != sizeof(ip__address)) goto end;
-+	if (!q->addr || read(q->h, q->addr, NI_MAXHOST) != NI_MAXHOST) goto end;
+-	if (!q->addr || hard_read(q->h, (unsigned char *)q->addr, sizeof(ip__address)) != sizeof(ip__address)) goto end;
++	if (!q->addr || hard_read(q->h, (unsigned char *)q->addr, NI_MAXHOST) != NI_MAXHOST) goto end;
  	r = 0;
  
  	end:
@@ -517,7 +514,7 @@ index ddb4eae..624322a 100644
  		fn(data, 0);
  		return 0;
  	}
-@@ -331,3 +243,7 @@ void init_dns(void)
+@@ -346,3 +258,7 @@ void init_dns(void)
  {
  	register_cache_upcall(shrink_dns_cache, "dns");
  }
@@ -526,7 +523,7 @@ index ddb4eae..624322a 100644
 + * vim: noexpandtab
 + */
 diff --git a/ftp.c b/ftp.c
-index 627f154..308310f 100644
+index 7b96d88..645fe8f 100644
 --- a/ftp.c
 +++ b/ftp.c
 @@ -212,12 +212,45 @@ static void ftp_pass_info(struct connection *c, struct read_buffer *rb)
@@ -721,7 +718,7 @@ index 627f154..308310f 100644
  				}
  				goto rep;
  			case 3:		/* REST / CWD */
-@@ -751,3 +767,6 @@ static void ftp_end_request(struct connection *c)
+@@ -755,3 +771,6 @@ static void ftp_end_request(struct connection *c)
  	add_keepalive_socket(c, FTP_KEEPALIVE_TIMEOUT);
  }
  
@@ -729,7 +726,7 @@ index 627f154..308310f 100644
 + * vim: noexpandtab
 + */
 diff --git a/http.c b/http.c
-index 78a2dcc..c118942 100644
+index 6c3d897..5e0de2c 100644
 --- a/http.c
 +++ b/http.c
 @@ -254,7 +254,17 @@ static void http_send_header(struct connection *c)
@@ -751,7 +748,7 @@ index 78a2dcc..c118942 100644
  		mem_free(h);
  		if ((h = get_port_str(host))) {
  			add_to_str(&hdr, &l, ":");
-@@ -978,3 +988,7 @@ static void http_get_header(struct connection *c)
+@@ -985,3 +995,7 @@ static void http_get_header(struct connection *c)
  	rb->close = 1;
  	read_from_socket(c, c->sock1, rb, http_got_header);
  }
@@ -760,7 +757,7 @@ index 78a2dcc..c118942 100644
 + * vim: noexpandtab
 + */
 diff --git a/intl/english.lng b/intl/english.lng
-index 5ef4969..4eb6bc7 100644
+index 8fd83fb..0608509 100644
 --- a/intl/english.lng
 +++ b/intl/english.lng
 @@ -179,7 +179,7 @@ T_ERROR_OPENING_FILE, "Error opening file",
@@ -773,7 +770,7 @@ index 5ef4969..4eb6bc7 100644
  T_FTP_FILE_ERROR, "FTP file error",
  T_UNKNOWN_ERROR, "Unknown error",
 diff --git a/language.inc b/language.inc
-index 2404a4e..11fac36 100644
+index 58f154a..7ca2525 100644
 --- a/language.inc
 +++ b/language.inc
 @@ -183,7 +183,7 @@ static struct translation translation_english [] = {
@@ -786,7 +783,7 @@ index 2404a4e..11fac36 100644
    {T_FTP_FILE_ERROR, "FTP file error" },
    {T_UNKNOWN_ERROR, "Unknown error" },
 diff --git a/links.1 b/links.1
-index c54f9f0..380fe1d 100644
+index 79930bc..d91d8be 100644
 --- a/links.1
 +++ b/links.1
 @@ -243,7 +243,7 @@ Password for anonymous ftp access.
@@ -799,10 +796,10 @@ index c54f9f0..380fe1d 100644
  .TP
  \f3-ftp.fast \f2<0>/<1>\f1
 diff --git a/links.h b/links.h
-index 446c098..e89c37e 100644
+index 4c128c5..1fd2077 100644
 --- a/links.h
 +++ b/links.h
-@@ -663,11 +663,9 @@ void set_sigcld(void);
+@@ -668,11 +668,9 @@ void set_sigcld(void);
  
  /* dns.c */
  
@@ -815,9 +812,9 @@ index 446c098..e89c37e 100644
 +int find_host(unsigned char *, char *, void **, void (*)(void *, int), void *);
 +int find_host_no_cache(unsigned char *, char *, void **, void (*)(void *, int), void *);
  void kill_dns_request(void **);
+ long dns_info(int type);
  void init_dns(void);
- 
-@@ -956,7 +954,7 @@ struct read_buffer {
+@@ -962,7 +960,7 @@ struct read_buffer {
  
  void close_socket(int *);
  void make_connection(struct connection *, int, int *, void (*)(struct connection *));

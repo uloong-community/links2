@@ -2,9 +2,9 @@ Use x-terminal-emulator instead of xterm.
 
 Index: links2/os_dep.c
 ===================================================================
---- links2.orig/os_dep.c	2011-11-30 00:09:53.000000000 +0100
-+++ links2/os_dep.c	2011-11-30 00:19:17.000000000 +0100
-@@ -1890,7 +1890,7 @@
+--- links2.orig/os_dep.c	2012-01-02 17:00:31.000000000 +0100
++++ links2/os_dep.c	2012-01-02 17:05:35.000000000 +0100
+@@ -2040,7 +2040,7 @@
  static void open_in_new_xterm(struct terminal *term, unsigned char *exe, unsigned char *param)
  {
  	unsigned char *xterm;
@@ -15,9 +15,9 @@ Index: links2/os_dep.c
  
 Index: links2/x.c
 ===================================================================
---- links2.orig/x.c	2011-11-30 00:09:54.000000000 +0100
-+++ links2/x.c	2011-11-30 00:19:17.000000000 +0100
-@@ -2266,7 +2266,7 @@
+--- links2.orig/x.c	2012-01-02 17:00:31.000000000 +0100
++++ links2/x.c	2012-01-02 17:05:35.000000000 +0100
+@@ -2284,7 +2284,7 @@
  
  	if (!fg) return system(command);
  
