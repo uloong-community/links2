@@ -212,12 +212,45 @@ static void ftp_pass_info(struct connection *c, struct read_buffer *rb)
 	else ftp_send_retr_req(c, S_GETH);
 }
 
+/* Add EPRT FTP command (RFC 2428) to @string with @length parametrized by
+ * @port. Return 0, -1 in case of error (unknown protocol family or similar). */
+static int ftp_add_eprt(unsigned char **string, int *length, const struct sockaddr_storage *port){
+	unsigned char host_string[NI_MAXHOST];
+	unsigned char port_string[NI_MAXSERV];
+	unsigned char *protocol_string;
+	if (getnameinfo((const struct sockaddr *)port, (socklen_t) sizeof(*port),
+			(char *)host_string, NI_MAXHOST, (char *)port_string, NI_MAXSERV,
+			NI_NUMERICHOST|NI_NUMERICSERV)) return -1;
+	switch (port->ss_family) {
+		/* Numbers assigned by RFC 1070. */
+		case AF_INET:
+			protocol_string = "1";
+			break;
+		case AF_INET6:
+			protocol_string = "2";
+			/* If link-local address, do not send local interface name. */
+			char *interface = strchr(host_string, '%');
+			if (interface) *interface = '\0';
+			break;
+		default:
+			return -1;
+	}
+	add_to_str(string, length, "EPRT |");
+	add_to_str(string, length, protocol_string);
+	add_chr_to_str(string, length, '|');
+	add_to_str(string, length, host_string);
+	add_chr_to_str(string, length, '|');
+	add_to_str(string, length, port_string);
+	add_to_str(string, length, "|\r\n");
+	return 0;
+}
+
 static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
 {
 	unsigned char *d = get_url_data(c->url);
 	unsigned char *de;
 	int del;
-	unsigned char pc[6];
+	struct sockaddr_storage pc;
 	int ps;
 	struct ftp_connection_info *inf, *inf2;
 	unsigned char *s;
@@ -238,7 +271,7 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
 	inf->pasv = ftp_options.passive_ftp;
 	if (*c->socks_proxy) inf->pasv = 1;
 	c->info = inf;
-	if (!inf->pasv) if ((ps = get_pasv_socket(c, c->sock1, &c->sock2, pc))) {
+	if (!inf->pasv) if ((ps = get_pasv_socket(c, c->sock1, &c->sock2, &pc))) {
 		mem_free(d);
 		return NULL;
 	}
@@ -254,21 +287,13 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
 		inf->pending_commands = 4;
 		add_to_str(&s, &l, "TYPE A\r\n");
 		if (!inf->pasv) {
-			add_to_str(&s, &l, "PORT ");
-			add_num_to_str(&s, &l, pc[0]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[1]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[2]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[3]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[4]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[5]);
-			add_to_str(&s, &l, "\r\n");
+			if (ftp_add_eprt(&s, &l, &pc)) {
+				mem_free(d);
+				mem_free(s);
+				return NULL;
+			}
 		} else {
-			add_to_str(&s, &l, "PASV\r\n");
+			add_to_str(&s, &l, "EPSV\r\n");
 		}
 		add_to_str(&s, &l, "CWD /");
 		add_bytes_to_str(&s, &l, d, de - d);
@@ -279,21 +304,13 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c)
 		inf->pending_commands = 3;
 		add_to_str(&s, &l, "TYPE I\r\n");
 		if (!inf->pasv) {
-			add_to_str(&s, &l, "PORT ");
-			add_num_to_str(&s, &l, pc[0]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[1]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[2]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[3]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[4]);
-			add_chr_to_str(&s, &l, ',');
-			add_num_to_str(&s, &l, pc[5]);
-			add_to_str(&s, &l, "\r\n");
+			if (ftp_add_eprt(&s, &l, &pc)) {
+				mem_free(d);
+				mem_free(s);
+				return NULL;
+			}
 		} else {
-			add_to_str(&s, &l, "PASV\r\n");
+			add_to_str(&s, &l, "EPSV\r\n");
 		}
 		if (c->from && c->no_cache < NC_IF_MOD) {
 			add_to_str(&s, &l, "REST ");
@@ -360,38 +377,37 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
 		}
 	}
 	if (inf->pending_commands > 1) {
-		unsigned char pc[6];
+		int port = 0;
 		if (inf->pasv && inf->opc - (inf->pending_commands - 1) == 2) {
 			int i = 3, j;
-			while (i < rb->len) {
-				if (rb->data[i] >= '0' && rb->data[i] <= '9') {
-					for (j = 0; j < 6; j++) {
-						int n = 0;
-						while (rb->data[i] >= '0' && rb->data[i] <= '9') {
-							n = n * 10 + rb->data[i] - '0';
-							if (n >= 256) goto no_pasv;
-							if (++i >= rb->len) goto no_pasv;
-						}
-						pc[j] = n;
-						if (j != 5) {
-							if (rb->data[i] != ',') goto xa;
-							if (++i >= rb->len) goto xa;
-							if (rb->data[i] < '0' || rb->data[i] > '9') {
-								xa:
-								if (j != 1) goto no_pasv;
-								pc[4] = pc[0];
-								pc[5] = pc[1];
-								pc[0] = pc[1] = pc[2] = pc[3] = 0;
-								goto pasv_ok;
-							}
-						}
-					}
-					goto pasv_ok;
-				}
+			/* RFC 2428 defines message: <text> (<d><d><d><tcp_port><d>)
+			 * where <d> is one-character delimiter and only port can be
+			 * returned by server. */
+			/* Search from the end (<text> could contain paranthesis) of first
+			 * line in rb->data. */
+			/* Find end of line */
+			while (i < rb->len && rb->data[i] != '\r' && rb->data[i] != '\n')
+				i++;
+			if (i >= rb->len) goto no_pasv;
+			/* Find preceding closing parenthesis */
+			while (i >= 3 && rb->data[i] != ')') i--;
+			if (i < 3) goto no_pasv;
+			/* Delimit port number */
+			j = --i;
+			i--;
+			while (i >= 3 && rb->data[i] != rb->data[j]) i--;
+			if (i < 3) goto no_pasv;
+			i++;
+			/* The port number string is rb->data[i..j-1] */
+			while (i < j) {
+				if (rb->data[i] < '0' || rb->data[i] > '9') goto no_pasv;
+				port = port * 10 + rb->data[i] - '0';
+				if (port < 0) goto no_pasv; /* Integer overflow */
 				i++;
 			}
+			goto pasv_ok;
 			no_pasv:
-			memset(pc, 0, sizeof pc);
+				port = 0;
 			pasv_ok:;
 		}
 		g = get_ftp_response(c, rb, 0);
@@ -404,12 +420,12 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
 			case 2:		/* PORT */
 				if (g >= 400) { setcstate(c, S_FTP_PORT); abort_connection(c); return; }
 				if (inf->pasv) {
-					if (!pc[4] && !pc[5]) {
+					if (port == 0) {
 						setcstate(c, S_FTP_ERROR);
 						retry_connection(c);
 						return;
 					}
-					make_connection(c, (pc[4] << 8) + pc[5], &c->sock2, created_data_connection);
+					make_connection(c, port, &c->sock2, created_data_connection);
 				}
 				goto rep;
 			case 3:		/* REST / CWD */
@@ -755,3 +771,6 @@ static void ftp_end_request(struct connection *c)
 	add_keepalive_socket(c, FTP_KEEPALIVE_TIMEOUT);
 }
 
+/*
+ * vim: noexpandtab
+ */
