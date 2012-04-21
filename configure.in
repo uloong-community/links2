@@ -398,37 +398,12 @@ if test "$cf_result" = no; then
 	AC_CHECK_LIB(socket, setsockopt)
 fi
 
-#AC_MSG_CHECKING([for gethostbyname])
-#AC_TRY_LINK([#include <netdb.h>], [gethostbyname("")], cf_result=yes, cf_result=no)
-#AC_MSG_RESULT($cf_result)
-AC_CHECK_FUNC(gethostbyname, cf_result=yes, cf_result=no)
-if test "$cf_result" = no; then
-	AC_CHECK_LIB(socket, gethostbyname)
-	cf_result="$ac_cv_lib_socket_gethostbyname"
-	if test "$ac_cv_lib_socket_gethostbyname" = no; then
-		AC_CHECK_LIB(nsl, gethostbyname)
-		cf_result="$ac_cv_lib_nsl_gethostbyname"
-	fi
-fi
-test "$cf_result" = yes && AC_DEFINE(HAVE_GETHOSTBYNAME)
-
-if test "$cf_result" = yes && test "$ac_cv_have_watcom" = yes -o "`uname -s`" = SunOS; then
-	AC_CACHE_CHECK([for flawed gethostbyname], ac_cv_gethostbyname_bug,
-		AC_TRY_RUN([
-		#include <netdb.h>
-		int main()
-		{
-			return !gethostbyname("www.gnu.org");
-		}
-		], ac_cv_gethostbyname_bug=no, ac_cv_gethostbyname_bug=yes, ac_cv_gethostbyname_bug="$ac_cv_have_watcom")
-	)
-	test "$ac_cv_gethostbyname_bug" = yes && AC_DEFINE(HAVE_GETHOSTBYNAME_BUG)
-fi
-
-AC_HAVE_FUNCS(gethostbyaddr)
+AC_CHECK_FUNCS(getaddrinfo getnameinfo freeaddrinfo, [],
+               AC_ERROR([RFC 3493 (getaddrinfo() etc.) not supported]))
 AC_HAVE_FUNCS(dhcp_option)
 
-AC_HAVE_FUNCS(herror)
+AC_CHECK_FUNC(gai_strerror, AC_DEFINE([HAVE_GAI_STRERROR], [1],
+              [Define if you have gai_strerror(3) function]))
 AC_HAVE_FUNCS(cfmakeraw)
 
 AC_HAVE_FUNCS(cygwin_conv_to_full_win32_path)
