@@ -2,8 +2,8 @@ Fixes typos and roff formatting issues as found by lintian.
 
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2011-11-30 00:29:52.000000000 +0100
-+++ links2/links.1	2011-11-30 00:30:43.000000000 +0100
+--- links2.orig/links.1	2012-04-18 23:29:24.000000000 +0200
++++ links2/links.1	2012-04-18 23:29:37.000000000 +0200
 @@ -33,7 +33,7 @@
  
  .TP
@@ -13,7 +13,7 @@ Index: links2/links.1
  
  .TP
  \f3-driver \f2<driver name>\f1
-@@ -367,7 +367,7 @@
+@@ -371,7 +371,7 @@
  
  .TP
  \f3-html-hard-assume \f2<0>/<1>\f1
@@ -22,7 +22,7 @@ Index: links2/links.1
  what server sent.
  
  .TP
-@@ -438,7 +438,7 @@
+@@ -474,7 +474,7 @@
  Printf a help screen
  
  .PP
@@ -31,7 +31,7 @@ Index: links2/links.1
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -561,7 +561,7 @@
+@@ -597,7 +597,7 @@
  quit, close window if more windows are open
  .TP
  .B =
