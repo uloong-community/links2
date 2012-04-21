@@ -32,6 +32,27 @@ struct dnsquery {
 
 static struct list_head dns_cache = {&dns_cache, &dns_cache};
 
+/* Convert numeric adress to socket address.
+ * @name is the ASCII represantion of the numeric address.
+ * @host is prealocated socket address. Pass NULL if you do not care.
+ * Return 0 if the address is valid, otherwise -1. */
+int numeric_ip_address(unsigned char *name, struct sockaddr_storage *host)
+{
+	struct addrinfo hints, *res;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_NUMERICHOST;
+
+	if (getaddrinfo(name, NULL, &hints, &res)) return -1;
+	if (host) {
+		memcpy(host, res->ai_addr, res->ai_addrlen);
+	}
+	freeaddrinfo(res);
+	return 0;
+}
+
 /* Resolve @name and return its first IP address as ASCII representation in
  * @host which must be pre-allocated to NI_MAXHOST bytes.
  * Return getnameinfo(3) error code, or zero on success. */
@@ -64,19 +85,21 @@ static void lookup_fn(unsigned char *name, int h)
 static void end_real_lookup(struct dnsquery *q)
 {
 	int r = 1;
+	int rs;
 	if (!q->addr || hard_read(q->h, (unsigned char *)q->addr, NI_MAXHOST) != NI_MAXHOST) goto end;
 	r = 0;
 
 	end:
 	set_handlers(q->h, NULL, NULL, NULL, NULL);
-	close(q->h);
+	EINTRLOOP(rs, close(q->h));
 	q->xfn(q, r);
 }
 
 static void failed_real_lookup(struct dnsquery *q)
 {
+	int rs;
 	set_handlers(q->h, NULL, NULL, NULL, NULL);
-	close(q->h);
+	EINTRLOOP(rs, close(q->h));
 	q->xfn(q, -1);
 }
 #endif
@@ -212,19 +235,16 @@ int find_host(unsigned char *name, char *addr, void **qp, void (*fn)(void *, int
 void kill_dns_request(void **qp)
 {
 	struct dnsquery *q = *qp;
-	/*set_handlers(q->h, NULL, NULL, NULL, NULL);
-	close(q->h);
-	mem_free(q);*/
 	q->fn = NULL;
 	q->addr = NULL;
 	*qp = NULL;
 }
 
-long dns_info(int type)
+unsigned long dns_info(int type)
 {
 	switch (type) {
 		case CI_FILES: {
-			long n = 0;
+			unsigned long n = 0;
 			struct dnsentry *e;
 			foreach(e, dns_cache) n++;
 			return n;
