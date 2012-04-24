@@ -1,3 +1,9 @@
+links2 (2.3~pre1-1+squeeze1) stable-proposed-updates; urgency=low
+
+  * Fix several security issues reported by upstream (Closes: #668227)
+
+ -- Axel Beckert <abe@debian.org>  Tue, 24 Apr 2012 17:57:12 +0200
+
 links2 (2.3~pre1-1) unstable; urgency=low
 
   [Gürkan Sengün]
