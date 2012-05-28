@@ -220,7 +220,7 @@ static struct translation translation_english [] = {
   {T_BAD_FTP_RESPONSE, "Bad FTP response" },
   {T_FTP_SERVICE_UNAVAILABLE, "FTP service unavailable" },
   {T_BAD_FTP_LOGIN, "Bad FTP login" },
-  {T_FTP_PORT_COMMAND_FAILED, "FTP PORT command failed" },
+  {T_FTP_PORT_COMMAND_FAILED, "FTP EPRT command failed" },
   {T_FILE_NOT_FOUND, "File not found" },
   {T_FTP_FILE_ERROR, "FTP file error" },
   {T_UNKNOWN_ERROR, "Unknown error" },

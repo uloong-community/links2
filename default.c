@@ -1256,20 +1256,20 @@ static unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc
 
 static unsigned char *lookup_cmd(struct option *o, unsigned char ***argv, int *argc)
 {
-	ip__address addr;
-	unsigned char *p = (unsigned char *)&addr;
+	char addr[NI_MAXHOST];
+	int retval;
 	if (!*argc) return "Parameter expected";
 	if (*argc >= 2) return "Too many parameters";
 	(*argv)++; (*argc)--;
-	if (do_real_lookup(*(*argv - 1), &addr)) {
-#if defined(HAVE_GETHOSTBYNAME) && defined(HAVE_HERROR)
-		herror("error");
+	if ((retval = do_real_lookup(*(*argv - 1), addr))) {
+#ifdef HAVE_GAI_STRERROR
+		fprintf(stderr, "error: host not found: %s\n", gai_strerror(retval));
 #else
 		fprintf(stderr, "error: host not found\n");
 #endif
 		return "";
 	}
-	printf("%d.%d.%d.%d\n", (int)p[0], (int)p[1], (int)p[2], (int)p[3]);
++	printf("%s\n", addr);
 	fflush(stdout);
 	return "";
 }
@@ -1505,7 +1505,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Password for anonymous ftp access.\n"
 "\n"
 " -ftp.use-passive <0>/<1>\n"
-"  Use ftp PASV command to bypass firewalls.\n"
+"  Use ftp EPSV command to bypass firewalls.\n"
 "\n"
 " -ftp.fast <0>/<1>\n"
 "  Send more ftp commands simultaneously. Faster response when\n"
@@ -1767,7 +1767,7 @@ int max_connections_to_host = 8;
 int max_tries = 3;
 int receive_timeout = 120;
 int unrestartable_receive_timeout = 600;
-unsigned char bind_ip_address[16] = "";
+unsigned char bind_ip_address[NI_MAXHOST] = "";
 int async_lookup = 1;
 int download_utime = 0;
 
@@ -1861,7 +1861,7 @@ static struct option links_options[] = {
 	{1, gen_cmd, num_rd, num_wr, 0, 16, &max_tries, "retries", "retries"},
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &receive_timeout, "receive_timeout", "receive-timeout"},
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &unrestartable_receive_timeout, "unrestartable_receive_timeout", "unrestartable-receive-timeout"},
-	{1, gen_cmd, ip_rd, str_wr, 0, 16, bind_ip_address, "bind_address", "bind-address"},
+	{1, gen_cmd, ip_rd, str_wr, 0, NI_MAXHOST, bind_ip_address, "bind_address", "bind-address"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &async_lookup, "async_dns", "async-dns"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &download_utime, "download_utime", "download-utime"},
 	{1, gen_cmd, num_rd, num_wr, 0, 999, &max_format_cache_entries, "format_cache_size", "format-cache-size"},
@@ -2067,3 +2067,6 @@ void save_url_history(void)
 	return;
 }
 
+/*
+ * vim: noexpandtab
+ */

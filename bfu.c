@@ -1526,15 +1526,16 @@ int check_local_ip_address(struct dialog_data *dlg, struct dialog_item_data *di)
 {
 	int s;
 	int rs;
+	struct sockaddr_storage sockaddr;
 	unsigned char *p = di->cdata;
 	if (!*p) {
 		return 0;
 	}
-	if (numeric_ip_address(p, NULL) == -1) {
+	if (numeric_ip_address(p, &sockaddr) == -1) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_IP_ADDRESS), AL_CENTER, TEXT_(T_INVALID_IP_ADDRESS_SYNTAX), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 		return 1;
 	}
-	s = socket_and_bind(p);
+	s = socket_and_bind(p, sockaddr.ss_family, SOCK_STREAM, 0);
 	if (s != -1) {
 		EINTRLOOP(rs, close(s));
 	} else {
