@@ -1,3 +1,10 @@
+links2 (2.6-2) unstable; urgency=low
+
+  * Enable hardening build flags so that they're really in
+    effect. (Closes: #654807) Thanks Simon Ruderich!
+
+ -- Axel Beckert <abe@debian.org>  Mon, 28 May 2012 18:07:29 +0200
+
 links2 (2.6-1) unstable; urgency=medium
 
   * New upstream release
