@@ -2,8 +2,8 @@ Rename links to links2
 
 Index: links2/mailcap.pl
 ===================================================================
---- links2.orig/mailcap.pl	2012-01-05 23:07:26.000000000 +0100
-+++ links2/mailcap.pl	2012-04-10 01:27:47.000000000 +0200
+--- links2.orig/mailcap.pl	2012-04-24 18:03:50.000000000 +0200
++++ links2/mailcap.pl	2012-06-26 14:37:20.000000000 +0200
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -15,35 +15,35 @@ Index: links2/mailcap.pl
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 Index: links2/default.c
 ===================================================================
---- links2.orig/default.c	2012-04-10 01:17:52.000000000 +0200
-+++ links2/default.c	2012-04-10 01:30:51.000000000 +0200
+--- links2.orig/default.c	2012-06-26 14:17:54.000000000 +0200
++++ links2/default.c	2012-06-26 14:37:20.000000000 +0200
 @@ -666,16 +666,16 @@
- 		while (home_links[0] && dir_sep(home_links[strlen(home_links) - 1])) home_links[strlen(home_links) - 1] = 0;
- 		EINTRLOOP(rs, stat(home_links, &st));
+ 		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
+ 		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
--			add_to_strn(&home_links, "/links");
-+			add_to_strn(&home_links, "/links2");
+-			add_to_strn(&home_links, cast_uchar "/links");
++			add_to_strn(&home_links, cast_uchar "/links2");
  		} else {
  			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
  			sleep(3);
  			mem_free(home_links);
  			home_links = stracpy(home);
--			add_to_strn(&home_links, ".links");
-+			add_to_strn(&home_links, ".links2");
+-			add_to_strn(&home_links, cast_uchar ".links");
++			add_to_strn(&home_links, cast_uchar ".links2");
  		}
  		mem_free(config_dir);
--	} else add_to_strn(&home_links, ".links");
-+	} else add_to_strn(&home_links, ".links2");
- 	EINTRLOOP(rs, stat(home_links, &st));
+-	} else add_to_strn(&home_links, cast_uchar ".links");
++	} else add_to_strn(&home_links, cast_uchar ".links2");
+ 	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
  #ifdef HAVE_MKDIR
 @@ -696,7 +696,7 @@
  	first_failed:
  	mem_free(home_links);
  	home_links = stracpy(home);
--	add_to_strn(&home_links, "links");
-+	add_to_strn(&home_links, "links2");
- 	EINTRLOOP(rs, stat(home_links, &st));
+-	add_to_strn(&home_links, cast_uchar "links");
++	add_to_strn(&home_links, cast_uchar "links2");
+ 	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
  #ifdef HAVE_MKDIR
 @@ -736,7 +736,7 @@
@@ -57,8 +57,8 @@ Index: links2/default.c
  	}
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2012-04-10 01:17:52.000000000 +0200
-+++ links2/links.1	2012-04-10 01:27:47.000000000 +0200
+--- links2.orig/links.1	2012-06-26 14:17:54.000000000 +0200
++++ links2/links.1	2012-06-26 14:37:20.000000000 +0200
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
@@ -84,7 +84,7 @@ Index: links2/links.1
  can handle local (file://) or remote (http:// or ftp://) URLs.
  .PP
  
-@@ -25,10 +25,10 @@
+@@ -39,10 +39,10 @@
  
  .TP
  \f3-g\f1
@@ -99,7 +99,7 @@ Index: links2/links.1
  to ./configure.
  
  .TP
-@@ -73,7 +73,7 @@
+@@ -87,7 +87,7 @@
  .TP
  \f3-codepage \f2<codepage>\f1
  For dump, convert output to specified character set --
@@ -108,7 +108,7 @@ Index: links2/links.1
  
  .TP
  \f3-anonymous\f1
-@@ -84,7 +84,7 @@
+@@ -98,7 +98,7 @@
  
  .TP
  \f3-no-connect\f1
@@ -117,7 +117,7 @@ Index: links2/links.1
  existing instance.
  
  .TP
-@@ -189,7 +189,7 @@
+@@ -226,7 +226,7 @@
  \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
  (default 1)
  "1" defaults to using list of servers that have broken HTTP/1.1 support.
@@ -126,7 +126,7 @@ Index: links2/links.1
  
  .TP
  \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -293,7 +293,7 @@
+@@ -342,7 +342,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -135,36 +135,35 @@ Index: links2/links.1
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -474,7 +474,7 @@
- Printf a help screen
+@@ -507,7 +507,7 @@
+ Ignore colors specified in html document in graphics mode.
  
  .PP
--More options can be seen with links -h
-+More options can be seen with links2 -h
+-More options can be seen with links \-h
++More options can be seen with links2 \-h
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -623,11 +623,17 @@
- .B ^E
+@@ -642,13 +642,16 @@
  jump at the end
  .TP
-+.B ^INS
-+copy to clipboard
-+.TP
-+.B ^B
-+copy to clipboard
-+.TP
  .B ^X
 -cut to clipboard
 +cut to clipboard (text mode only)
  .TP
+ .B ^B
+ copy to clipboard
+ .TP
++.B ^INS
++copy to clipboard
++.TP
  .B ^V
 -paste from clipboard
 +paste from clipboard (text mode only)
  .TP
  .B ENTER
  enter line
-@@ -648,7 +654,7 @@
+@@ -669,7 +672,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -173,7 +172,7 @@ Index: links2/links.1
  .TP
  .B ^W
  auto complete line
-@@ -659,41 +665,49 @@
+@@ -680,40 +683,48 @@
  
  .SH FILES
  .TP
@@ -187,8 +186,7 @@ Index: links2/links.1
 -.B links
 +.B links2
  is known to work on Linux, FreeBSD, Solaris, IRIX, HPUX, Digital Unix, AIX,
- OS/2 and BeOS.
- Port for Win32 is in state of beta testing.
+ OS/2, BeOS and Win32.
  .SH BUGS
 +Can't connect to some FTP servers (Novell, NT). Connection stays in "Request
 +sent" state.

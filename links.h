@@ -216,26 +216,11 @@ __cdecl
 strtoq(const char *, char **, int);
 #endif
 
-#if defined(__hpux) && defined(__LP64__)
-#undef HAVE_SOCKLEN_T
-#endif
-
-#ifndef HAVE_SOCKLEN_T
-#define socklen_t int
-#endif
-
-#ifndef PF_INET
-#define PF_INET AF_INET
-#endif
-#ifndef PF_UNIX
-#define PF_UNIX AF_UNIX
-#endif
-
-#define my_intptr_t long
-
 #include "os_depx.h"
 
 #include "setup.h"
+
+#define LINKS_2
 
 #ifdef HAVE_POINTER_COMPARISON_BUG
 #define DUMMY ((void *)1L)
@@ -250,7 +235,7 @@ strtoq(const char *, char **, int);
 #define RET_FATAL	4
 
 #ifndef HAVE_SNPRINTF
-int my_snprintf(char *, int n, char *format, ...);
+int my_snprintf(char *, int n, char *format, ...) PRINTF_FORMAT(3, 4);
 #define snprintf my_snprintf
 #endif
 #ifndef HAVE_RAISE
@@ -373,9 +358,10 @@ extern int F;
 
 void *do_not_optimize_here(void *p);
 void check_memory_leaks(void);
-void error(unsigned char *, ...);
-void debug_msg(unsigned char *, ...);
-void int_error(unsigned char *, ...);
+void error(char *, ...) PRINTF_FORMAT(1, 2);
+void fatal_exit(char *, ...) PRINTF_FORMAT(1, 2);
+void debug_msg(char *, ...) PRINTF_FORMAT(1, 2);
+void int_error(char *, ...) PRINTF_FORMAT(1, 2);
 extern int errline;
 extern unsigned char *errfile;
 
@@ -384,6 +370,16 @@ extern unsigned char *errfile;
 #define debug errfile = (unsigned char *)__FILE__, errline = __LINE__, debug_msg
 
 /* inline */
+
+#if defined(__SUNPRO_C)
+#define not_reached(x)
+#else
+#define not_reached(x)	x
+#endif
+
+#define cast_const_char	(const char *)
+#define cast_char 	(char *)
+#define cast_uchar 	(unsigned char *)
 
 void fatal_tty_exit(void);
 
@@ -400,7 +396,7 @@ static inline void *x_calloc(size_t x)
 
 #define overalloc()							\
 do {									\
-	error((unsigned char *)"ERROR: attempting to allocate too large block at %s:%d", __FILE__, __LINE__);\
+	error("ERROR: attempting to allocate too large block at %s:%d", __FILE__, __LINE__);\
 	fatal_tty_exit();						\
 	exit(RET_FATAL);						\
 } while (1)	/* while (1) is not a typo --- it's here to allow the
@@ -635,6 +631,8 @@ int start_thread(void (*)(void *, int), void *, int);
 unsigned char *get_clipboard_text(struct terminal *);
 void set_clipboard_text(struct terminal *, unsigned char *);
 int clipboard_support(struct terminal *);
+int is_winnt(void);
+int get_windows_cp(int cons);
 void set_window_title(unsigned char *);
 unsigned char *get_window_title(void);
 int is_safe_in_shell(unsigned char);
@@ -673,11 +671,13 @@ extern unsigned char *clipboard;
 #define ST_SOMETHING_FREED	1
 #define ST_CACHE_EMPTY		2
 
-int shrink_memory(int);
-void register_cache_upcall(int (*)(int), unsigned char *);
+#define MF_GPI			1
+
+int shrink_memory(int, int);
+void register_cache_upcall(int (*)(int), int, unsigned char *);
 void free_all_caches(void);
 extern int malloc_try_hard;
-int out_of_memory(unsigned char *msg, size_t size);
+int out_of_memory(int flags, unsigned char *msg, size_t size);
 
 #ifndef DEBUG_TEST_FREE
 #define debug_test_free(file, line)
@@ -723,16 +723,42 @@ void *get_handler(int, int);
 void set_handlers(int, void (*)(void *), void (*)(void *), void (*)(void *), void *);
 void install_signal_handler(int, void (*)(void *), void *, int);
 void interruptible_signal(int sig, int in);
+void block_signals(int except1, int except2);
+void unblock_signals(void);
 void set_sigcld(void);
 
 /* dns.c */
 
-int numeric_ip_address(unsigned char *name, struct sockaddr_storage *host);
-int do_real_lookup(unsigned char *, char *);
-int find_host(unsigned char *, char *, void **, void (*)(void *, int), void *);
-int find_host_no_cache(unsigned char *, char *, void **, void (*)(void *, int), void *);
+#define MAX_ADDRESSES		64
+
+struct host_address {
+	int af;
+	unsigned char addr[16];
+	unsigned scope_id;
+};
+
+struct lookup_result {
+	int n;
+	struct host_address a[MAX_ADDRESSES];
+};
+
+#ifdef SUPPORT_IPV6
+extern int support_ipv6;
+#else
+#define support_ipv6	0
+#endif
+
+int numeric_ip_address(unsigned char *name, unsigned char *host);
+#ifdef SUPPORT_IPV6
+int numeric_ipv6_address(unsigned char *name, unsigned char *host, unsigned *scope_id);
+#endif
+void do_real_lookup(unsigned char *, int, struct lookup_result *);
+int find_host(unsigned char *, struct lookup_result *, void **, void (*)(void *, int), void *);
+int find_host_no_cache(unsigned char *, struct lookup_result *, void **, void (*)(void *, int), void *);
 void kill_dns_request(void **);
+void dns_set_priority(unsigned char *, struct host_address *, int);
 unsigned long dns_info(int type);
+int ipv6_full_access(void);
 void init_dns(void);
 
 /* cache.c */
@@ -806,7 +832,7 @@ struct remaining_info {
 	ttime elapsed;
 	ttime last_time;
 	ttime dis_b;
-	int data_in_secs[CURRENT_SPD_SEC];
+	off_t data_in_secs[CURRENT_SPD_SEC];
 	int timer;
 };
 
@@ -827,6 +853,7 @@ struct connection {
 	void *dnsquery;
 	pid_t pid;
 	int tries;
+	tcount netcfg_stamp;
 	struct list_head statuss;
 	void *info;
 	void *buffer;
@@ -847,6 +874,8 @@ struct connection {
 #endif
 };
 
+extern tcount netcfg_stamp;
+
 extern struct list_head queue;
 
 struct k_conn {
@@ -866,7 +895,7 @@ static inline int getpri(struct connection *c)
 {
 	int i;
 	for (i = 0; i < N_PRI; i++) if (c->pri[i]) return i;
-	internal((unsigned char *)"connection has no owner");
+	internal("connection has no owner");
 	return N_PRI;
 }
 
@@ -879,13 +908,14 @@ static inline int getpri(struct connection *c)
 #define S_WAIT		0
 #define S_DNS		1
 #define S_CONN		2
-#define S_SOCKS_NEG	3
-#define S_SSL_NEG	4
-#define S_SENT		5
-#define S_LOGIN		6
-#define S_GETH		7
-#define S_PROC		8
-#define S_TRANS		9
+#define S_CONN_ANOTHER	3
+#define S_SOCKS_NEG	4
+#define S_SSL_NEG	5
+#define S_SENT		6
+#define S_LOGIN		7
+#define S_GETH		8
+#define S_PROC		9
+#define S_TRANS		10
 
 #define S__OK			(-2000000000)
 #define S_INTERRUPTED		(-2000000001)
@@ -897,17 +927,19 @@ static inline int getpri(struct connection *c)
 #define S_CANT_READ		(-2000000007)
 #define S_MODIFIED		(-2000000008)
 #define S_BAD_URL		(-2000000009)
-#define S_TIMEOUT		(-2000000010)
-#define S_RESTART		(-2000000011)
-#define S_STATE			(-2000000012)
-#define S_CYCLIC_REDIRECT	(-2000000013)
-#define S_LARGE_FILE		(-2000000014)
-#define S_BLOCKED_URL		(-2000000015)
-#define S_NO_PROXY		(-2000000016)
+#define S_BAD_PROXY		(-2000000010)
+#define S_TIMEOUT		(-2000000011)
+#define S_RESTART		(-2000000012)
+#define S_STATE			(-2000000013)
+#define S_CYCLIC_REDIRECT	(-2000000014)
+#define S_LARGE_FILE		(-2000000015)
+#define S_BLOCKED_URL		(-2000000016)
+#define S_NO_PROXY		(-2000000017)
 
 #define S_HTTP_ERROR		(-2000000100)
 #define S_HTTP_100		(-2000000101)
 #define S_HTTP_204		(-2000000102)
+#define S_HTTPS_FWD_ERROR	(-2000000103)
 
 #define S_FILE_TYPE		(-2000000200)
 #define S_FILE_ERROR		(-2000000201)
@@ -955,6 +987,7 @@ struct status {
 	struct remaining_info *prg;
 };
 
+unsigned char *get_proxy_string(unsigned char *url);
 unsigned char *get_proxy(unsigned char *url);
 void check_queue(void *dummy);
 unsigned long connect_info(int);
@@ -1024,10 +1057,15 @@ struct read_buffer {
 	unsigned char data[1];
 };
 
-int socket_and_bind(unsigned char *address, int family, int type, int protocol);
+int socket_and_bind(int pf, unsigned char *address);
 void close_socket(int *);
 void make_connection(struct connection *, int, int *, void (*)(struct connection *));
-int get_pasv_socket(struct connection *, int, int *, struct sockaddr_storage *);
+void continue_connection(struct connection *, int *, void (*)(struct connection *));
+int is_ipv6(int);
+int get_pasv_socket(struct connection *, int, int *, unsigned char *);
+#ifdef SUPPORT_IPV6
+int get_pasv_socket_ipv6(struct connection *, int, int *, unsigned char *);
+#endif
 void write_to_socket(struct connection *, int, unsigned char *, int, void (*)(struct connection *));
 struct read_buffer *alloc_read_buffer(struct connection *c);
 void read_from_socket(struct connection *, int, struct read_buffer *, void (*)(struct connection *, struct read_buffer *));
@@ -1043,7 +1081,6 @@ struct cookie {
 	unsigned char *path, *domain;
 	time_t expires; /* zero means undefined */
 	int secure;
-	int id;
 };
 
 struct c_domain {
@@ -1068,7 +1105,7 @@ void free_cookie(struct cookie *c);
 /* auth.c */
 
 unsigned char *get_auth_realm(unsigned char *url, unsigned char *head, int proxy);
-unsigned char *get_auth_string(unsigned char *url);
+unsigned char *get_auth_string(unsigned char *url, int proxy);
 void cleanup_auth(void);
 void add_auth(unsigned char *url, unsigned char *realm, unsigned char *user, unsigned char *password, int proxy);
 int find_auth(unsigned char *url, unsigned char *realm);
@@ -1437,19 +1474,9 @@ void shutdown_virtual_devices(void);
 #define FC_COLOR 0
 #define FC_BW 1
 
-extern unsigned long aspect, aspect_native; /* Must hold at least 20 bits */
-extern double bfu_aspect;
-extern int aspect_on;
-unsigned long fontcache_info(int type);
-
-#endif /* #ifdef G */
-
-extern double display_red_gamma,display_green_gamma,display_blue_gamma;
-extern double user_gamma;
-extern int menu_font_size;
 extern double sRGB_gamma;
-
-#ifdef G
+extern unsigned long aspect, aspect_native; /* Must hold at least 20 bits */
+unsigned long fontcache_info(int type);
 
 #define G_BFU_FONT_SIZE menu_font_size
 
@@ -1459,7 +1486,7 @@ struct read_work{
 };
 
 struct letter {
-        int begin; /* Begin in the byte stream (of PNG data) */
+        unsigned char *begin; /* Begin in the byte stream (of PNG data) */
         int length; /* Length (in bytes) of the PNG data in the byte stream */
         int code; /* Unicode code of the character */
         int xsize; /* x size of the PNG image */
@@ -1512,12 +1539,6 @@ struct font_cache_entry{
 	is -1 and mono_height is undefined. */
 };
 
-
-#endif
-
-extern int dither_letters;
-
-#ifdef G
 
 struct cached_image;
 
@@ -1594,19 +1615,13 @@ static inline long dip_get_color_sRGB(int rgb)
 
 
 void init_dip(void);
-void get_links_icon(unsigned char **data, int *width, int* height, int depth);
-
-#endif
+void get_links_icon(unsigned char **data, int *width, int *height, int *skip, int pad);
 
 /* links_icon.c */
 
-#ifdef G
-extern unsigned char *links_icon;
-#endif /* #ifdef G */
+extern unsigned char links_icon[];
 
 /* dither.c */
-
-#ifdef G
 
 extern int slow_fpu;	/* -1 --- don't know, 0 --- no, 1 --- yes */
 
@@ -1956,8 +1971,8 @@ struct block {
 };
 extern struct list blocks;
 int is_url_blocked(unsigned char* url);
-void block_add_URL(struct terminal *term, void *xxx, struct session *ses);
-void* block_add_URL_fn(struct session *ses, unsigned char* url);
+void block_url_query(struct session *ses, unsigned char *u);
+void* block_url_add(struct session *ses, unsigned char *url);
 void block_manager(struct terminal *term,void *fcp,struct session *ses);
 void free_blocks(void);
 
@@ -1990,7 +2005,7 @@ struct object_request {
 	int state;
 	int timer;
 
-	int last_bytes;
+	off_t last_bytes;
 
 	ttime last_update;
 	ttime z;
@@ -3109,7 +3124,6 @@ void js_downcall_vezmi_string(void *context, unsigned char *string);
 
 /* bfu.c */
 
-extern unsigned G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_SCROLL_BAR_AREA_COLOR, G_SCROLL_BAR_BAR_COLOR, G_SCROLL_BAR_FRAME_COLOR;
 extern struct style *bfu_style_wb, *bfu_style_bw, *bfu_style_wb_b, *bfu_style_bw_u, *bfu_style_bw_mono, *bfu_style_wb_mono, *bfu_style_wb_mono_u;
 extern long bfu_bg_color, bfu_fg_color;
 
@@ -3263,6 +3277,7 @@ int check_hex_number(struct dialog_data *, struct dialog_item_data *);
 int check_float(struct dialog_data *, struct dialog_item_data *);
 int check_nonempty(struct dialog_data *, struct dialog_item_data *);
 int check_local_ip_address(struct dialog_data *, struct dialog_item_data *);
+int check_local_ipv6_address(struct dialog_data *, struct dialog_item_data *);
 void max_text_width(struct terminal *, unsigned char *, int *, int);
 void min_text_width(struct terminal *, unsigned char *, int *, int);
 int dlg_format_text(struct dialog_data *, struct terminal *, unsigned char *, int, int *, int, int *, int, int);
@@ -3350,11 +3365,7 @@ void really_exit_prog(struct session *ses);
 void query_exit(struct session *ses);
 
 #ifdef G
-
 extern tcount gamma_stamp;
-extern int display_optimize;	/*0=CRT, 1=LCD RGB, 2=LCD BGR */
-extern int gamma_bits;
-
 #endif
 
 /* charsets.c */
@@ -3628,9 +3639,6 @@ struct gif_decoder{
 };
 
 struct decoded_image;
-#endif
-extern int dither_images;
-#ifdef G
 extern int end_callback_hit;
 extern struct cached_image *global_cimg;
 
@@ -3956,7 +3964,7 @@ void free_menu(struct menu_item *);
 void do_select_submenu(struct terminal *, struct menu_item *, struct session *);
 
 void clr_white(unsigned char *name);
-void clr_spaces(unsigned char *name);
+void clr_spaces(unsigned char *name, int firstlast);
 
 /* html_r.c */
 
@@ -4120,30 +4128,40 @@ extern int first_use;
 
 extern int no_connect;
 extern int base_session;
-extern int force_html;
-
 #define D_DUMP		1
 #define D_SOURCE	2
 extern int dmp;
+extern int screen_width;
+extern int dump_codepage;
+extern int force_html;
 
 extern int max_connections;
 extern int max_connections_to_host;
 extern int max_tries;
 extern int receive_timeout;
 extern int unrestartable_receive_timeout;
-extern unsigned char bind_ip_address[NI_MAXHOST];
+extern unsigned char bind_ip_address[16];
+extern unsigned char bind_ipv6_address[INET6_ADDRSTRLEN];
 extern int async_lookup;
 extern int download_utime;
-
-extern int screen_width;
-extern int dump_codepage;
-
-extern struct document_setup dds;
 
 extern int max_format_cache_entries;
 extern int memory_cache_size;
 extern int image_cache_size;
 extern int font_cache_size;
+extern int aggressive_cache;
+
+struct ipv6_options {
+	int addr_preference;
+};
+
+#define ADDR_PREFERENCE_DEFAULT		0
+#define ADDR_PREFERENCE_IPV4		1
+#define ADDR_PREFERENCE_IPV6		2
+#define ADDR_PREFERENCE_IPV4_ONLY	3
+#define ADDR_PREFERENCE_IPV6_ONLY	4
+
+extern struct ipv6_options ipv6_options;
 
 #define REFERER_NONE			0
 #define REFERER_SAME_URL		1
@@ -4154,23 +4172,13 @@ extern int font_cache_size;
 struct proxies {
 	unsigned char http_proxy[MAX_STR_LEN];
 	unsigned char ftp_proxy[MAX_STR_LEN];
+	unsigned char https_proxy[MAX_STR_LEN];
 	unsigned char socks_proxy[MAX_STR_LEN];
 	unsigned char dns_append[MAX_STR_LEN];
 	int only_proxies;
 };
 
 extern struct proxies proxies;
-
-#ifdef JS
-extern int js_enable;
-extern int js_verbose_errors;
-extern int js_verbose_warnings;
-extern int js_all_conversions;
-extern int js_global_resolve;
-#endif
-extern unsigned char download_dir[];
-
-extern int aggressive_cache;
 
 struct http_header_options {
 	int referer;
@@ -4194,15 +4202,43 @@ extern struct http_options http_options;
 
 struct ftp_options {
 	unsigned char anon_pass[MAX_STR_LEN];
-	int fast_ftp;
 	int passive_ftp;
+	int eprt_epsv;
+	int fast_ftp;
 	int set_tos;
 };
 
 extern struct ftp_options ftp_options;
 
-/* listedit.c */
+extern unsigned char download_dir[];
 
+#ifdef JS
+extern int js_enable;
+extern int js_verbose_errors;
+extern int js_verbose_warnings;
+extern int js_all_conversions;
+extern int js_global_resolve;
+#endif
+
+extern double display_red_gamma,display_green_gamma,display_blue_gamma;
+extern double user_gamma;
+extern double bfu_aspect;
+extern int aspect_on;
+extern int display_optimize;	/*0=CRT, 1=LCD RGB, 2=LCD BGR */
+extern int dither_letters;
+extern int dither_images;
+extern int gamma_bits;
+extern int overwrite_instead_of_scroll;
+
+extern int menu_font_size;
+extern unsigned G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_SCROLL_BAR_AREA_COLOR, G_SCROLL_BAR_BAR_COLOR, G_SCROLL_BAR_FRAME_COLOR;
+
+extern unsigned char bookmarks_file[MAX_STR_LEN];
+extern int bookmarks_codepage;
+
+extern struct document_setup dds;
+
+/* listedit.c */
 
 #define TITLE_EDIT 0
 #define TITLE_ADD 1
@@ -4267,8 +4303,6 @@ void reinit_list_window(struct list_description *ld);	/* reinitializes list wind
 /* bookmarks.c */
 
 /* Where all bookmarks are kept */
-extern unsigned char bookmarks_file[];
-extern int bookmarks_codepage;
 extern struct list bookmarks;
 
 void finalize_bookmarks(void);   /* called, when exiting links */

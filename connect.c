@@ -35,6 +35,7 @@ static void log_data(unsigned char *data, int len)
 
 static void connected(struct connection *);
 static void dns_found(struct connection *, int);
+static void try_connect(struct connection *);
 static void handle_socks_reply(struct connection *);
 
 static void exception(struct connection *c)
@@ -43,28 +44,68 @@ static void exception(struct connection *c)
 	retry_connection(c);
 }
 
-/* Create a socket of given family, type, and protocol. If @address is
- * provided, bind it to the address.
- * Return the socket, or -1 in case of error. */
-int socket_and_bind(unsigned char *address, int family, int type, int protocol)
+int socket_and_bind(int pf, unsigned char *address)
 {
 	int s;
 	int rs;
-	EINTRLOOP(s, socket(family, type, protocol));
+	EINTRLOOP(s, socket(pf, SOCK_STREAM, IPPROTO_TCP));
 	if (s == -1)
 		return -1;
 	if (address && *address) {
-		struct sockaddr_storage sa;
-		if (numeric_ip_address(address, &sa) == -1) {
+		switch (pf) {
+		case PF_INET: {
+			struct sockaddr_in sa;
+			unsigned char addr[4];
+			if (numeric_ip_address(address, addr) == -1) {
+				EINTRLOOP(rs, close(s));
+				errno = EINVAL;
+				return -1;
+			}
+			memset(&sa, 0, sizeof sa);
+			sa.sin_family = AF_INET;
+			memcpy(&sa.sin_addr.s_addr, addr, 4);
+			sa.sin_port = htons(0);
+			EINTRLOOP(rs, bind(s, (struct sockaddr *)(void *)&sa, sizeof sa));
+			if (rs) {
+				int sv_errno = errno;
+				EINTRLOOP(rs, close(s));
+				errno = sv_errno;
+				return -1;
+			}
+			break;
+		}
+#ifdef SUPPORT_IPV6
+		case PF_INET6: {
+			struct sockaddr_in6 sa;
+			unsigned char addr[16];
+			unsigned scope;
+			if (numeric_ipv6_address(address, addr, &scope) == -1) {
+				EINTRLOOP(rs, close(s));
+				errno = EINVAL;
+				return -1;
+			}
+			memset(&sa, 0, sizeof sa);
+			sa.sin6_family = AF_INET6;
+			memcpy(&sa.sin6_addr, addr, 16);
+			sa.sin6_port = htons(0);
+#ifdef SUPPORT_IPV6_SCOPE
+			sa.sin6_scope_id = scope;
+#endif
+			EINTRLOOP(rs, bind(s, (struct sockaddr *)(void *)&sa, sizeof sa));
+			if (rs) {
+				int sv_errno = errno;
+				EINTRLOOP(rs, close(s));
+				errno = sv_errno;
+				return -1;
+			}
+			break;
+		}
+#endif
+		default: {
+			EINTRLOOP(rs, close(s));
 			errno = EINVAL;
 			return -1;
 		}
-		EINTRLOOP(rs, bind(s, (struct sockaddr *)(void *)&sa, sizeof sa));
-		if (rs) {
-			int sv_errno = errno;
-			EINTRLOOP(rs, close(s));
-			errno = sv_errno;
-			return -1;
 		}
 	}
 	return s;
@@ -81,34 +122,36 @@ void close_socket(int *s)
 
 struct conn_info {
 	void (*func)(struct connection *);
-	char addr[NI_MAXHOST];
+	struct lookup_result addr;
+	int addr_index;
+	int first_error;
 	int port;
 	int *sock;
 	int real_port;
 	int socks_byte_count;
 	unsigned char socks_reply[8];
-	unsigned char dns_append[1];
+	unsigned char *host;
+	unsigned char *dns_append;
 };
 
 void make_connection(struct connection *c, int port, int *sock, void (*func)(struct connection *))
 {
 	int real_port = -1;
 	int as;
-	unsigned char *dns_append = "";
+	unsigned char *dns_append = cast_uchar "";
 	unsigned char *host;
 	struct conn_info *b;
 	if (*c->socks_proxy) {
-		unsigned char *p = strchr(c->socks_proxy, '@');
+		unsigned char *p = cast_uchar strchr(cast_const_char c->socks_proxy, '@');
 		if (p) p++;
 		else p = c->socks_proxy;
 		host = stracpy(p);
 		real_port = port;
 		port = 1080;
-		/* TODO: Parse proxy specification as IPv6 */
-		if ((p = strchr(host, ':'))) {
+		if ((p = cast_uchar strchr(cast_const_char host, ':'))) {
 			*p++ = 0;
 			if (!*p) goto badu;
-			port = strtoul(p, (char **)(void *)&p, 10);
+			port = strtoul(cast_const_char p, (char **)(void *)&p, 10);
 			if (*p) {
 				badu:
 				mem_free(host);
@@ -125,59 +168,65 @@ void make_connection(struct connection *c, int port, int *sock, void (*func)(str
 	}
 	if (c->newconn)
 		internal("already making a connection");
-	b = mem_alloc(sizeof(struct conn_info) + strlen(dns_append));
+	b = mem_calloc(sizeof(struct conn_info) + strlen(cast_const_char host) + 1 + strlen(cast_const_char dns_append) + 1);
 	b->func = func;
 	b->sock = sock;
 	b->port = port;
 	b->real_port = real_port;
-	b->socks_byte_count = 0;
-	strcpy(b->dns_append, dns_append);
+	b->host = (unsigned char *)(b + 1);
+	strcpy(cast_char b->host, cast_const_char host);
+	b->dns_append = cast_uchar strchr(cast_const_char b->host, 0) + 1;
+	strcpy(cast_char b->dns_append, cast_const_char dns_append);
 	c->newconn = b;
-	log_data("\nCONNECTION: ", 13);
-	log_data(host, strlen(host));
-	log_data("\n", 1);
-	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
-	else as = find_host(host, b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	log_data(cast_uchar "\nCONNECTION: ", 13);
+	log_data(host, strlen(cast_const_char host));
+	log_data(cast_uchar "\n", 1);
+	if (c->no_cache >= NC_RELOAD) as = find_host_no_cache(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
+	else as = find_host(host, &b->addr, &c->dnsquery, (void(*)(void *, int))dns_found, c);
 	mem_free(host);
 	if (as) setcstate(c, S_DNS);
 }
 
-/* Create new listening socket bound to the same address as socket @cc.
- * New socket is returned in @sock, address of new socket in @port. Both must
- * be prellocated.
- * Return 0, -1 in case of error. */
-int get_pasv_socket(struct connection *c, int cc, int *sock, struct sockaddr_storage *port)
+int is_ipv6(int h)
+{
+#ifdef SUPPORT_IPV6
+	union {
+		struct sockaddr sa;
+		struct sockaddr_in sin;
+		struct sockaddr_in6 sin6;
+		char pad[128];
+	} u;
+	socklen_t len = sizeof(u);
+	int rs;
+	EINTRLOOP(rs, getsockname(h, &u.sa, &len));
+	if (rs) return 0;
+	return u.sa.sa_family == AF_INET6;
+#else
+	return 0;
+#endif
+}
+
+int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port)
 {
 	int s;
 	int rs;
-	struct sockaddr_storage sa;
-	struct sockaddr_storage sb;
+	struct sockaddr_in sa;
+	struct sockaddr_in sb;
 	socklen_t len = sizeof(sa);
 	memset(&sa, 0, sizeof sa);
 	memset(&sb, 0, sizeof sb);
 	EINTRLOOP(rs, getsockname(cc, (struct sockaddr *)(void *)&sa, &len));
-	if (rs) {
-		e:
-		setcstate(c, get_error_from_errno(errno));
-		retry_connection(c);
-		return -1;
+	if (rs) goto e;
+	if (sa.sin_family != AF_INET) {
+		errno = EINVAL;
+		goto e;
 	}
-	EINTRLOOP(s, socket(sa.ss_family, SOCK_STREAM, 0));
+	EINTRLOOP(s, socket(PF_INET, SOCK_STREAM, IPPROTO_TCP));
 	if (s == -1) goto e;
-	EINTRLOOP(rs, fcntl(s, F_SETFL, O_NONBLOCK));
 	*sock = s;
-	memcpy(&sb, &sa, sizeof(sa));
-	switch (sb.ss_family) {
-		case AF_INET:
-			((struct sockaddr_in *) &sb)->sin_port = 0;
-			break;
-		case AF_INET6:
-			((struct sockaddr_in6 *) &sb)->sin6_port = 0;
-			break;
-		default:
-			errno = EAFNOSUPPORT;
-			goto e;
-	}
+	EINTRLOOP(rs, fcntl(s, F_SETFL, O_NONBLOCK));
+	memcpy(&sb, &sa, sizeof(struct sockaddr_in));
+	sb.sin_port = htons(0);
 	EINTRLOOP(rs, bind(s, (struct sockaddr *)(void *)&sb, sizeof sb));
 	if (rs) goto e;
 	len = sizeof(sa);
@@ -185,9 +234,73 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, struct sockaddr_sto
 	if (rs) goto e;
 	EINTRLOOP(rs, listen(s, 1));
 	if (rs) goto e;
-	memcpy(port, &sa, sizeof(*port));
+	memcpy(port, &sa.sin_addr.s_addr, 4);
+	memcpy(port + 4, &sa.sin_port, 2);
 	return 0;
+
+	e:
+	setcstate(c, get_error_from_errno(errno));
+	retry_connection(c);
+	return -1;
 }
+
+#ifdef SUPPORT_IPV6
+
+int get_pasv_socket_ipv6(struct connection *c, int cc, int *sock, unsigned char *result)
+{
+	int s;
+	int rs;
+	struct sockaddr_in6 sa;
+	struct sockaddr_in6 sb;
+	socklen_t len = sizeof(sa);
+	memset(&sa, 0, sizeof sa);
+	memset(&sb, 0, sizeof sb);
+	EINTRLOOP(rs, getsockname(cc, (struct sockaddr *)(void *)&sa, &len));
+	if (rs) goto e;
+	if (sa.sin6_family != AF_INET6) {
+		errno = EINVAL;
+		goto e;
+	}
+	EINTRLOOP(s, socket(PF_INET6, SOCK_STREAM, IPPROTO_TCP));
+	if (s == -1) goto e;
+	*sock = s;
+	EINTRLOOP(rs, fcntl(s, F_SETFL, O_NONBLOCK));
+	memcpy(&sb, &sa, sizeof(struct sockaddr_in6));
+	sb.sin6_port = htons(0);
+	EINTRLOOP(rs, bind(s, (struct sockaddr *)(void *)&sb, sizeof sb));
+	if (rs) goto e;
+	len = sizeof(sa);
+	EINTRLOOP(rs, getsockname(s, (struct sockaddr *)(void *)&sa, &len));
+	if (rs) goto e;
+	EINTRLOOP(rs, listen(s, 1));
+	if (rs) goto e;
+	sprintf(cast_char result, "|2|%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x:%02x%02x|%d|",
+		sa.sin6_addr.s6_addr[0],
+		sa.sin6_addr.s6_addr[1],
+		sa.sin6_addr.s6_addr[2],
+		sa.sin6_addr.s6_addr[3],
+		sa.sin6_addr.s6_addr[4],
+		sa.sin6_addr.s6_addr[5],
+		sa.sin6_addr.s6_addr[6],
+		sa.sin6_addr.s6_addr[7],
+		sa.sin6_addr.s6_addr[8],
+		sa.sin6_addr.s6_addr[9],
+		sa.sin6_addr.s6_addr[10],
+		sa.sin6_addr.s6_addr[11],
+		sa.sin6_addr.s6_addr[12],
+		sa.sin6_addr.s6_addr[13],
+		sa.sin6_addr.s6_addr[14],
+		sa.sin6_addr.s6_addr[15],
+		htons(sa.sin6_port) & 0xffff);
+	return 0;
+
+	e:
+	setcstate(c, get_error_from_errno(errno));
+	retry_connection(c);
+	return -1;
+}
+
+#endif
 
 #ifdef HAVE_SSL
 static void ssl_want_read(struct connection *c)
@@ -229,12 +342,12 @@ static void handle_socks(struct connection *c)
 	int wr;
 	setcstate(c, S_SOCKS_NEG);
 	set_timeout(c);
-	add_bytes_to_str(&command, &len, "\004\001", 2);
+	add_bytes_to_str(&command, &len, cast_uchar "\004\001", 2);
 	add_chr_to_str(&command, &len, b->real_port >> 8);
 	add_chr_to_str(&command, &len, b->real_port);
-	add_bytes_to_str(&command, &len, "\000\000\000\001", 4);
-	if (strchr(c->socks_proxy, '@'))
-		add_bytes_to_str(&command, &len, c->socks_proxy, strcspn(c->socks_proxy, "@"));
+	add_bytes_to_str(&command, &len, cast_uchar "\000\000\000\001", 4);
+	if (strchr(cast_const_char c->socks_proxy, '@'))
+		add_bytes_to_str(&command, &len, c->socks_proxy, strcspn(cast_const_char c->socks_proxy, "@"));
 	add_chr_to_str(&command, &len, 0);
 	if (!(host = get_host_name(c->url))) {
 		mem_free(command);
@@ -315,65 +428,98 @@ static void handle_socks_reply(struct connection *c)
 
 static void dns_found(struct connection *c, int state)
 {
-	int s;
-	int rs;
-	struct conn_info *b = c->newconn;
-	struct addrinfo hints, *res, *res0;
-	char pbuf[NI_MAXSERV];
 	if (state) {
 		setcstate(c, S_NO_DNS);
 		abort_connection(c);
 		return;
 	}
- 	sprintf(pbuf, "%d", b->port);
- 	pbuf[sizeof(pbuf)-1] = '\0';
- 	memset(&hints, 0, sizeof(hints));
- 	hints.ai_family = AF_UNSPEC;
- 	hints.ai_socktype = SOCK_STREAM;
- 	if (getaddrinfo(b->addr, pbuf, &hints, &res0)) {
- 		setcstate(c, get_error_from_errno(EADDRNOTAVAIL));
+	try_connect(c);
+}
+
+static void retry_connect(struct connection *c, int err)
+{
+	struct conn_info *b = c->newconn;
+	if (!b->addr_index) b->first_error = err;
+	b->addr_index++;
+	if (b->addr_index < b->addr.n) {
+		close_socket(b->sock);
+		try_connect(c);
+	} else {
+		setcstate(c, b->first_error);
 		retry_connection(c);
+	}
+}
+
+static void try_connect(struct connection *c)
+{
+	int s;
+	int rs;
+	struct conn_info *b = c->newconn;
+	struct host_address *addr = &b->addr.a[b->addr_index];
+	if (addr->af == AF_INET) {
+		s = socket_and_bind(PF_INET, bind_ip_address);
+#ifdef SUPPORT_IPV6
+	} else if (addr->af == AF_INET6) {
+		s = socket_and_bind(PF_INET6, bind_ipv6_address);
+#endif
+	} else {
+		setcstate(c, S_INTERNAL);
+		abort_connection(c);
 		return;
 	}
- 
- 	for (res = res0; res != NULL; res = res->ai_next) {
-		s = socket_and_bind(bind_ip_address, res->ai_family, res->ai_socktype,
-				res->ai_protocol);
-		if (-1 == s) {
-			if (res->ai_next) {
-				continue;
-			} else {
-				setcstate(c, get_error_from_errno(errno));
-				retry_connection(c);
-				freeaddrinfo(res0);
-				return;
-			}
-		}
-		EINTRLOOP(rs, fcntl(s, F_SETFL, O_NONBLOCK));
-		*b->sock = s;
-		EINTRLOOP(rs, connect(s, res->ai_addr, res->ai_addrlen));
-		if (rs) {
-			if (res->ai_next) {
-				close(s);
-				continue;
-			} else if (errno != EALREADY && errno != EINPROGRESS) {
-#ifdef BEOS
-				if (errno == EWOULDBLOCK) errno = ETIMEDOUT;
-#endif
-				setcstate(c, get_error_from_errno(errno));
-				retry_connection(c);
-				freeaddrinfo(res0);
-				return;
-			}
-			set_handlers(s, NULL, (void(*)(void *))connected,
-					(void(*)(void *))exception, c);
-			setcstate(c, S_CONN);
-		} else {
-			connected(c);
-		}
-		break;
+	if (s == -1) {
+		retry_connect(c, get_error_from_errno(errno));
+		return;
 	}
-	freeaddrinfo(res0);
+	EINTRLOOP(rs, fcntl(s, F_SETFL, O_NONBLOCK));
+	*b->sock = s;
+	if (addr->af == AF_INET) {
+		struct sockaddr_in sa;
+		memset(&sa, 0, sizeof sa);
+		sa.sin_family = AF_INET;
+		memcpy(&sa.sin_addr.s_addr, addr->addr, 4);
+		sa.sin_port = htons(b->port);
+		EINTRLOOP(rs, connect(s, (struct sockaddr *)(void *)&sa, sizeof sa));
+#ifdef SUPPORT_IPV6
+	} else if (addr->af == AF_INET6) {
+		struct sockaddr_in6 sa;
+		memset(&sa, 0, sizeof sa);
+		sa.sin6_family = AF_INET6;
+		memcpy(&sa.sin6_addr, addr->addr, 16);
+#ifdef SUPPORT_IPV6_SCOPE
+		sa.sin6_scope_id = addr->scope_id;
+#endif
+		sa.sin6_port = htons(b->port);
+		EINTRLOOP(rs, connect(s, (struct sockaddr *)(void *)&sa, sizeof sa));
+#endif
+	}
+	if (rs) {
+		if (errno != EALREADY && errno != EINPROGRESS) {
+#ifdef BEOS
+			if (errno == EWOULDBLOCK) errno = ETIMEDOUT;
+#endif
+			retry_connect(c, get_error_from_errno(errno));
+			return;
+		}
+		set_handlers(s, NULL, (void(*)(void *))connected, (void(*)(void *))exception, c);
+		setcstate(c, !b->addr_index ? S_CONN : S_CONN_ANOTHER);
+	} else {
+		connected(c);
+	}
+}
+
+void continue_connection(struct connection *c, int *sock, void (*func)(struct connection *))
+{
+	struct conn_info *b;
+	if (c->newconn)
+		internal("already making a connection");
+	b = mem_calloc(sizeof(struct conn_info));
+	b->func = func;
+	b->sock = sock;
+	b->real_port = -1;
+	c->newconn = b;
+	log_data(cast_uchar "\nCONTINUE CONNECTION\n", 21);
+	connected(c);
 }
 
 static void connected(struct connection *c)
@@ -388,15 +534,19 @@ static void connected(struct connection *c)
 		if (err >= 10000) err -= 10000;	/* Why does EMX return so large values? */
 	} else {
 		if (!(err = errno)) {
-			setcstate(c, S_STATE);
-			retry_connection(c);
+			retry_connect(c, S_STATE);
 			return;
 		}
 	}
 	if (err > 0) {
-		setcstate(c, get_error_from_errno(err));
-		retry_connection(c);
+		retry_connect(c, get_error_from_errno(err));
 		return;
+	}
+	if (b->addr_index) {
+		int i;
+		for (i = 0; i < b->addr_index; i++)
+			dns_set_priority(b->host, &b->addr.a[i], 0);
+		dns_set_priority(b->host, &b->addr.a[i], 1);
 	}
 	set_timeout(c);
 	if (b->real_port != -1) {
@@ -568,7 +718,7 @@ static void read_select(struct connection *c)
 */
 				unsigned char *prot, *h;
 				if (is_last_try(c) && (prot = get_protocol_name(c->url))) {
-					if (!strcasecmp(prot, "http")) {
+					if (!strcasecmp(cast_const_char prot, "http")) {
 						if ((h = get_host_name(c->url))) {
 							add_blacklist_entry(h, BL_NO_COMPRESSION);
 							mem_free(h);
@@ -615,7 +765,3 @@ void kill_buffer_data(struct read_buffer *rb, int n)
 	memmove(rb->data, rb->data + n, rb->len - n);
 	rb->len -= n;
 }
-
-/*
- * vim: noexpandtab
- */

@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.6)
+AM_INIT_AUTOMAKE(links, 2.7)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -192,6 +192,9 @@ AC_CHECK_SIZEOF(unsigned long, "$default_long")
 if test "$ac_cv_have_long_long" = yes; then
 dnl 	AC_CHECK_SIZEOF(long long, "$default_long")
 	AC_CHECK_SIZEOF(unsigned long long, "$default_long")
+fi
+if test "$ac_cv_sizeof_unsigned" -ne 0 && test "$ac_cv_sizeof_unsigned" -lt 4; then
+	AC_ERROR([integer must have at least 32 bits])
 fi
 AC_CACHE_CHECK([for big endian], ac_cv_big_endian,
 	AC_TRY_RUN([
@@ -398,12 +401,67 @@ if test "$cf_result" = no; then
 	AC_CHECK_LIB(socket, setsockopt)
 fi
 
-AC_CHECK_FUNCS(getaddrinfo getnameinfo freeaddrinfo, [],
-               AC_ERROR([RFC 3493 (getaddrinfo() etc.) not supported]))
+#AC_MSG_CHECKING([for gethostbyname])
+#AC_TRY_LINK([#include <netdb.h>], [gethostbyname("")], cf_result=yes, cf_result=no)
+#AC_MSG_RESULT($cf_result)
+AC_CHECK_FUNC(gethostbyname, cf_result=yes, cf_result=no)
+if test "$cf_result" = no; then
+	AC_CHECK_LIB(socket, gethostbyname)
+	cf_result="$ac_cv_lib_socket_gethostbyname"
+	if test "$ac_cv_lib_socket_gethostbyname" = no; then
+		AC_CHECK_LIB(nsl, gethostbyname)
+		cf_result="$ac_cv_lib_nsl_gethostbyname"
+	fi
+fi
+test "$cf_result" = yes && AC_DEFINE(HAVE_GETHOSTBYNAME)
+
+if test "$cf_result" = yes && test "$ac_cv_have_watcom" = yes -o "`uname -s`" = SunOS; then
+	AC_CACHE_CHECK([for flawed gethostbyname], ac_cv_gethostbyname_bug,
+		AC_TRY_RUN([
+		#include <netdb.h>
+		int main()
+		{
+			return !gethostbyname("www.gnu.org");
+		}
+		], ac_cv_gethostbyname_bug=no, ac_cv_gethostbyname_bug=yes, ac_cv_gethostbyname_bug="$ac_cv_have_watcom")
+	)
+	test "$ac_cv_gethostbyname_bug" = yes && AC_DEFINE(HAVE_GETHOSTBYNAME_BUG)
+fi
+
+AC_HAVE_FUNCS(getaddrinfo)
+AC_HAVE_FUNCS(freeaddrinfo)
+AC_HAVE_FUNCS(gai_strerror)
+AC_HAVE_FUNCS(inet_ntop)
+AC_HAVE_FUNCS(inet_pton)
+AC_CACHE_CHECK([for ipv6], ac_cv_have_ipv6,
+	AC_TRY_COMPILE([
+		#include <sys/socket.h>
+		#include <netinet/in.h>
+	], [
+		struct sockaddr_in6 sin6;
+		sin6.sin6_family = AF_INET6;
+	], ac_cv_have_ipv6=yes, ac_cv_have_ipv6=no)
+)
+if test "$ac_cv_have_ipv6" = yes -a "$ac_cv_func_getaddrinfo" = yes -a "$ac_cv_func_freeaddrinfo" = yes; then
+	cf_have_ipv6=yes
+	AC_DEFINE(SUPPORT_IPV6)
+else
+	cf_have_ipv6=no
+fi
+AC_CACHE_CHECK([for sockaddr_in6.sin6_scope_id], ac_cv_have_sin6_scope_id,
+	AC_TRY_COMPILE([
+		#include <sys/socket.h>
+		#include <netinet/in.h>
+	], [
+		struct sockaddr_in6 sin6;
+		sin6.sin6_scope_id = 0;
+	], ac_cv_have_sin6_scope_id=yes, ac_cv_have_sin6_scope_id=no)
+)
+test "$ac_cv_sin6_scope_id" = yes && AC_DEFINE(SUPPORT_IPV6_SCOPE)
+
 AC_HAVE_FUNCS(dhcp_option)
 
-AC_CHECK_FUNC(gai_strerror, AC_DEFINE([HAVE_GAI_STRERROR], [1],
-              [Define if you have gai_strerror(3) function]))
+AC_HAVE_FUNCS(herror)
 AC_HAVE_FUNCS(cfmakeraw)
 
 AC_HAVE_FUNCS(cygwin_conv_to_full_win32_path)
@@ -682,6 +740,7 @@ AC_ARG_WITH(fb, [  --without-fb            compile without Linux Framebuffer gra
 AC_ARG_WITH(directfb, [  --without-directfb      compile without DirectFB graphics driver],[if test "$withval" = no; then disable_directfb=yes; else disable_directfb=no; fi])
 dnl AC_ARG_WITH(sdl, [  --without-sdl           compile without SDL graphics driver],[if test "$withval" = no; then disable_sdl=yes; else disable_sdl=no; fi])
 AC_ARG_WITH(pmshell, [  --without-pmshell       compile without PMShell graphics driver],[if test "$withval" = no; then disable_pmshell=yes; else disable_pmshell=no; fi])
+AC_ARG_WITH(windows, [  --without-windows       compile without Windows graphics driver],[if test "$withval" = no; then disable_windows=yes; else disable_windows=no; fi])
 AC_ARG_WITH(atheos, [  --without-atheos        compile without Atheos graphics driver],[if test "$withval" = no; then disable_atheos=yes; else disable_atheos; fi])
 
 	drivers=""
@@ -832,6 +891,52 @@ if test "$disable_pmshell" != yes ; then
 	fi
 fi
 
+if test "$disable_windows" != yes ; then
+	LIBS_X="$LIBS"
+	AC_CHECK_HEADERS(windowsx.h)
+	AC_CACHE_CHECK([for ReleaseDC], ac_cv_have_windows11,
+		AC_TRY_LINK([
+			#include <windows.h>
+			#include <pthread.h>],
+			[ReleaseDC(NULL, NULL)],
+		ac_cv_have_windows11=yes, ac_cv_have_windows11=no)
+	)
+	if test "$ac_cv_have_windows11" = no; then
+		LIBS="-luser32 $LIBS"
+		AC_CACHE_CHECK([for ReleaseDC in -luser32], ac_cv_have_windows12,
+			AC_TRY_LINK([
+				#include <windows.h>
+				#include <pthread.h>],
+				[ReleaseDC(NULL, NULL)],
+			ac_cv_have_windows12=yes, ac_cv_have_windows12=no)
+		)
+	fi
+	AC_CACHE_CHECK([for GdiFlush], ac_cv_have_windows21,
+		AC_TRY_LINK([
+			#include <windows.h>
+			#include <pthread.h>],
+			[GdiFlush()],
+		ac_cv_have_windows21=yes, ac_cv_have_windows21=no)
+	)
+	if test "$ac_cv_have_windows21" = no; then
+		LIBS="-lgdi32 $LIBS"
+		AC_CACHE_CHECK([for GdiFlush in -lgdi32], ac_cv_have_windows22,
+			AC_TRY_LINK([
+				#include <windows.h>
+				#include <pthread.h>],
+				[GdiFlush()],
+			ac_cv_have_windows22=yes, ac_cv_have_windows22=no)
+		)
+	fi
+	if test "$ac_cv_have_windows11" = yes -o "$ac_cv_have_windows12" = yes &&
+	   test "$ac_cv_have_windows21" = yes -o "$ac_cv_have_windows22" = yes; then
+		AC_DEFINE(GRDRV_PMSHELL)
+		drivers="$drivers WINDOWS"
+	else
+		LIBS="$LIBS_X"
+	fi
+fi
+
 if test "$disable_atheos" != yes ; then
 	old_ext="$ac_ext"
 	ac_ext=cpp
@@ -965,24 +1070,41 @@ AC_OUTPUT(Makefile)
 echo "---------------------------------------------------------"
 echo "Configuration results:"
 echo ""
-if test "$cf_enable_utf8" != no; then echo "UTF-8 terminal:		YES"; else echo "UTF-8 terminal:		NO"; fi
-if test "$cf_have_gpm" = yes; then echo "GPM support:		YES"; else echo "GPM support:		NO"; fi
-echo "SSL support:		`echo $cf_have_ssl|tr abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ`"
+if test "$cf_have_ipv6" = yes; then
+	echo "IPv6:			YES"
+else
+	echo "IPv6:			NO"
+fi
 compression="`echo "$compression"|sed 's/^ //'`"
 if test -z "$compression"; then compression="NONE"; fi
-	echo "Supported compression:	$compression"
+echo "Supported compression:	$compression"
+echo "SSL support:		`echo $cf_have_ssl|tr abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ`"
 dnl javascript if test "$cf_use_javascript" = yes; then
 dnl javascript 	echo "Javascript enabled:	YES"
 dnl javascript 	echo "Regular expressions:	$reg_exp_mode"
 dnl javascript else echo "Javascript enabled:	NO"; fi
+if test "$cf_enable_utf8" != no; then
+	echo "UTF-8 terminal:		YES"
+else
+	echo "UTF-8 terminal:		NO"
+fi
+if test "$cf_have_gpm" = yes; then
+	echo "GPM support:		YES"
+else
+	echo "GPM support:		NO"
+fi
+if test "$ac_cv_have_emx" = yes; then
+	if test "$ac_cv_have_x2" != no; then
+		echo "xterm for OS/2 support:	YES"
+	else
+		echo "xterm for OS/2 support:	NO"
+	fi
+fi
 if test "$cf_use_graphics" != no; then 
 	echo "Graphics enabled:	YES"
 	echo "Graphics drivers:	`echo "$drivers"|sed 's/^ //'`"
 	echo "Image formats:		$image_formats"
 else echo "Graphics enabled:	NO"; fi
-if test "$ac_cv_have_emx" = yes; then
-	if test "$ac_cv_have_x2" != no; then echo "xterm for OS/2 support:	YES"; else echo "xterm for OS/2 support:	NO"; fi
-fi
 echo "---------------------------------------------------------"
 if test "$cf_have_ssl" = "nss"; then
 	echo "!!! WARNING !!! NSS encryption library can cause lockup"
@@ -993,6 +1115,11 @@ fi
 if test -n "`echo "$drivers"|grep -w X`" -a "$ac_cv_header_interix_interix_h" = yes; then
 	echo "!!! WARNING !!! Xwindow in Interix is unreliable and"
 	echo "it may cause browser lockup."
+	echo "It is recommended to use Cygwin instead."
+	echo "---------------------------------------------------------"
+fi
+if test -n "`echo "$drivers"|grep -w WINDOWS`" -a "$ac_cv_func_uwin_path" = yes; then
+	echo "!!! WARNING !!! Windows driver in UWIN is buggy."
 	echo "It is recommended to use Cygwin instead."
 	echo "---------------------------------------------------------"
 fi
