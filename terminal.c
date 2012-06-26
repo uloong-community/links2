@@ -46,21 +46,21 @@ unsigned char *get_cwd(void)
 	unsigned char *gcr;
 	while (1) {
 		buf = mem_alloc(bufsize);
-		ENULLLOOP(gcr, getcwd(buf, bufsize));
+		ENULLLOOP(gcr, cast_uchar getcwd(cast_char buf, bufsize));
 		if (gcr) return buf;
 		mem_free(buf);
 		if (errno != ERANGE) return NULL;
 		if ((unsigned)bufsize > MAXINT - 128) overalloc();
 		bufsize += 128;
 	}
-	return NULL;
+	not_reached(return NULL;)
 }
 
 void set_cwd(unsigned char *path)
 {
 	int rs;
 	if (path)
-		EINTRLOOP(rs, chdir(path));
+		EINTRLOOP(rs, chdir(cast_const_char path));
 }
 
 struct list_head terminals = {&terminals, &terminals};
@@ -138,7 +138,7 @@ static void erase_screen(struct terminal *term)
 	NO_GFX;
 	if (!term->master || !is_blocked()) {
 		if (term->master) want_draw();
-		hard_write(term->fdout, "\033[2J\033[1;1H", 10);
+		hard_write(term->fdout, cast_uchar "\033[2J\033[1;1H", 10);
 		if (term->master) done_draw();
 	}
 }
@@ -497,17 +497,17 @@ static struct term_spec *get_term_spec(unsigned char *term)
 {
 	struct term_spec *t;
 	NO_GFX;
-	foreach(t, term_specs) if (!strcasecmp(t->term, term)) return t;
+	foreach(t, term_specs) if (!strcasecmp(cast_const_char t->term, cast_const_char term)) return t;
 	return &dumb_term;
 }
 
 struct term_spec *new_term_spec(unsigned char *term)
 {
 	struct term_spec *t;
-	foreach(t, term_specs) if (!strcasecmp(t->term, term)) return t;
+	foreach(t, term_specs) if (!strcasecmp(cast_const_char t->term, cast_const_char term)) return t;
 	t = mem_alloc(sizeof(struct term_spec));
 	memcpy(t, &dumb_term, sizeof(struct term_spec));
-	if (strlen(term) < MAX_TERM_LEN) strcpy(t->term, term);
+	if (strlen(cast_const_char term) < MAX_TERM_LEN) strcpy(cast_char t->term, cast_const_char term);
 	else memcpy(t->term, term, MAX_TERM_LEN - 1), t->term[MAX_TERM_LEN - 1] = 0;
 	add_to_list(term_specs, t);
 	sync_term_specs();
@@ -562,9 +562,9 @@ static int process_utf_8(struct terminal *term, struct event *ev)
 		unsigned char *p;
 		unsigned c;
 		if (ev->x <= 0 || ev->x >= 0x100) goto direct;
-		if ((l = strlen(term->utf8_buffer)) >= sizeof(term->utf8_buffer) - 1 || ev->x < 0x80 || ev->x >= 0xc0)
+		if ((l = strlen(cast_const_char term->utf8_buffer)) >= sizeof(term->utf8_buffer) - 1 || ev->x < 0x80 || ev->x >= 0xc0)
 			term->utf8_buffer[0] = 0, l = 0;
-		term->utf8_buffer[l] = ev->x;
+		term->utf8_buffer[l] = (unsigned char)ev->x;
 		term->utf8_buffer[l + 1] = 0;
 		p = term->utf8_buffer;
 		GET_UTF_8(p, c);
@@ -604,7 +604,7 @@ struct terminal *init_gfx_term(void (*root_window)(struct window *, struct event
 	term->y = dev->size.y2;
 	term->last_mouse_x = term->last_mouse_y = term->last_mouse_b = MAXINT;
 	term->environment = !(drv->flags & GD_ONLY_1_WINDOW) ? ENV_G : 0;
-	if (!strcasecmp(drv->name, "x")) term->environment |= ENV_XWIN;
+	if (!strcasecmp(cast_const_char drv->name, "x")) term->environment |= ENV_XWIN;
 	term->spec = &gfx_term;
 	if ((cwd = get_cwd())) {
 		safe_strncpy(term->cwd, cwd, MAX_CWD_LEN);
@@ -735,7 +735,7 @@ static void in_term(struct terminal *term)
 	ev = (struct event *)iq;
 	r = sizeof(struct event);
 	if (ev->ev != EV_INIT && ev->ev != EV_RESIZE && ev->ev != EV_REDRAW && ev->ev != EV_KBD && ev->ev != EV_MOUSE && ev->ev != EV_ABORT) {
-		error("ERROR: error on terminal: bad event %d", ev->ev);
+		error("ERROR: error on terminal: bad event %ld", ev->ev);
 		goto mm;
 	}
 	if (ev->ev == EV_INIT) {
@@ -847,11 +847,11 @@ static inline char_t utf8_hack(char_t c)
 
 #define SETPOS(x, y)							\
 {									\
-	add_to_str(&a, &l, "\033[");					\
+	add_to_str(&a, &l, cast_uchar "\033[");				\
 	add_num_to_str(&a, &l, (y) + 1);				\
-	add_to_str(&a, &l, ";");					\
+	add_to_str(&a, &l, cast_uchar ";");				\
 	add_num_to_str(&a, &l, (x) + 1);				\
-	add_to_str(&a, &l, "H");					\
+	add_to_str(&a, &l, cast_uchar "H");				\
 }
 
 #define PRINT_CHAR(p)							\
@@ -862,8 +862,8 @@ static inline char_t utf8_hack(char_t c)
 	if (s->mode == TERM_LINUX) {					\
 		if (s->m11_hack) {					\
 			if (frm != mode) {				\
-				if (!(mode = frm)) add_to_str(&a, &l, "\033[10m");\
-				else add_to_str(&a, &l, "\033[11m");	\
+				if (!(mode = frm)) add_to_str(&a, &l, cast_uchar "\033[10m");\
+				else add_to_str(&a, &l, cast_uchar "\033[11m");\
 			}						\
 		}							\
 		if (s->restrict_852 && frm && c >= 176 && c < 224) {	\
@@ -871,8 +871,8 @@ static inline char_t utf8_hack(char_t c)
 		}							\
 	} else if (s->mode == TERM_VT100) {				\
 		if (frm != mode) {					\
-			if (!(mode = frm)) add_to_str(&a, &l, "\017");	\
-			else add_to_str(&a, &l, "\016");		\
+			if (!(mode = frm)) add_to_str(&a, &l, cast_uchar "\017");\
+			else add_to_str(&a, &l, cast_uchar "\016");	\
 		}							\
 		if (frm && c >= 176 && c < 224) c = frame_vt100[c - 176];\
 	} else if (s->mode == TERM_KOI8 && frm && c >= 176 && c < 224) { c = frame_koi[c - 176];\
@@ -881,7 +881,7 @@ static inline char_t utf8_hack(char_t c)
 	if (!(A & 0100) && (A >> 3) == (A & 7)) A = (A & 070) | 7 * !(A & 020);\
 	if (A != attrib) {						\
 		attrib = A;						\
-		add_to_str(&a, &l, "\033[0");				\
+		add_to_str(&a, &l, cast_uchar "\033[0");		\
 		if (s->col) {						\
 			unsigned char m[4];				\
 			m[0] = ';'; m[1] = '3'; m[3] = 0;		\
@@ -891,9 +891,9 @@ static inline char_t utf8_hack(char_t c)
 			m[2] = ((attrib >> 3) & 7) + '0';		\
 			add_to_str(&a, &l, m);				\
 		} else if (getcompcode(attrib & 7) < getcompcode(attrib >> 3 & 7))\
-			add_to_str(&a, &l, ";7");			\
-		if (attrib & 0100) add_to_str(&a, &l, ";1");		\
-		add_to_str(&a, &l, "m");				\
+			add_to_str(&a, &l, cast_uchar ";7");		\
+		if (attrib & 0100) add_to_str(&a, &l, cast_uchar ";1");	\
+		add_to_str(&a, &l, cast_uchar "m");			\
 	}								\
 	if (c >= ' ' && c != 127/* && c != 155*/) {			\
 		if (c < 128 || frm || term->spec->charset != utf8_table) {\
@@ -908,7 +908,7 @@ static inline char_t utf8_hack(char_t c)
 			unsigned char *r;				\
 			c = utf8_hack(c);				\
 			r = u2cp(c, 0, 1);				\
-			if (!(r && r[0] >= 32 && r[0] < 127 && !r[1])) r = "*";	\
+			if (!(r && r[0] >= 32 && r[0] < 127 && !r[1])) r = cast_uchar "*";\
 			add_chr_to_str(&a, &l, r[0]);			\
 			if (cx + 1 < term->x)				\
 				add_chr_to_str(&a, &l, 8);		\
@@ -964,21 +964,21 @@ void redraw_screen(struct terminal *term)
 			}
 		}
 	if (l) {
-		if (s->col) add_to_str(&a, &l, "\033[37;40m");
-		add_to_str(&a, &l, "\033[0m");
-		if (s->mode == TERM_LINUX && s->m11_hack) add_to_str(&a, &l, "\033[10m");
-		if (s->mode == TERM_VT100) add_to_str(&a, &l, "\017");
+		if (s->col) add_to_str(&a, &l, cast_uchar "\033[37;40m");
+		add_to_str(&a, &l, cast_uchar "\033[0m");
+		if (s->mode == TERM_LINUX && s->m11_hack) add_to_str(&a, &l, cast_uchar "\033[10m");
+		if (s->mode == TERM_VT100) add_to_str(&a, &l, cast_uchar "\017");
 	}
 	term->lcx = cx;
 	term->lcy = cy;
 	if (term->cx != term->lcx || term->cy != term->lcy) {
 		term->lcx = term->cx;
 		term->lcy = term->cy;
-		add_to_str(&a, &l, "\033[");
+		add_to_str(&a, &l, cast_uchar "\033[");
 		add_num_to_str(&a, &l, term->cy + 1);
-		add_to_str(&a, &l, ";");
+		add_to_str(&a, &l, cast_uchar ";");
 		add_num_to_str(&a, &l, term->cx + 1);
-		add_to_str(&a, &l, "H");
+		add_to_str(&a, &l, cast_uchar "H");
 	}
 	if (l && term->master) want_draw();
 	hard_write(term->fdout, a, l);
@@ -1164,13 +1164,13 @@ void set_cursor(struct terminal *term, int x, int y, int altx, int alty)
 void exec_thread(unsigned char *path, int p)
 {
 	int rs;
-#if defined(HAVE_SETPGID) && !defined(BEOS) && !defined(HAVE_BEGINTHREAD)
+#if defined(HAVE_SETPGID) && !defined(EXEC_IN_THREADS)
 	if (path[0] == 2)
 		EINTRLOOP(rs, setpgid(0, 0));
 #endif
 	exe(path + 1, path[0]);
-	if (path[1 + strlen(path + 1) + 1])
-		EINTRLOOP(rs, unlink(path + 1 + strlen(path + 1) + 1));
+	if (path[1 + strlen(cast_const_char(path + 1)) + 1])
+		EINTRLOOP(rs, unlink(cast_const_char(path + 1 + strlen(cast_const_char(path + 1)) + 1)));
 }
 
 void close_handle(void *p)
@@ -1200,7 +1200,7 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 {
 	int rs;
 	if (path && !*path) return;
-	if (!path) path="";
+	if (!path) path = cast_uchar "";
 #ifdef NO_FG_EXEC
 	fg = 0;
 #endif
@@ -1211,24 +1211,24 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 			long blockh;
 			unsigned char *param;
 			if ((!F ? is_blocked() : term->blocked != -1) && fg) {
-				EINTRLOOP(rs, unlink(delete));
+				EINTRLOOP(rs, unlink(cast_const_char delete));
 				return;
 			}
-			param = mem_alloc(strlen(path) + strlen(delete) + 3);
+			param = mem_alloc(strlen(cast_const_char path) + strlen(cast_const_char delete) + 3);
 			param[0] = fg;
-			strcpy(param + 1, path);
-			strcpy(param + 1 + strlen(path) + 1, delete);
+			strcpy(cast_char(param + 1), cast_const_char path);
+			strcpy(cast_char(param + 1 + strlen(cast_const_char path) + 1), cast_const_char delete);
 			if (fg == 1) {
 				if (!F) block_itrm(term->fdin);
 #ifdef G
 				else if (drv->block(term->dev)) {
 					mem_free(param);
-					EINTRLOOP(rs, unlink(delete));
+					EINTRLOOP(rs, unlink(cast_const_char delete));
 					return;
 				}
 #endif
 			}
-			if ((blockh = start_thread((void (*)(void *, int))exec_thread, param, strlen(path) + strlen(delete) + 3)) == -1) {
+			if ((blockh = start_thread((void (*)(void *, int))exec_thread, param, strlen(cast_const_char path) + strlen(cast_const_char delete) + 3)) == -1) {
 				if (fg == 1) {
 					if (!F) unblock_itrm(term->fdin);
 #ifdef G
@@ -1250,12 +1250,12 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 		}
 	} else {
 		unsigned char *data;
-		data = mem_alloc(strlen(path) + strlen(delete) + 4);
+		data = mem_alloc(strlen(cast_const_char path) + strlen(cast_const_char delete) + 4);
 		data[0] = 0;
 		data[1] = fg;
-		strcpy(data + 2, path);
-		strcpy(data + 3 + strlen(path), delete);
-		hard_write(term->fdout, data, strlen(path) + strlen(delete) + 4);
+		strcpy(cast_char(data + 2), cast_const_char path);
+		strcpy(cast_char(data + 3 + strlen(cast_const_char path)), cast_const_char delete);
+		hard_write(term->fdout, data, strlen(cast_const_char path) + strlen(cast_const_char delete) + 4);
 		mem_free(data);
 	}
 }
@@ -1264,9 +1264,9 @@ void do_terminal_function(struct terminal *term, unsigned char code, unsigned ch
 {
 	unsigned char *x_data;
 	NO_GFX;
-	x_data = mem_alloc(strlen(data) + 2);
+	x_data = mem_alloc(strlen(cast_const_char data) + 2);
 	x_data[0] = code;
-	strcpy(x_data + 1, data);
+	strcpy(cast_char(x_data + 1), cast_const_char data);
 	exec_on_terminal(term, NULL, x_data, 0);
 	mem_free(x_data);
 }
@@ -1277,12 +1277,12 @@ void set_terminal_title(struct terminal *term, unsigned char *title)
 	for (i = 0; i < 10000; i++) if (!title[i]) goto s;
 	title[10000] = 0;
 	s:
-	if (strchr(title, 1)) {
+	if (strchr(cast_const_char title, 1)) {
 		unsigned char *a, *b;
 		for (a = title, b = title; *a; a++) if (*a != 1) *b++ = *a;
 		*b = 0;
 	}
-	if (term->title && !strcmp(title, term->title)) goto ret;
+	if (term->title && !strcmp(cast_const_char title, cast_const_char term->title)) goto ret;
 	if (term->title) mem_free(term->title);
 	term->title = stracpy(title);
 #ifdef SET_WINDOW_TITLE_UTF_8
@@ -1290,7 +1290,7 @@ void set_terminal_title(struct terminal *term, unsigned char *title)
 		struct conv_table *table;
 		mem_free(title);
 		table = get_translation_table(term->spec->charset, utf8_table);
-		title = convert_string(table, term->title, strlen(term->title), NULL);
+		title = convert_string(table, term->title, strlen(cast_const_char term->title), NULL);
 	}
 #endif
 	if (!F) do_terminal_function(term, TERM_FN_TITLE, title);

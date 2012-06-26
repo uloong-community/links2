@@ -5,14 +5,6 @@
 
 #include "links.h"
 
-int menu_font_size=G_BFU_DEFAULT_FONT_SIZE;
-
-unsigned G_BFU_FG_COLOR;
-unsigned G_BFU_BG_COLOR;
-unsigned G_SCROLL_BAR_AREA_COLOR;
-unsigned G_SCROLL_BAR_BAR_COLOR;
-unsigned G_SCROLL_BAR_FRAME_COLOR;
-
 static void menu_func(struct window *, struct event *, int);
 static void mainmenu_func(struct window *, struct event *, int);
 
@@ -88,7 +80,7 @@ static inline int ttxtlen(struct terminal *term, unsigned char *s)
 	if (term->spec->charset == utf8_table)
 		return strlen_utf8(s);
 #endif
-	return strlen(s);
+	return strlen(cast_const_char s);
 }
 
 static inline int txtlen(struct terminal *term, unsigned char *s)
@@ -115,13 +107,13 @@ void init_bfu(void)
 	if (!F) return;
 	bfu_bg_color = dip_get_color_sRGB(G_BFU_BG_COLOR);
 	bfu_fg_color = dip_get_color_sRGB(G_BFU_FG_COLOR);
-	bfu_style_wb = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, G_BFU_DEFAULT_FONT, 0);
-	bfu_style_wb_b = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, G_BFU_DEFAULT_FONT, 0);
-	bfu_style_bw = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, G_BFU_DEFAULT_FONT, 0);
-	bfu_style_bw_u = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, G_BFU_DEFAULT_FONT, FF_UNDERLINE);
-	bfu_style_bw_mono = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, "monospaced", 0);
-	bfu_style_wb_mono = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, "monospaced", 0);
-	bfu_style_wb_mono_u = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, "monospaced", FF_UNDERLINE);
+	bfu_style_wb = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, cast_uchar G_BFU_DEFAULT_FONT, 0);
+	bfu_style_wb_b = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, cast_uchar G_BFU_DEFAULT_FONT, 0);
+	bfu_style_bw = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, cast_uchar G_BFU_DEFAULT_FONT, 0);
+	bfu_style_bw_u = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, cast_uchar G_BFU_DEFAULT_FONT, FF_UNDERLINE);
+	bfu_style_bw_mono = g_get_style(G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_BFU_FONT_SIZE, cast_uchar "monospaced", 0);
+	bfu_style_wb_mono = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, cast_uchar "monospaced", 0);
+	bfu_style_wb_mono_u = g_get_style(G_BFU_BG_COLOR, G_BFU_FG_COLOR, G_BFU_FONT_SIZE, cast_uchar "monospaced", FF_UNDERLINE);
 	G_DIALOG_FIELD_WIDTH = g_char_width(bfu_style_wb_mono, ' ');
 }
 
@@ -146,11 +138,13 @@ void shutdown_bfu(void) {}
 
 void iinit_bfu(void)
 {
+#if 0
 	G_BFU_FG_COLOR=G_DEFAULT_BFU_FG_COLOR;
 	G_BFU_BG_COLOR=G_DEFAULT_BFU_BG_COLOR;
 	G_SCROLL_BAR_AREA_COLOR=G_DEFAULT_SCROLL_BAR_AREA_COLOR;
 	G_SCROLL_BAR_BAR_COLOR=G_DEFAULT_SCROLL_BAR_BAR_COLOR;
 	G_SCROLL_BAR_FRAME_COLOR=G_DEFAULT_SCROLL_BAR_FRAME_COLOR;
+#endif
 }
 
 unsigned char m_bar = 0;
@@ -212,8 +206,8 @@ void do_menu_selected(struct terminal *term, struct menu_item *items, void *data
 				}
 			}
 			menu->hktxt1[i] = stracpy(txt);
-			menu->hktxt2[i] = stracpy("");
-			menu->hktxt3[i] = stracpy("");
+			menu->hktxt2[i] = stracpy(cast_uchar "");
+			menu->hktxt3[i] = stracpy(cast_uchar "");
 			x:;
 		}
 	}
@@ -499,10 +493,7 @@ static void menu_func(struct window *win, struct event *ev, int fwd)
 						struct mainmenu *m2 = w1->data;
 						if (F && !f && ev->x >= m2->xl1 && ev->x < m2->xl2 && ev->y >= m2->yl1 && ev->y < m2->yl2) goto bbb;
 #endif
-						if (ev->y < gf_val(1, G_BFU_FONT_SIZE)) {
-							del:delete_window_ev(win, ev);
-							goto bbb;
-						}
+						if (ev->y < gf_val(1, G_BFU_FONT_SIZE)) goto del;
 						break;
 					}
 					if (w1->handler != menu_func) break;
@@ -514,7 +505,10 @@ static void menu_func(struct window *win, struct event *ev, int fwd)
 					f--;
 				}
 				if ((ev->b & BM_ACT) == B_DOWN) goto del;
+				if (0) del:delete_window_ev(win, ev);
+#ifdef G
 				bbb:;
+#endif
 			} else {
 				if (!(ev->x < menu->x || ev->x >= menu->x+menu->xw || ev->y < menu->y + gf_val(1, G_MENU_TOP_BORDER) || ev->y >= menu->y + menu->yw - gf_val(1, G_MENU_TOP_BORDER))) {
 					int s = gf_val(ev->y - menu->y-1 + menu->view, (ev->y - menu->y - G_MENU_TOP_BORDER) / G_BFU_FONT_SIZE + menu->view);
@@ -836,13 +830,13 @@ void display_dlg_item(struct dialog_data *dlg, struct dialog_item_data *di, int 
 		case D_CHECKBOX:
 			if (di->item->gid)	/* radio */
 			{
-				if (di->checked) print_text(term, di->x, di->y, 3, "[X]", COLOR_DIALOG_CHECKBOX);
-				else print_text(term, di->x, di->y, 3, "[ ]", COLOR_DIALOG_CHECKBOX);
+				if (di->checked) print_text(term, di->x, di->y, 3, cast_uchar "[X]", COLOR_DIALOG_CHECKBOX);
+				else print_text(term, di->x, di->y, 3, cast_uchar "[ ]", COLOR_DIALOG_CHECKBOX);
 			}
 			else	/* checkbox */
 			{
-				if (di->checked) print_text(term, di->x, di->y, 3, "[X]", COLOR_DIALOG_CHECKBOX);
-				else print_text(term, di->x, di->y, 3, "[ ]", COLOR_DIALOG_CHECKBOX);
+				if (di->checked) print_text(term, di->x, di->y, 3, cast_uchar "[X]", COLOR_DIALOG_CHECKBOX);
+				else print_text(term, di->x, di->y, 3, cast_uchar "[ ]", COLOR_DIALOG_CHECKBOX);
 			}
 			if (sel) {
 				set_cursor(term, di->x + 1, di->y, di->x + 1, di->y);
@@ -883,9 +877,9 @@ void display_dlg_item(struct dialog_data *dlg, struct dialog_item_data *di, int 
 		case D_BUTTON:
 			co = sel ? COLOR_DIALOG_BUTTON_SELECTED : COLOR_DIALOG_BUTTON;
 			text = _(di->item->text, term);
-			print_text(term, di->x, di->y, 2, "[ ", co);
+			print_text(term, di->x, di->y, 2, cast_uchar "[ ", co);
 			print_text(term, di->x + 2, di->y, ttxtlen(term, text), text, co);
-			print_text(term, di->x + 2 + ttxtlen(term, text), di->y, 2, " ]", co);
+			print_text(term, di->x + 2 + ttxtlen(term, text), di->y, 2, cast_uchar " ]", co);
 			if (sel) {
 				set_cursor(term, di->x + 2, di->y, di->x + 2, di->y);
 				set_window_ptr(dlg->win, di->x, di->y);
@@ -906,23 +900,23 @@ void display_dlg_item(struct dialog_data *dlg, struct dialog_item_data *di, int 
 			case D_CHECKBOX:
 				p = di->x;
 				if (di->checked) {
-					if (!sel) g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?(G_DIALOG_RADIO_L G_DIALOG_RADIO_X G_DIALOG_RADIO_R):(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R), &p);
+					if (!sel) g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?cast_uchar(G_DIALOG_RADIO_L G_DIALOG_RADIO_X G_DIALOG_RADIO_R):cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R), &p);
 					else {
-						g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?G_DIALOG_RADIO_L:G_DIALOG_CHECKBOX_L, &p);
-						g_print_text(drv, dev, p, di->y, bfu_style_bw_u, di->item->gid?G_DIALOG_RADIO_X:G_DIALOG_CHECKBOX_X, &p);
-						g_print_text(drv, dev, p, di->y, bfu_style_bw, di->item->gid?G_DIALOG_RADIO_R:G_DIALOG_CHECKBOX_R, &p);
+						g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?cast_uchar G_DIALOG_RADIO_L:cast_uchar G_DIALOG_CHECKBOX_L, &p);
+						g_print_text(drv, dev, p, di->y, bfu_style_bw_u, di->item->gid?cast_uchar G_DIALOG_RADIO_X:cast_uchar G_DIALOG_CHECKBOX_X, &p);
+						g_print_text(drv, dev, p, di->y, bfu_style_bw, di->item->gid?cast_uchar G_DIALOG_RADIO_R:cast_uchar G_DIALOG_CHECKBOX_R, &p);
 					}
 				} else {
-					int s = g_text_width(bfu_style_bw, di->item->gid?G_DIALOG_RADIO_X:G_DIALOG_CHECKBOX_X);
-					g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?G_DIALOG_RADIO_L:G_DIALOG_CHECKBOX_L, &p);
+					int s = g_text_width(bfu_style_bw, di->item->gid?cast_uchar G_DIALOG_RADIO_X:cast_uchar G_DIALOG_CHECKBOX_X);
+					g_print_text(drv, dev, di->x, di->y, bfu_style_bw, di->item->gid?cast_uchar G_DIALOG_RADIO_L:cast_uchar G_DIALOG_CHECKBOX_L, &p);
 					if (!sel) drv->fill_area(dev, p, di->y, p + s, di->y + G_BFU_FONT_SIZE, bfu_bg_color), p += s;
 					else {
 						restrict_clip_area(dev, &r, p, di->y, p + s, di->y + G_BFU_FONT_SIZE);
-						g_print_text(drv, dev, p, di->y, bfu_style_bw_u, "          ", NULL);
+						g_print_text(drv, dev, p, di->y, bfu_style_bw_u, cast_uchar "          ", NULL);
 						p += s;
 						drv->set_clip_area(dev, &r);
 					}
-					g_print_text(drv, dev, p, di->y, bfu_style_bw, di->item->gid?G_DIALOG_RADIO_R:G_DIALOG_CHECKBOX_R, &p);
+					g_print_text(drv, dev, p, di->y, bfu_style_bw, di->item->gid?cast_uchar G_DIALOG_RADIO_R:cast_uchar G_DIALOG_CHECKBOX_R, &p);
 				}
 				di->l = p - di->x;
 				if (sel) set_window_ptr(dlg->win, di->x, di->y + G_BFU_FONT_SIZE);
@@ -935,8 +929,8 @@ void display_dlg_item(struct dialog_data *dlg, struct dialog_item_data *di, int 
 					GET_UTF_8(text3, p);
 					text2 = memacpy(text2, text3 - text2);
 				} else {
-					text2 = stracpy(" ");
-					text3 = "";
+					text2 = stracpy(cast_uchar " ");
+					text3 = cast_uchar "";
 				}
 				if (!text2) {
 					mem_free(text);
@@ -991,10 +985,10 @@ void display_dlg_item(struct dialog_data *dlg, struct dialog_item_data *di, int 
 			case D_BUTTON:
 				st = sel ? bfu_style_wb_b : bfu_style_bw;
 				text = _(di->item->text, term);
-				text2 = mem_alloc(strlen(text) + 5);
-				strcpy(text2, G_DIALOG_BUTTON_L);
-				strcpy(text2 + 2, text);
-				strcat(text2, G_DIALOG_BUTTON_R);
+				text2 = mem_alloc(strlen(cast_const_char text) + 5);
+				strcpy(cast_char text2, cast_const_char G_DIALOG_BUTTON_L);
+				strcpy(cast_char(text2 + 2), cast_const_char text);
+				strcat(cast_char text2, cast_const_char G_DIALOG_BUTTON_R);
 				di->l = 0;
 				g_print_text(drv, dev, di->x, di->y, st, text2, &di->l);
 				mem_free(text2);
@@ -1050,10 +1044,10 @@ static void dlg_select_item(struct dialog_data *dlg, struct dialog_item_data *di
 
 static void dlg_set_history(struct dialog_item_data *di)
 {
-	unsigned char *s = "";
+	unsigned char *s = cast_uchar "";
 	size_t l;
 	if ((void *)di->cur_hist != &di->history) s = di->cur_hist->d;
-	if ((l = strlen(s)) >= (size_t)di->item->dlen) l = di->item->dlen - 1;
+	if ((l = strlen(cast_const_char s)) >= (size_t)di->item->dlen) l = di->item->dlen - 1;
 	memcpy(di->cdata, s, l);
 	di->cdata[l] = 0;
 	di->cpos = l;
@@ -1076,7 +1070,7 @@ static int dlg_mouse(struct dialog_data *dlg, struct dialog_item_data *di, struc
 		case D_FIELD_PASS:
 			if (gf_val(ev->y != di->y, ev->y < di->y || ev->y >= di->y + G_BFU_FONT_SIZE) || ev->x < di->x || ev->x >= di->x + di->l) return 0;
 			if (!is_utf_8(dlg->win->term)) {
-				if ((size_t)(di->cpos = di->vpos + ev->x - di->x) > strlen(di->cdata)) di->cpos = strlen(di->cdata);
+				if ((size_t)(di->cpos = di->vpos + ev->x - di->x) > strlen(cast_const_char di->cdata)) di->cpos = strlen(cast_const_char di->cdata);
 			} else {
 				int p, u;
 				unsigned char *t = di->cdata;
@@ -1149,7 +1143,7 @@ static void tab_compl(struct terminal *term, unsigned char *item, struct window 
 {
 	struct event ev = {EV_REDRAW, 0, 0, 0};
 	struct dialog_item_data *di = &((struct dialog_data*)win->data)->items[((struct dialog_data*)win->data)->selected];
-	size_t l = strlen(item);
+	size_t l = strlen(cast_const_char item);
 	if (l >= (size_t)di->item->dlen) l = di->item->dlen - 1;
 	memcpy(di->cdata, item, l);
 	di->cdata[l] = 0;
@@ -1163,19 +1157,19 @@ static void tab_compl(struct terminal *term, unsigned char *item, struct window 
 static void do_tab_compl(struct terminal *term, struct list_head *history, struct window *win)
 {
 	unsigned char *cdata = ((struct dialog_data*)win->data)->items[((struct dialog_data*)win->data)->selected].cdata;
-	int l = strlen(cdata), n = 0;
+	int l = strlen(cast_const_char cdata), n = 0;
 	struct history_item *hi;
 	struct menu_item *items = DUMMY;
-	foreach(hi, *history) if (!strncmp(cdata, hi->d, l)) {
+	foreach(hi, *history) if (!strncmp(cast_const_char cdata, cast_const_char hi->d, l)) {
 		if (!(n & (ALLOC_GR - 1))) {
 			if ((unsigned)n > MAXINT / sizeof(struct menu_item) - ALLOC_GR - 1) overalloc();
 			items = mem_realloc(items, (n + ALLOC_GR + 1) * sizeof(struct menu_item));
 		}
 		items[n].text = hi->d;
-		items[n].rtext = "";
-		items[n].hotkey = "";
+		items[n].rtext = cast_uchar "";
+		items[n].hotkey = cast_uchar "";
 		items[n].func = (void(*)(struct terminal *, void *, void *))tab_compl;
-		items[n].rtext = "";
+		items[n].rtext = cast_uchar "";
 		items[n].data = hi->d;
 		items[n].in_m = 0;
 		items[n].free_i = 1;
@@ -1228,12 +1222,12 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 						struct history_item *j;
 						foreach(j, di->item->history->items) {
 							struct history_item *hi;
-							hi = mem_alloc(sizeof(struct history_item) + strlen(j->d) + 1);
-							strcpy(hi->d, j->d);
+							hi = mem_alloc(sizeof(struct history_item) + strlen(cast_const_char j->d) + 1);
+							strcpy(cast_char hi->d, cast_const_char j->d);
 							add_to_list(di->history, hi);
 						}
 					}
-					di->cpos = strlen(di->cdata);
+					di->cpos = strlen(cast_const_char di->cdata);
 				}
 			}
 			dlg->selected = 0;
@@ -1286,7 +1280,7 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 					goto dsp_f;
 				}
 				if (ev->x == KBD_RIGHT) {
-					if ((size_t)di->cpos < strlen(di->cdata)) {
+					if ((size_t)di->cpos < strlen(cast_const_char di->cdata)) {
 						if (!is_utf_8(term)) di->cpos++;
 						else {
 							int u;
@@ -1313,21 +1307,21 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 					goto dsp_f;
 				}
 				if (ev->x == KBD_END || (upcase(ev->x) == 'E' && ev->y & KBD_CTRL)) {
-					di->cpos = strlen(di->cdata);
+					di->cpos = strlen(cast_const_char di->cdata);
 					goto dsp_f;
 				}
 				if (ev->x >= ' ' && !(ev->y & (KBD_CTRL | KBD_ALT))) {
 					unsigned char *u;
 					unsigned char p[2] = { 0, 0 };
 					if (!is_utf_8(term)) {
-						p[0] = ev->x, u = p;
+						p[0] = (unsigned char)ev->x, u = p;
 					} else {
 						u = encode_utf_8(ev->x);
 					}
-					if (strlen(di->cdata) + strlen(u) < (size_t)di->item->dlen) {
-						memmove(di->cdata + di->cpos + strlen(u), di->cdata + di->cpos, strlen(di->cdata) - di->cpos + 1);
-						memcpy(&di->cdata[di->cpos], u, strlen(u));
-						di->cpos += strlen(u);
+					if (strlen(cast_const_char di->cdata) + strlen(cast_const_char u) < (size_t)di->item->dlen) {
+						memmove(di->cdata + di->cpos + strlen(cast_const_char u), di->cdata + di->cpos, strlen(cast_const_char di->cdata) - di->cpos + 1);
+						memcpy(&di->cdata[di->cpos], u, strlen(cast_const_char u));
+						di->cpos += strlen(cast_const_char u);
 					}
 					goto dsp_f;
 				}
@@ -1344,13 +1338,13 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 							if (p < di->cdata + di->cpos) goto a;
 							s = p - pp;
 						}
-						memmove(di->cdata + di->cpos - s, di->cdata + di->cpos, strlen(di->cdata) - di->cpos + s);
+						memmove(di->cdata + di->cpos - s, di->cdata + di->cpos, strlen(cast_const_char di->cdata) - di->cpos + s);
 						di->cpos -= s;
 					}
 					goto dsp_f;
 				}
 				if (ev->x == KBD_DEL || (upcase(ev->x) == 'D' && ev->y & KBD_CTRL)) {
-					if ((size_t)di->cpos < strlen(di->cdata)) {
+					if ((size_t)di->cpos < strlen(cast_const_char di->cdata)) {
 						int s = 1;
 						if (is_utf_8(term)) {
 							unsigned u;
@@ -1358,7 +1352,7 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 							GET_UTF_8(p, u);
 							s = p - (di->cdata + di->cpos);
 						}
-						memmove(di->cdata + di->cpos, di->cdata + di->cpos + s, strlen(di->cdata) - di->cpos + s);
+						memmove(di->cdata + di->cpos, di->cdata + di->cpos + s, strlen(cast_const_char di->cdata) - di->cpos + s);
 					}
 					goto dsp_f;
 				}
@@ -1368,7 +1362,7 @@ void dialog_func(struct window *win, struct event *ev, int fwd)
 						set_clipboard_text(term, a);
 						mem_free(a);
 					}
-					memmove(di->cdata, di->cdata + di->cpos, strlen(di->cdata + di->cpos) + 1);
+					memmove(di->cdata, di->cdata + di->cpos, strlen(cast_const_char di->cdata + di->cpos) + 1);
 					di->cpos = 0;
 					goto dsp_f;
 				}
@@ -1397,12 +1391,12 @@ clipbd_paste:
 					clipboard = get_clipboard_text(term);
 					if (clipboard) {
 						unsigned char *nl = clipboard;
-						while ((nl = strchr(nl, '\n'))) *nl = ' ';
-						if (strlen(di->cdata) + strlen(clipboard) < (size_t)di->item->dlen ||
-						    strlen(di->cdata) + strlen(clipboard) < strlen(di->cdata)) {
-							memmove(di->cdata + di->cpos + strlen(clipboard), di->cdata + di->cpos, strlen(di->cdata) - di->cpos + 1);
-							memcpy(&di->cdata[di->cpos], clipboard, strlen(clipboard));
-							di->cpos += strlen(clipboard);
+						while ((nl = cast_uchar strchr(cast_const_char nl, '\n'))) *nl = ' ';
+						if (strlen(cast_const_char di->cdata) + strlen(cast_const_char clipboard) < (size_t)di->item->dlen ||
+						    strlen(cast_const_char di->cdata) + strlen(cast_const_char clipboard) < strlen(cast_const_char di->cdata)) {
+							memmove(di->cdata + di->cpos + strlen(cast_const_char clipboard), di->cdata + di->cpos, strlen(cast_const_char di->cdata) - di->cpos + 1);
+							memcpy(&di->cdata[di->cpos], clipboard, strlen(cast_const_char clipboard));
+							di->cpos += strlen(cast_const_char clipboard);
 						}
 						mem_free(clipboard);
 					}
@@ -1424,21 +1418,22 @@ clipbd_paste:
 			gh:
 			if (ev->x > ' ') for (i = 0; i < dlg->n; i++) {
 				unsigned char *tx = _(dlg->dlg->items[i].text, term);
-				if (dlg->dlg->items[i].type == D_BUTTON && charset_upcase(GET_TERM_CHAR(term, &tx), term->spec->charset) == charset_upcase(ev->x, term->spec->charset)) {
-					sel:
-					if (dlg->selected != i) {
-						x_display_dlg_item(dlg, &dlg->items[dlg->selected], 0);
-						x_display_dlg_item(dlg, &dlg->items[i], 1);
-						dlg->selected = i;
-					}
-					dlg_select_item(dlg, &dlg->items[i]);
-					goto bla;
-				}
+				if (dlg->dlg->items[i].type == D_BUTTON && charset_upcase(GET_TERM_CHAR(term, &tx), term->spec->charset) == charset_upcase(ev->x, term->spec->charset)) goto sel;
 			}
 			if (ev->x == KBD_ENTER) for (i = 0; i < dlg->n; i++)
 				if (dlg->dlg->items[i].type == D_BUTTON && dlg->dlg->items[i].gid & B_ENTER) goto sel;
 			if (ev->x == KBD_ESC) for (i = 0; i < dlg->n; i++)
 				if (dlg->dlg->items[i].type == D_BUTTON && dlg->dlg->items[i].gid & B_ESC) goto sel;
+			if (0) {
+				sel:
+				if (dlg->selected != i) {
+					x_display_dlg_item(dlg, &dlg->items[dlg->selected], 0);
+					x_display_dlg_item(dlg, &dlg->items[i], 1);
+					dlg->selected = i;
+				}
+				dlg_select_item(dlg, &dlg->items[i]);
+				goto bla;
+			}
 			if (((ev->x == KBD_TAB && !ev->y) || ev->x == KBD_DOWN || ev->x == KBD_RIGHT) && (dlg->n > 1 || term->spec->braille)) {
 				if (term->spec->braille) dlg->brl_y = dlg->items[0].y - 3;
 				x_display_dlg_item(dlg, &dlg->items[dlg->selected], 0);
@@ -1472,7 +1467,7 @@ clipbd_paste:
 int check_float(struct dialog_data *dlg, struct dialog_item_data *di)
 {
 	unsigned char *end;
-	double d = strtod(di->cdata, (char **)(void *)&end);
+	double d = strtod(cast_const_char di->cdata, (char **)(void *)&end);
 	if (!*di->cdata || *end) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_NUMBER), AL_CENTER, TEXT_(T_NUMBER_EXPECTED), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 		return 1;
@@ -1487,7 +1482,7 @@ int check_float(struct dialog_data *dlg, struct dialog_item_data *di)
 int check_number(struct dialog_data *dlg, struct dialog_item_data *di)
 {
 	unsigned char *end;
-	long l = strtol(di->cdata, (char **)(void *)&end, 10);
+	long l = strtol(cast_const_char di->cdata, (char **)(void *)&end, 10);
 	if (!*di->cdata || *end) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_NUMBER), AL_CENTER, TEXT_(T_NUMBER_EXPECTED), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 		return 1;
@@ -1502,7 +1497,7 @@ int check_number(struct dialog_data *dlg, struct dialog_item_data *di)
 int check_hex_number(struct dialog_data *dlg, struct dialog_item_data *di)
 {
 	unsigned char *end;
-	long l = strtol(di->cdata, (char **)(void *)&end, 16);
+	long l = strtol(cast_const_char di->cdata, (char **)(void *)&end, 16);
 	if (!*di->cdata || *end) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_NUMBER), AL_CENTER, TEXT_(T_NUMBER_EXPECTED), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 		return 1;
@@ -1522,7 +1517,7 @@ int check_nonempty(struct dialog_data *dlg, struct dialog_item_data *di)
 	return 1;
 }
 
-int check_local_ip_address(struct dialog_data *dlg, struct dialog_item_data *di)
+static int check_local_ip_address_internal(struct dialog_data *dlg, struct dialog_item_data *di, int pf)
 {
 	int s;
 	int rs;
@@ -1530,11 +1525,16 @@ int check_local_ip_address(struct dialog_data *dlg, struct dialog_item_data *di)
 	if (!*p) {
 		return 0;
 	}
-	if (numeric_ip_address(p, NULL) == -1) {
+#ifdef SUPPORT_IPV6
+	if (pf == PF_INET6) rs = numeric_ipv6_address(p, NULL, NULL);
+	else
+#endif
+		rs = numeric_ip_address(p, NULL);
+	if (rs) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_IP_ADDRESS), AL_CENTER, TEXT_(T_INVALID_IP_ADDRESS_SYNTAX), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 		return 1;
 	}
-	s = socket_and_bind(p);
+	s = socket_and_bind(pf, p);
 	if (s != -1) {
 		EINTRLOOP(rs, close(s));
 	} else {
@@ -1552,13 +1552,27 @@ int check_local_ip_address(struct dialog_data *dlg, struct dialog_item_data *di)
 			&& errno != ENOMEM
 #endif
 			) {
-				unsigned char *er = stracpy(strerror(errno));
+				unsigned char *er = stracpy(cast_uchar strerror(errno));
 				unsigned char *ad = stracpy(p);
-				msg_box(dlg->win->term, getml(er, ad, NULL), TEXT_(T_BAD_IP_ADDRESS), AL_CENTER | AL_EXTD_TEXT, TEXT_(T_UNABLE_TO_USE_LOCAL_IP_ADDRESS), " ", ad, ": ", er, NULL, NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
+				msg_box(dlg->win->term, getml(er, ad, NULL), TEXT_(T_BAD_IP_ADDRESS), AL_CENTER | AL_EXTD_TEXT, TEXT_(T_UNABLE_TO_USE_LOCAL_IP_ADDRESS), cast_uchar " ", ad, cast_uchar ": ", er, NULL, NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 				return 1;
 		}
 	}
 	return 0;
+}
+
+int check_local_ip_address(struct dialog_data *dlg, struct dialog_item_data *di)
+{
+	return check_local_ip_address_internal(dlg, di, PF_INET);
+}
+
+int check_local_ipv6_address(struct dialog_data *dlg, struct dialog_item_data *di)
+{
+#ifdef SUPPORT_IPV6
+	return check_local_ip_address_internal(dlg, di, PF_INET6);
+#else
+	return 0;
+#endif
 }
 
 int cancel_dialog(struct dialog_data *dlg, struct dialog_item_data *di)
@@ -1625,9 +1639,9 @@ void draw_dlg(struct dialog_data *dlg)
 		i = ttxtlen(term, _(dlg->dlg->title, term));
 		tpos = (dlg->xw - i) / 2;
 		if (term->spec->braille) tpos = 9;
-		print_text(term, tpos + dlg->x - 1, dlg->y + DIALOG_TOP_BORDER, 1, " ", COLOR_DIALOG_TITLE);
+		print_text(term, tpos + dlg->x - 1, dlg->y + DIALOG_TOP_BORDER, 1, cast_uchar " ", COLOR_DIALOG_TITLE);
 		print_text(term, tpos + dlg->x, dlg->y + DIALOG_TOP_BORDER, i, _(dlg->dlg->title, term), COLOR_DIALOG_TITLE);
-		print_text(term, tpos + dlg->x + i, dlg->y + DIALOG_TOP_BORDER, 1, " ", COLOR_DIALOG_TITLE);
+		print_text(term, tpos + dlg->x + i, dlg->y + DIALOG_TOP_BORDER, 1, cast_uchar " ", COLOR_DIALOG_TITLE);
 #ifdef G
 	} else {
 		struct graphics_device *dev = dlg->win->term->dev;
@@ -1790,7 +1804,7 @@ int dlg_format_text(struct dialog_data *dlg, struct terminal *term, unsigned cha
 		goto next_line;
 	} while (*(text - 1));
 #ifdef G
-	else if ((tx2 = strchr(text, '\n'))) {
+	else if ((tx2 = cast_uchar strchr(cast_const_char text, '\n'))) {
 		unsigned char *txt = stracpy(text);
 		unsigned char *tx1 = txt;
 		tx2 = txt + (tx2 - text);
@@ -1798,7 +1812,7 @@ int dlg_format_text(struct dialog_data *dlg, struct terminal *term, unsigned cha
 			*tx2 = 0;
 			dlg_format_text(dlg, term, tx1, x, y, w, rw, co, align);
 			tx1 = tx2 + 1;
-		} while ((tx2 = strchr(tx1, '\n')));
+		} while ((tx2 = cast_uchar strchr(cast_const_char tx1, '\n')));
 		dlg_format_text(dlg, term, tx1, x, y, w, rw, co, align);
 		mem_free(txt);
 	} else {
@@ -1845,7 +1859,7 @@ void max_buttons_width(struct terminal *term, struct dialog_item_data *butt, int
 	int w = gf_val(-2, -G_DIALOG_BUTTON_SPACE);
 	int i;
 	if (term->spec->braille) *width = term->x;
-	for (i = 0; i < n; i++) w += txtlen(term, _((butt++)->item->text, term)) + gf_val(6, G_DIALOG_BUTTON_SPACE + txtlen(term, G_DIALOG_BUTTON_L) + txtlen(term, G_DIALOG_BUTTON_R));
+	for (i = 0; i < n; i++) w += txtlen(term, _((butt++)->item->text, term)) + gf_val(6, G_DIALOG_BUTTON_SPACE + txtlen(term, cast_uchar G_DIALOG_BUTTON_L) + txtlen(term, cast_uchar G_DIALOG_BUTTON_R));
 	if (w > *width) *width = w;
 }
 
@@ -1854,7 +1868,7 @@ void min_buttons_width(struct terminal *term, struct dialog_item_data *butt, int
 	int i;
 	if (term->spec->braille) *width = term->x;
 	for (i = 0; i < n; i++) {
-		int w = txtlen(term, _((butt++)->item->text, term)) + gf_val(4, txtlen(term, G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R));
+		int w = txtlen(term, _((butt++)->item->text, term)) + gf_val(4, txtlen(term, cast_uchar(G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R)));
 		if (w > *width) *width = w;
 	}
 }
@@ -1881,7 +1895,7 @@ void dlg_format_buttons(struct dialog_data *dlg, struct terminal *term, struct d
 			for (i = i1; i < i2; i++) {
 				butt[i].x = p;
 				butt[i].y = *y;
-				p += (butt[i].l = txtlen(dlg->win->term, _(butt[i].item->text, dlg->win->term)) + gf_val(4, txtlen(dlg->win->term, G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R))) + gf_val(2, G_DIALOG_BUTTON_SPACE);
+				p += (butt[i].l = txtlen(dlg->win->term, _(butt[i].item->text, dlg->win->term)) + gf_val(4, txtlen(dlg->win->term, cast_uchar(G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R)))) + gf_val(2, G_DIALOG_BUTTON_SPACE);
 			}
 		}
 		*y += gf_val(2, G_BFU_FONT_SIZE * 2);
@@ -1891,7 +1905,7 @@ void dlg_format_buttons(struct dialog_data *dlg, struct terminal *term, struct d
 
 void dlg_format_checkbox(struct dialog_data *dlg, struct terminal *term, struct dialog_item_data *chkb, int x, int *y, int w, int *rw, unsigned char *text)
 {
-	int k = gf_val(4, txtlen(dlg->win->term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R) + G_DIALOG_CHECKBOX_SPACE);
+	int k = gf_val(4, txtlen(dlg->win->term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) + G_DIALOG_CHECKBOX_SPACE);
 	if (term) {
 		chkb->x = x;
 		chkb->y = *y;
@@ -1912,7 +1926,7 @@ void dlg_format_checkboxes(struct dialog_data *dlg, struct terminal *term, struc
 
 void checkboxes_width(struct terminal *term, unsigned char **texts, int n, int *w, void (*fn)(struct terminal *, unsigned char *, int *, int))
 {
-	int k = gf_val(4, txtlen(term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R) + G_DIALOG_CHECKBOX_SPACE);
+	int k = gf_val(4, txtlen(term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) + G_DIALOG_CHECKBOX_SPACE);
 	while (n--) {
 		*w -= k;
 		fn(term, _(texts[0], term), w, 0);
@@ -1966,8 +1980,8 @@ void max_group_width(struct terminal *term, unsigned char **texts, struct dialog
 	int ww = 0;
 	if (term->spec->braille) *w = term->x;
 	while (n--) {
-		int wx = item->item->type == D_CHECKBOX ? gf_val(4, txtlen(term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R) + G_DIALOG_CHECKBOX_SPACE) :
-			item->item->type == D_BUTTON ? txtlen(term, _(item->item->text, term)) + (gf_val(4, txtlen(term, G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R))) :
+		int wx = item->item->type == D_CHECKBOX ? gf_val(4, txtlen(term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) + G_DIALOG_CHECKBOX_SPACE) :
+			item->item->type == D_BUTTON ? txtlen(term, _(item->item->text, term)) + (gf_val(4, txtlen(term, cast_uchar(G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R)))) :
 			gf_val(item->item->dlen + 1, (item->item->dlen + 1) * G_DIALOG_FIELD_WIDTH);
 		wx += txtlen(term, _(texts[0], term));
 		if (n) gf_val(wx++, wx += G_DIALOG_GROUP_SPACE);
@@ -1982,8 +1996,8 @@ void min_group_width(struct terminal *term, unsigned char **texts, struct dialog
 {
 	if (term->spec->braille) *w = term->x;
 	while (n--) {
-		int wx = item->item->type == D_CHECKBOX ? gf_val(4, txtlen(term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R) + G_DIALOG_CHECKBOX_SPACE) :
-			item->item->type == D_BUTTON ? txtlen(term, _(item->item->text, term)) + (gf_val(4, txtlen(term, G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R))) :
+		int wx = item->item->type == D_CHECKBOX ? gf_val(4, txtlen(term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) + G_DIALOG_CHECKBOX_SPACE) :
+			item->item->type == D_BUTTON ? txtlen(term, _(item->item->text, term)) + (gf_val(4, txtlen(term, cast_uchar(G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R)))) :
 			gf_val(item->item->dlen + 1, (item->item->dlen + 1) * G_DIALOG_FIELD_WIDTH);
 		wx += txtlen(term, _(texts[0], term));
 		if (wx > *w) *w = wx;
@@ -1998,8 +2012,8 @@ void dlg_format_group(struct dialog_data *dlg, struct terminal *term, unsigned c
 	int nx = 0;
 	if (dlg->win->term->spec->braille) w = dlg->win->term->x;
 	while (n--) {
-		int wx = item->item->type == D_CHECKBOX ? gf_val(3, txtlen(dlg->win->term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) :
-			item->item->type == D_BUTTON ? txtlen(dlg->win->term, _(item->item->text, dlg->win->term)) + (gf_val(4, txtlen(dlg->win->term, G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R))) :
+		int wx = item->item->type == D_CHECKBOX ? gf_val(3, txtlen(dlg->win->term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R))) :
+			item->item->type == D_BUTTON ? txtlen(dlg->win->term, _(item->item->text, dlg->win->term)) + (gf_val(4, txtlen(dlg->win->term, cast_uchar(G_DIALOG_BUTTON_L G_DIALOG_BUTTON_R)))) :
 			gf_val(item->item->dlen, item->item->dlen * G_DIALOG_FIELD_WIDTH);
 		int sl;
 		if (_(texts[0], dlg->win->term)[0]) sl = txtlen(dlg->win->term, _(texts[0], dlg->win->term)) + gf_val(1, G_DIALOG_GROUP_TEXT_SPACE);
@@ -2019,7 +2033,7 @@ void dlg_format_group(struct dialog_data *dlg, struct terminal *term, unsigned c
 #ifdef G
 			else {
 				int l, ll;
-				l = ll = x + nx + (item->item->type == D_CHECKBOX ? txtlen(dlg->win->term, G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R) + G_DIALOG_GROUP_TEXT_SPACE : 0);
+				l = ll = x + nx + (item->item->type == D_CHECKBOX ? txtlen(dlg->win->term, cast_uchar(G_DIALOG_CHECKBOX_L G_DIALOG_CHECKBOX_X G_DIALOG_CHECKBOX_R)) + G_DIALOG_GROUP_TEXT_SPACE : 0);
 				g_print_text(drv, term->dev, ll, *y, bfu_style_bw, _(texts[0], dlg->win->term), &ll);
 				exclude_from_set(&dlg->s, l, *y, ll, *y + G_BFU_FONT_SIZE);
 			}
@@ -2183,10 +2197,11 @@ void msg_box(struct terminal *term, struct memory_list *ml, unsigned char *title
 	dlg->align = align;
 	for (i = 0; i < n; i++) {
 		unsigned char *m;
-		void (*fn)(void *);
+		typedef void (*button_fn)(void *);
+		button_fn fn;
 		int flags;
 		m = va_arg(ap, unsigned char *);
-		fn = va_arg(ap, void *);
+		fn = va_arg(ap, button_fn);
 		flags = va_arg(ap, int);
 		if (!m) {
 			i--, n--;
@@ -2197,7 +2212,7 @@ void msg_box(struct terminal *term, struct memory_list *ml, unsigned char *title
 		dlg->items[i].fn = msg_box_button;
 		dlg->items[i].dlen = 0;
 		dlg->items[i].text = m;
-		dlg->items[i].udata = fn;
+		dlg->items[i].udata = (void *)fn;
 	}
 	va_end(ap);
 	dlg->items[i].type = D_END;
@@ -2210,11 +2225,11 @@ void add_to_history(struct history *h, unsigned char *t, int check_duplicates)
 	struct history_item *hi, *hs;
 	size_t l;
 	if (!h || !t || !*t) return;
-	l = strlen(t);
+	l = strlen(cast_const_char t);
 	if (l > MAXINT - sizeof(struct history_item)) overalloc();
 	hi = mem_alloc(sizeof(struct history_item) + l);
 	memcpy(hi->d, t, l + 1);
-	if (check_duplicates) foreach(hs, h->items) if (!strcmp(hs->d, t)) {
+	if (check_duplicates) foreach(hs, h->items) if (!strcmp(cast_const_char hs->d, cast_const_char t)) {
 		struct history_item *hd = hs;
 		hs = hs->prev;
 		del_from_list(hd);
@@ -2238,7 +2253,7 @@ void add_to_history(struct history *h, unsigned char *t, int check_duplicates)
 
 static int input_field_cancel(struct dialog_data *dlg, struct dialog_item_data *di)
 {
-	void (*fn)(void *) = di->item->udata;
+	void (*fn)(void *) = (void (*)(void *))di->item->udata;
 	void *data = dlg->dlg->udata2;
 	if (fn) fn(data);
 	cancel_dialog(dlg, di);
@@ -2247,7 +2262,7 @@ static int input_field_cancel(struct dialog_data *dlg, struct dialog_item_data *
 
 static int input_field_ok(struct dialog_data *dlg, struct dialog_item_data *di)
 {
-	void (*fn)(void *, unsigned char *) = di->item->udata;
+	void (*fn)(void *, unsigned char *) = (void (*)(void *, unsigned char *))di->item->udata;
 	void *data = dlg->dlg->udata2;
 	unsigned char *text = dlg->items->cdata;
 	if (check_dialog(dlg)) return 1;
@@ -2300,7 +2315,7 @@ void input_field(struct terminal *term, struct memory_list *ml, unsigned char *t
 	n = 0;
 	while (va_arg(va, unsigned char *)) {
 		/* volatile because of a compiler bug */
-		void * volatile q = va_arg(va, input_field_t);
+		void * volatile q = (void *)va_arg(va, input_field_t);
 		q = q;	/* suppress warning */
 		n++;
 	}
@@ -2310,8 +2325,8 @@ void input_field(struct terminal *term, struct memory_list *ml, unsigned char *t
 	memset(dlg, 0, sizeof(struct dialog) + (2 + n) * sizeof(struct dialog_item) + l);
 	*(field = (unsigned char *)dlg + sizeof(struct dialog) + (2 + n) * sizeof(struct dialog_item)) = 0;
 	if (def) {
-		if (strlen(def) + 1 > (size_t)l) memcpy(field, def, l - 1);
-		else strcpy(field, def);
+		if (strlen(cast_const_char def) + 1 > (size_t)l) memcpy(field, def, l - 1);
+		else strcpy(cast_char field, cast_const_char def);
 	}
 	dlg->title = title;
 	dlg->fn = input_field_fn;
@@ -2331,7 +2346,7 @@ void input_field(struct terminal *term, struct memory_list *ml, unsigned char *t
 		dlg->items[i].fn = i != n || n == 1 ? input_field_ok : input_field_cancel;
 		dlg->items[i].dlen = 0;
 		dlg->items[i].text = va_arg(va, unsigned char *);
-		dlg->items[i].udata = va_arg(va, input_field_t);
+		dlg->items[i].udata = (void *)va_arg(va, input_field_t);
 	}
 	va_end(va);
 
