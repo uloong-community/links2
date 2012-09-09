@@ -1,3 +1,9 @@
+links2 (2.7-1ubuntu1) quantal; urgency=low
+
+  * Build-depend on libtiff-dev rather than libtiff4-dev.
+
+ -- Colin Watson <cjwatson@ubuntu.com>  Sun, 09 Sep 2012 09:30:02 +0100
+
 links2 (2.7-1) unstable; urgency=low
 
   * New upstream release
