@@ -2289,7 +2289,7 @@ static int open_in_new_twterm(struct terminal *term, unsigned char *exe, unsigne
 static int open_in_new_xterm(struct terminal *term, unsigned char *exe, unsigned char *param)
 {
 	unsigned char *xterm;
-	if (!(xterm = cast_uchar getenv("LINKS_XTERM"))) xterm = cast_uchar "xterm -e";
+	if (!(xterm = cast_uchar getenv("LINKS_XTERM"))) xterm = cast_uchar "x-terminal-emulator -e";
 	exec_new_links(term, xterm, exe, param);
 	return 0;
 }
