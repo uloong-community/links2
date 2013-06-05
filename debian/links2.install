@@ -1,0 +1,5 @@
+#!/usr/bin/dh-exec
+usr/bin/links2
+debian/xlinks2 usr/bin
+debian/links2.desktop usr/share/applications
+links_32x32.xpm => usr/share/pixmaps/links2.xpm
