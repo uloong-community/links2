@@ -2,8 +2,23 @@ Source: links2
 Section: web
 Priority: optional
 Maintainer: Axel Beckert <abe@debian.org>
-Build-Depends: debhelper (>= 7), libpng12-dev | libpng-dev, libtiff4-dev, libjpeg8-dev | libjpeg-dev, libx11-dev, libgpm-dev [linux-any], libsvga1-dev [linux-any kfreebsd-any], libdirectfb-dev, libssl-dev, libsdl1.2-dev, libxau-dev, libxdmcp-dev, libxt-dev, autotools-dev, libbz2-dev, liblzma-dev
-Standards-Version: 3.9.3
+Build-Depends: autotools-dev,
+               debhelper (>= 9~),
+               dh-exec,
+               libbz2-dev,
+               libdirectfb-dev,
+               libgpm-dev [linux-any],
+               libjpeg8-dev | libjpeg-dev,
+               liblzma-dev,
+               libpng12-dev | libpng-dev,
+               libsdl1.2-dev,
+               libssl-dev,
+               libtiff4-dev,
+               libx11-dev,
+               libxau-dev,
+               libxdmcp-dev,
+               libxt-dev
+Standards-Version: 3.9.4
 Homepage: http://links.twibright.com/
 Vcs-Browser: http://anonscm.debian.org/gitweb/?p=collab-maint/links2.git
 Vcs-Git: git://anonscm.debian.org/collab-maint/links2.git
@@ -11,7 +26,8 @@ Vcs-Git: git://anonscm.debian.org/collab-maint/links2.git
 Package: links2
 Architecture: any
 Provides: www-browser
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
 Description: Web browser running in both graphics and text mode
  Links is a graphics and text mode WWW browser, similar to Lynx. It displays
  tables, frames, downloads on background, uses HTTP/1.1 keepalive connections.
@@ -22,7 +38,8 @@ Description: Web browser running in both graphics and text mode
 Package: links
 Architecture: any
 Provides: www-browser
-Depends: ${shlibs:Depends}, ${misc:Depends}
+Depends: ${misc:Depends},
+         ${shlibs:Depends}
 Description: Web browser running in text mode
  Links is a text mode WWW browser, similar to Lynx. It displays tables,
  frames, downloads on background, uses HTTP/1.1 keepalive connections.
