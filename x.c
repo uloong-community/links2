@@ -2352,7 +2352,7 @@ static int x_exec(unsigned char *command, int fg)
 		return retval;
 	}
 
-	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"xterm -e %",command, 0);
+	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"x-terminal-emulator -e %",command, 0);
 	errno = 0;
 	EINTRLOOP(retval, system(cast_const_char run));
 	mem_free(run);
