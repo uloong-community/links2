@@ -1,3 +1,10 @@
+links2 (2.8-1) unstable; urgency=low
+
+  * New upstream release
+    + Refresh patches
+
+ -- Axel Beckert <abe@debian.org>  Thu, 26 Sep 2013 01:02:11 +0200
+
 links2 (2.7-2) unstable; urgency=low
 
   * Drop svgalib support, it's going to be removed from Debian (Closes:

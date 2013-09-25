@@ -2,27 +2,14 @@ Use x-terminal-emulator instead of xterm.
 
 Index: links2/os_dep.c
 ===================================================================
---- links2.orig/os_dep.c	2012-06-26 14:40:07.000000000 +0200
-+++ links2/os_dep.c	2012-06-26 14:41:18.000000000 +0200
-@@ -2289,7 +2289,7 @@
- static int open_in_new_xterm(struct terminal *term, unsigned char *exe, unsigned char *param)
- {
- 	unsigned char *xterm;
--	if (!(xterm = cast_uchar getenv("LINKS_XTERM"))) xterm = cast_uchar "xterm -e";
-+	if (!(xterm = cast_uchar getenv("LINKS_XTERM"))) xterm = cast_uchar "x-terminal-emulator -e";
- 	exec_new_links(term, xterm, exe, param);
- 	return 0;
- }
-Index: links2/x.c
-===================================================================
---- links2.orig/x.c	2012-06-26 14:40:07.000000000 +0200
-+++ links2/x.c	2012-06-26 14:41:18.000000000 +0200
-@@ -2352,7 +2352,7 @@
- 		return retval;
+--- links2.orig/os_dep.c	2013-09-26 00:18:14.000000000 +0200
++++ links2/os_dep.c	2013-09-26 00:41:34.059635247 +0200
+@@ -2521,7 +2521,7 @@
+ #ifdef OPENVMS
+ 		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
+ #else
+-		xterm = cast_uchar "xterm -e";
++		xterm = cast_uchar "x-terminal-emulator -e";
+ #endif
  	}
- 
--	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"xterm -e %",command, 0);
-+	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"x-terminal-emulator -e %",command, 0);
- 	errno = 0;
- 	EINTRLOOP(retval, system(cast_const_char run));
- 	mem_free(run);
+ 	return xterm;

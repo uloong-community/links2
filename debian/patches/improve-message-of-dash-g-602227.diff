@@ -3,9 +3,9 @@ Improve error message when using -g option with links instead of links2.
 
 Index: links2/main.c
 ===================================================================
---- links2.orig/main.c	2012-06-26 14:17:54.000000000 +0200
-+++ links2/main.c	2012-06-26 14:41:34.000000000 +0200
-@@ -355,7 +355,7 @@
+--- links2.orig/main.c	2013-09-26 00:18:14.407376310 +0200
++++ links2/main.c	2013-09-26 00:44:57.438405706 +0200
+@@ -357,7 +357,7 @@
  			init_dither(drv->depth);
  			F = 1;
  #else
