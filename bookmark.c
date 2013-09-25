@@ -1,10 +1,7 @@
-/* bookmarks.c
+/* bookmark.c
  * (c) 2002 Petr 'Brain' Kulhavy, Karel 'Clock' Kulhavy
  * This file is a part of the Links program, released under GPL.
  */
-
-#include <stdio.h>
-#include <string.h>
 
 #include "links.h"
 
@@ -134,7 +131,7 @@ static void *bookmark_default_value(struct session *ses, unsigned char type)
 			struct conv_table* ct;
 			
 			ct=get_translation_table(ses->term->spec->charset,bookmark_ld.codepage);
-			zelena->url=convert_string(ct,txt,strlen(cast_const_char txt),NULL);
+			zelena->url=convert_string(ct,txt,(int)strlen(cast_const_char txt),NULL);
 			clr_white(zelena->url);
 		}
 		else
@@ -145,7 +142,7 @@ static void *bookmark_default_value(struct session *ses, unsigned char type)
 		struct conv_table* ct;
 		
 		ct=get_translation_table(ses->term->spec->charset,bookmark_ld.codepage);
-		zelena->title=convert_string(ct,txt,strlen(cast_const_char txt),NULL);
+		zelena->title=convert_string(ct,txt,(int)strlen(cast_const_char txt),NULL);
 		clr_white(zelena->title);
 	}
 
@@ -258,7 +255,7 @@ static void bookmark_edit_done(void *data)
 		
 		mem_free(item->title);
 		ct=get_translation_table(s->dlg->win->term->spec->charset,bookmark_ld.codepage);
-		item->title=convert_string(ct,title,strlen(cast_const_char title),NULL);
+		item->title=convert_string(ct,title,(int)strlen(cast_const_char title),NULL);
 		clr_white(item->title);
 	}
 
@@ -268,7 +265,7 @@ static void bookmark_edit_done(void *data)
 		
 		mem_free(item->url);
 		ct=get_translation_table(s->dlg->win->term->spec->charset,bookmark_ld.codepage);
-		item->url=convert_string(ct,url,strlen(cast_const_char url),NULL);
+		item->url=convert_string(ct,url,(int)strlen(cast_const_char url),NULL);
 		clr_white(item->url);
 	}
 
@@ -318,12 +315,12 @@ static void bookmark_edit_item(struct dialog_data *dlg,void *data,void (*ok_fn)(
 		struct conv_table* ct;
 		
 		ct=get_translation_table(bookmark_ld.codepage,dlg->win->term->spec->charset);
-		txt=convert_string(ct,item->title,strlen(cast_const_char item->title),NULL);
+		txt=convert_string(ct,item->title,(int)strlen(cast_const_char item->title),NULL);
 		clr_white(txt);
 		safe_strncpy(title,txt,MAX_STR_LEN);
 		mem_free(txt);
 
-		txt=convert_string(ct,item->url,strlen(cast_const_char item->url),NULL);
+		txt=convert_string(ct,item->url,(int)strlen(cast_const_char item->url),NULL);
 		clr_white(txt);
 		safe_strncpy(url,txt,MAX_STR_LEN);
 		mem_free(txt);
@@ -439,7 +436,7 @@ static unsigned char *bookmark_type_item(struct terminal *term, void *data, int 
 	}
 
 	table=get_translation_table(bookmark_ld.codepage,term->spec->charset);
-	txt1=convert_string(table,txt,strlen(cast_const_char txt),NULL);
+	txt1=convert_string(table,txt,(int)strlen(cast_const_char txt),NULL);
 	clr_white(txt1);
 	mem_free(txt);
 	return txt1;
@@ -548,7 +545,7 @@ static void add_bookmark(unsigned char *title, unsigned char *url, int depth)
 		struct conv_table* ct;
 		
 		ct=get_translation_table(bookmarks_codepage,bookmark_ld.codepage);
-		b->title=convert_string(ct,title,strlen(cast_const_char title),dop);
+		b->title=convert_string(ct,title,(int)strlen(cast_const_char title),dop);
 		clr_white(b->title);
 	}
 	
@@ -558,7 +555,7 @@ static void add_bookmark(unsigned char *title, unsigned char *url, int depth)
 		
 		dop->plain=1;
 		ct=get_translation_table(bookmarks_codepage,bookmark_ld.codepage);
-		b->url=convert_string(ct,url,strlen(cast_const_char url),dop);
+		b->url=convert_string(ct,url,(int)strlen(cast_const_char url),dop);
 		clr_white(b->url);
 		dop->plain=0;
 
@@ -589,7 +586,6 @@ static void add_bookmark(unsigned char *title, unsigned char *url, int depth)
 /* Created pre-cooked bookmarks */
 static void create_initial_bookmarks(void)
 {
-	bookmarks_codepage=utf8_table;
 	add_bookmark(cast_uchar "Links",NULL,0);
 	add_bookmark(cast_uchar "English",NULL,1);
 	add_bookmark(cast_uchar "Calibration Procedure",cast_uchar "http://atrey.karlin.mff.cuni.cz/~clock/twibright/links/calibration.html",2);
@@ -713,8 +709,16 @@ smitec:
 void init_bookmarks(void)
 {
 	memset(&bookmarks_st, 0, sizeof bookmarks_st);
-	if (!*bookmarks_file)
-		snprintf(cast_char bookmarks_file,MAX_STR_LEN,"%sbookmarks.html",links_home?links_home:(unsigned char*)"");
+	if (!*bookmarks_file) {
+		unsigned char *e;
+		safe_strncpy(bookmarks_file, links_home ? links_home : (unsigned char*)"", MAX_STR_LEN);
+		e = cast_uchar strchr(cast_const_char bookmarks_file, 0);
+#ifdef DOS_FS_8_3
+		safe_strncpy(e, cast_uchar "bookmark.htm", MAX_STR_LEN - (e - bookmarks_file));
+#else
+		safe_strncpy(e, cast_uchar "bookmarks.html", MAX_STR_LEN - (e - bookmarks_file));
+#endif
+	}
 
 	bookmark_ld.codepage=utf8_table;
 	load_bookmarks(NULL);
@@ -753,41 +757,38 @@ void reinit_bookmarks(struct session *ses, unsigned char *new_bookmarks_file, in
  */
 static unsigned char *convert_to_entity_string(unsigned char *str)
 {
-	unsigned char *dst, *p, *q;
-	int size;
-	
-	for (size=1,p=str;*p;size+=*p=='&'?5:*p=='<'||*p=='>'||*p=='='?4:*p=='"'?6:1,p++)
-		;
+	unsigned char *dst, *p;
+	int dstl;
 
-	dst=mem_alloc(size);
+	dst = init_str();
+	dstl = 0;
 	
-	for (p=str,q=dst;*p;p++,q++)
-	{
-		switch(*p)
-		{
+	for (p = str; *p; p++) {
+		switch(*p) {
 			case '<':
+				add_to_str(&dst, &dstl, cast_uchar "&lt;");
+				break;
 			case '>':
-			q[0]='&',q[1]=*p=='<'?'l':'g',q[2]='t',q[3]=';',q+=3;
-			break;
+				add_to_str(&dst, &dstl, cast_uchar "&gt;");
+				break;
 
 			case '=':
-			q[0]='&',q[1]='e',q[2]='q',q[3]=';',q+=3;
-			break;
+				add_to_str(&dst, &dstl, cast_uchar "&equals;");
+				break;
 
 			case '&':
-			q[0]='&',q[1]='a',q[2]='m',q[3]='p',q[4]=';',q+=4;
-			break;
+				add_to_str(&dst, &dstl, cast_uchar "&amp;");
+				break;
 
 			case '"':
-			q[0]='&',q[1]='q',q[2]='u',q[3]='o',q[4]='t',q[5]=';',q+=5;
-			break;
+				add_to_str(&dst, &dstl, cast_uchar "&quot;");
+				break;
 
 			default:
-			*q=*p;
-			break;
+				add_chr_to_str(&dst, &dstl, *p);
+				break;
 		}
 	}
-	*q=0;
 	return dst;
 }
 
@@ -827,7 +828,7 @@ static void save_bookmarks(struct session *ses)
 		if ((b->type)&1)
 		{
 			unsigned char *txt, *txt1;
-			txt=convert_string(ct,b->title,strlen(cast_const_char b->title),NULL);
+			txt=convert_string(ct,b->title,(int)strlen(cast_const_char b->title),NULL);
 			clr_white(txt);
 			txt1=convert_to_entity_string(txt);
 			add_to_str(&data, &l, cast_uchar "    <DT><H3>");
@@ -840,9 +841,9 @@ static void save_bookmarks(struct session *ses)
 		else
 		{
 			unsigned char *txt1, *txt2, *txt11;
-			txt1=convert_string(ct,b->title,strlen(cast_const_char b->title),NULL);
+			txt1=convert_string(ct,b->title,(int)strlen(cast_const_char b->title),NULL);
 			clr_white(txt1);
-			txt2=convert_string(ct,b->url,strlen(cast_const_char b->url),NULL);
+			txt2=convert_string(ct,b->url,(int)strlen(cast_const_char b->url),NULL);
 			clr_white(txt2);
 			txt11=convert_to_entity_string(txt1);
 			add_to_str(&data, &l, cast_uchar "    <DT><A HREF=\"");

@@ -1,4 +1,4 @@
-/* links_icon.c
+/* links_ic.c
  * Links Icon
  * (c) 2002 Karel 'Clock' Kulhavy
  * This file is a part of the Links program, released under GPL.

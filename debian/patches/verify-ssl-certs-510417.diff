@@ -5,8 +5,8 @@ http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=510417
 
 Index: links2/https.c
 ===================================================================
---- links2.orig/https.c	2012-04-10 01:53:20.000000000 +0200
-+++ links2/https.c	2012-04-18 23:28:13.000000000 +0200
+--- links2.orig/https.c	2013-09-26 00:18:14.000000000 +0200
++++ links2/https.c	2013-09-26 00:44:33.907690622 +0200
 @@ -25,8 +25,40 @@
  
  #ifdef HAVE_SSL
@@ -48,7 +48,7 @@ Index: links2/https.c
  SSL *getSSL(void)
  {
  	if (!context) {
-@@ -44,8 +76,10 @@
+@@ -62,8 +94,10 @@
  		if (!m) return NULL;
  		context = SSL_CTX_new((void *)m);
  		if (!context) return NULL;
@@ -57,6 +57,6 @@ Index: links2/https.c
 +		SSL_CTX_set_mode(context, SSL_MODE_AUTO_RETRY);
  		SSL_CTX_set_default_verify_paths(context);
 +		SSL_CTX_set_verify(context, SSL_VERIFY_PEER, verify_cert);
- /* needed for systems without /dev/random, but obviously kills security. */
- 		/*{
- 			unsigned char pool[32768];
+ 
+ 	}
+ 	return (SSL_new(context));

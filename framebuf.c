@@ -1,4 +1,4 @@
-/* framebuffer.c
+/* framebuf.c
  * Linux framebuffer code
  * (c) 2002 Petr 'Brain' Kulhavy
  * This file is a part of the Links program, released under GPL.
@@ -9,6 +9,7 @@
 #ifdef GRDRV_FB
 
 #define USE_GPM_DX
+/*#define USE_FB_ACCEL*/
 
 /* #define FB_DEBUG */
 /* #define SC_DEBUG */
@@ -20,7 +21,7 @@
 #define SIG_ACQ	SIGVTALRM
 
 #if defined(FB_DEBUG) || defined(SC_DEBUG)
-	#define MESSAGE(a) fprintf(stderr,"%s",a);
+#define MESSAGE(a) fprintf(stderr,"%s",a);
 #endif
 
 #include "links.h"
@@ -48,6 +49,47 @@
 #define gpm_smooth 0
 #endif
 
+#if defined(USE_FB_ACCEL)
+#if !defined(FBIO_ACCEL_SUPPORT)
+#define FBIO_ACCEL_SUPPORT		0x4630
+#define FBIO_ACCEL_SYNC			0x4631
+#define FBIO_ACCEL_FILLRECT		0x4632
+#define FBIO_ACCEL_FILLRECT_SYNC	0x4633
+#define FBIO_ACCEL_COPYAREA		0x4634
+#define FBIO_ACCEL_COPYAREA_SYNC	0x4635
+#define FB_ACCEL_FILLRECT_SUPPORTED	0x00000001
+#define FB_ACCEL_FILLRECT_ACCELERATED	0x00000002
+#define FB_ACCEL_COPYAREA_SUPPORTED	0x00000004
+#define FB_ACCEL_COPYAREA_ACCELERATED	0x00000008
+#define FB_ACCEL_SYNC_NEEDED		0x40000000
+/* we don't know if fb_copyarea and fb_fillrect are or aren't defined */
+#define fb_copyarea fb_redefined_copyarea
+#define fb_fillrect fb_redefined_fillrect
+struct fb_copyarea {
+	__u32 dx;
+	__u32 dy;
+	__u32 width;
+	__u32 height;
+	__u32 sx;
+	__u32 sy;
+};
+struct fb_fillrect {
+	__u32 dx;
+	__u32 dy;
+	__u32 width;
+	__u32 height;
+	__u32 color;
+	__u32 rop;
+};
+#endif
+#ifndef ROP_COPY
+#define ROP_COPY	0
+#endif
+#ifndef ROP_XOR
+#define ROP_XOR		1
+#endif
+#endif
+
 static int TTY = 0;
 
 #ifndef USE_GPM_DX
@@ -66,13 +108,13 @@ static struct itrm *fb_kbd;
 static struct graphics_device *fb_old_vd;
 static struct graphics_device *fb_block_dev;
 
-static int fb_handler;
+static int fb_handle;
 static unsigned char *fb_mem, *fb_vmem;
 static unsigned fb_mem_size;
 static unsigned fb_mapped_size;
 static int fb_linesize,fb_bits_pp,fb_pixelsize;
 static int fb_xsize,fb_ysize;
-static long border_left, border_right, border_top, border_bottom;
+static int border_left, border_right, border_top, border_bottom;
 static int fb_colors, fb_palette_colors;
 static struct fb_var_screeninfo vi;
 static struct fb_fix_screeninfo fi;
@@ -80,9 +122,9 @@ static struct fb_fix_screeninfo fi;
 static void fb_draw_bitmap(struct graphics_device *dev,struct bitmap* hndl, int x, int y);
 
 static unsigned char *fb_driver_param;
-struct graphics_driver fb_driver;
-static int have_cmap=0;
-static volatile int fb_active=1;
+extern struct graphics_driver fb_driver;
+static int have_cmap;
+static volatile int fb_active;
 
 struct palette
 {
@@ -95,9 +137,24 @@ static struct palette old_palette;
 static struct palette global_pal;
 static struct vt_mode vt_mode,vt_omode;
 
-static struct fb_var_screeninfo oldmode;
+/*static struct fb_var_screeninfo oldmode;*/
 
 static volatile int in_gr_operation;
+
+#ifdef USE_FB_ACCEL
+static int accel_flags;
+static int need_accel_sync;
+static inline void accel_sync(void)
+{
+	int rs;
+	if (need_accel_sync) {
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_SYNC));
+		need_accel_sync = 0;
+	}
+}
+#else
+#define accel_sync()	do { } while (0)
+#endif
 
 /* mouse */
 static int mouse_x, mouse_y;		/* mouse pointer coordinates */
@@ -106,6 +163,7 @@ static int background_x, background_y; /* Where was the mouse background taken f
 static unsigned char *mouse_buffer, *background_buffer, *new_background_buffer;
 static struct graphics_device *mouse_graphics_device;
 static int global_mouse_hidden;
+static int last_mouse_buttons;
 
 
 #define TEST_MOUSE(xl,xh,yl,yh) if (RECTANGLES_INTERSECT(\
@@ -121,15 +179,22 @@ static int global_mouse_hidden;
 #define END_MOUSE if (mouse_hidden) show_mouse();
 
 #define END_GR	\
+		do_not_optimize_here(&fb_vmem); \
 		in_gr_operation--;\
-		if (!fb_active && !in_gr_operation)\
-			EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,1));
-#define START_GR \
+		if (!fb_active && !in_gr_operation) {\
+			accel_sync();\
+			EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,1));\
+		}
+#define INC_IN_GR \
 		in_gr_operation++; \
-		if (!fb_active) { END_GR; return; }
+		do_not_optimize_here(&fb_vmem);
+#define START_GR \
+		INC_IN_GR \
+		if (!fb_active) { END_GR return; }
 #define START_GR_0 \
 		in_gr_operation++; \
-		if (!fb_active) { END_GR; return 0; }
+		do_not_optimize_here(&fb_vmem); \
+		if (!fb_active) { END_GR return 0; }
 
 
 #define NUMBER_OF_DEVICES	10
@@ -151,26 +216,26 @@ static int global_mouse_hidden;
 #define	CLIP_PREFACE \
 	int mouse_hidden;\
 	int xs=hndl->x,ys=hndl->y;\
-        unsigned char *data=hndl->data;\
+	unsigned char *data=hndl->data;\
 \
  	TEST_INACTIVITY\
-        if (x>=dev->clip.x2||x+xs<=dev->clip.x1) return;\
-        if (y>=dev->clip.y2||y+ys<=dev->clip.y1) return;\
-        if (x+xs>dev->clip.x2) xs=dev->clip.x2-x;\
-        if (y+ys>dev->clip.y2) ys=dev->clip.y2-y;\
-        if (dev->clip.x1-x>0){\
-                xs-=(dev->clip.x1-x);\
-                data+=fb_pixelsize*(dev->clip.x1-x);\
-                x=dev->clip.x1;\
-        }\
-        if (dev->clip.y1-y>0){\
-                ys-=(dev->clip.y1-y);\
-                data+=hndl->skip*(dev->clip.y1-y);\
-                y=dev->clip.y1;\
-        }\
-        /* xs, ys: how much pixels to paint\
-         * data: where to start painting from\
-         */\
+	if (x>=dev->clip.x2||x+xs<=dev->clip.x1) return;\
+	if (y>=dev->clip.y2||y+ys<=dev->clip.y1) return;\
+	if (x+xs>dev->clip.x2) xs=dev->clip.x2-x;\
+	if (y+ys>dev->clip.y2) ys=dev->clip.y2-y;\
+	if (dev->clip.x1-x>0){\
+		xs-=(dev->clip.x1-x);\
+		data+=fb_pixelsize*(dev->clip.x1-x);\
+		x=dev->clip.x1;\
+	}\
+	if (dev->clip.y1-y>0){\
+		ys-=(dev->clip.y1-y);\
+		data+=hndl->skip*(dev->clip.y1-y);\
+		y=dev->clip.y1;\
+	}\
+	/* xs, ys: how much pixels to paint\
+	 * data: where to start painting from\
+	 */\
 	START_GR\
 	TEST_MOUSE (x,x+xs,y,y+ys)
 
@@ -178,7 +243,7 @@ static int global_mouse_hidden;
 /* fill_area: 5,5,10,10 fills in 25 pixels! */
 
 /* This assures that left, right, top, bottom will be sane according to the
- * clipping rectangle set up by svga_driver->set_clip_area. If empty region
+ * clipping rectangle set up by fb_driver->set_clip_area. If empty region
  * results, return from current function occurs. */
 #define FILL_CLIP_PREFACE \
 	int mouse_hidden;\
@@ -247,13 +312,18 @@ static void fb_mouse_move(int dx, int dy)
 	ev.x = mouse_x;
 	ev.y = mouse_y;
 	ev.b = B_MOVE;
+	if (((last_mouse_buttons & BM_ACT) == B_DOWN || (last_mouse_buttons & BM_ACT) == B_DRAG) &&
+	    (last_mouse_buttons & BM_BUTT) < B_WHEELUP) {
+		ev.b = (last_mouse_buttons & BM_BUTT) | B_DRAG;
+	}
 	if (!current_virtual_device) return;
-	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, ev.x, ev.y, ev.b);
+	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, ev.x, ev.y, (int)ev.b);
 	redraw_mouse();
 }
 
-static void fb_key_in(void *p, struct event *ev, int size)
+static void fb_key_in(void *p, unsigned char *ev_, int size)
 {
+	struct event *ev = (struct event *)(void *)ev_;
 	if (size != sizeof(struct event)) return;
 	if (ev->ev == EV_ABORT) terminate_loop = 1;
 	if (ev->ev != EV_KBD) return;
@@ -307,7 +377,7 @@ static void place_mouse_background(void)
  */
 static void hide_mouse(void)
 {
-
+	accel_sync();
 	global_mouse_hidden=1;
 	place_mouse_background();
 }
@@ -384,7 +454,7 @@ static void place_mouse(void)
  */
 static void show_mouse(void)
 {
-
+	accel_sync();
 	get_mouse_background(background_buffer);
 	background_x=mouse_x;
 	background_y=mouse_y;
@@ -546,9 +616,10 @@ static inline void redraw_mouse_sophisticated(void)
 	background_y=new_background_y;
 }
 
-static void redraw_mouse(void){
-
+static void redraw_mouse(void)
+{
 	if (!fb_active) return; /* We are not drawing */
+	accel_sync();
 	if (mouse_x!=background_x||mouse_y!=background_y){
 		if (RECTANGLES_INTERSECT(
 			background_x, background_x+arrow_width,
@@ -583,56 +654,56 @@ static void redraw_mouse(void){
  */
 static void generate_palette(struct palette *palette)
 {
-        int a;
+	int a;
 
 	switch (fb_colors)
 	{
 		case 16:
-               	for (a=0;a<fb_palette_colors;a++)
-                {
-       	                palette->red[a]=(a&8)?65535:0;
-               	        palette->green[a]=((a>>1)&3)*(65535/3);
-                       	palette->blue[a]=(a&1)?65535:0;
+	       	for (a=0;a<fb_palette_colors;a++)
+		{
+       			palette->red[a]=(a&8)?65535:0;
+	       		palette->green[a]=((a>>1)&3)*(65535/3);
+		       	palette->blue[a]=(a&1)?65535:0;
 		}
 		break;
 		case 256:
-                for (a=0;a<fb_palette_colors;a++){
-                       	palette->red[a]=((a>>5)&7)*(65535/7);
-                        palette->green[a]=((a>>2)&7)*(65535/7);
-       	                palette->blue[a]=(a&3)*(65535/3);
-                }
+		for (a=0;a<fb_palette_colors;a++){
+		       	palette->red[a]=((a>>5)&7)*(65535./7.);
+			palette->green[a]=((a>>2)&7)*(65535./7.);
+       			palette->blue[a]=(a&3)*(65535/3);
+		}
 		break;
 		case 32768:
-                for (a=0;a<fb_palette_colors;a++){
+		for (a=0;a<fb_palette_colors;a++){
 			/*
-                       	palette->red[a]=((a>>10)&31)*(65535/31);
-                        palette->green[a]=((a>>5)&31)*(65535/31);
-       	                palette->blue[a]=(a&31)*(65535/31);
+		       	palette->red[a]=((a>>10)&31)*(65535/31);
+			palette->green[a]=((a>>5)&31)*(65535/31);
+       			palette->blue[a]=(a&31)*(65535/31);
 			*/
-                        palette->red[a]=
-                        palette->green[a]=
-                        palette->blue[a]=(((a&31)*255)/31)*257;
-                }
+			palette->red[a]=
+			palette->green[a]=
+			palette->blue[a]=(((a&31)*255)/31)*257;
+		}
 		break;
 		case 65536:
-                for (a=0;a<fb_palette_colors;a++){
+		for (a=0;a<fb_palette_colors;a++){
 			/*
-                       	palette->red[a]=((a>>11)&31)*(65535/31);
-                        palette->green[a]=((a>>5)&63)*(65535/63);
-       	                palette->blue[a]=(a&31)*(65535/31);
+		       	palette->red[a]=((a>>11)&31)*(65535/31);
+			palette->green[a]=((a>>5)&63)*(65535/63);
+       			palette->blue[a]=(a&31)*(65535/31);
 			*/
-                        palette->green[a]=(((a&63)*255)/64)*257;
-                        palette->red[a]=
-                        palette->blue[a]=(((a&31)*255)/32)*257;
-                }
+			palette->green[a]=(((a&63)*255)/64)*257;
+			palette->red[a]=
+			palette->blue[a]=(((a&31)*255)/32)*257;
+		}
 		break;
-                default:
-                for (a=0;a<fb_palette_colors;a++){
-                        palette->red[a]=
-                        palette->green[a]=
-                        palette->blue[a]=a*257;
-                        /* stuff it in both high and low byte */
-                }
+		default:
+		for (a=0;a<fb_palette_colors;a++){
+			palette->red[a]=
+			palette->green[a]=
+			palette->blue[a]=a*257;
+			/* stuff it in both high and low byte */
+		}
 	}
 }
 
@@ -677,11 +748,11 @@ static void set_palette(struct palette *pal)
 
 	for (i = 0; i < fb_palette_colors; i++)
 	{
-	        r[i] = red[i];
-	        g[i] = green[i];
-	        b[i] = blue[i];
+		r[i] = red[i];
+		g[i] = green[i];
+		b[i] = blue[i];
 		/*fprintf(stderr, "%d %d %d\n", r[i], g[i], b[i]);*/
-                /*fprintf(stderr, "%5x: %5x\t%5x\t%5x\t%5x\n",i,r[i],g[i],b[i],t[i]);*/
+		/*fprintf(stderr, "%5x: %5x\t%5x\t%5x\t%5x\n",i,r[i],g[i],b[i],t[i]);*/
 
 	}
 
@@ -692,7 +763,7 @@ static void set_palette(struct palette *pal)
 	cmap.blue = b;
 	cmap.transp = t;
 
-	EINTRLOOP(rs, ioctl(fb_handler, FBIOPUTCMAP, &cmap));
+	EINTRLOOP(rs, ioctl(fb_handle, FBIOPUTCMAP, &cmap));
 	if (rs==-1) {
 		/*internal("Cannot set palette\n")*/;
 	}
@@ -724,7 +795,7 @@ static void get_palette(struct palette *pal)
 	cmap.blue = b;
 	cmap.transp = t;
 
-	EINTRLOOP(rs, ioctl(fb_handler, FBIOGETCMAP, &cmap));
+	EINTRLOOP(rs, ioctl(fb_handle, FBIOGETCMAP, &cmap));
 	if (rs==-1) {
 		/*internal("Cannot get palette\n")*/;
 	}
@@ -732,9 +803,9 @@ static void get_palette(struct palette *pal)
 	for (i = 0; i < fb_palette_colors; i++)
 	{
 		/*printf("%d %d %d\n",r[i],g[i],b[i]);*/
-	        pal->red[i] = r[i];
-	        pal->green[i] = g[i];
-	        pal->blue[i] = b[i];
+		pal->red[i] = r[i];
+		pal->green[i] = g[i];
+		pal->blue[i] = b[i];
 	}
 
 	mem_free(r);mem_free(g);mem_free(b);mem_free(t);
@@ -742,54 +813,75 @@ static void get_palette(struct palette *pal)
 
 static void fb_clear_videoram(void)
 {
-	memset(fb_mem, 0, (border_top + fb_ysize + border_bottom) * fb_linesize);
-}
-
-static void sleep_a_little_bit(void)
-{
-	struct timeval tv = { 0, 20000 };
-	fd_set dummy;
 	int rs;
-	FD_ZERO(&dummy);
-	EINTRLOOP(rs, select(0, &dummy, &dummy, &dummy, &tv));
+	START_GR
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_FILLRECT_ACCELERATED) {
+		struct fb_fillrect f;
+		f.dx = 0;
+		f.dy = 0;
+		f.width = fb_xsize + border_left + border_right;
+		f.height = fb_ysize + border_top + border_bottom;
+		f.color = 0;
+		f.rop = ROP_COPY;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_FILLRECT_SYNC, &f));
+		if (rs < 0) {
+			error("fb_clear_videoram accel failed\n");
+			goto no_accel;
+		}
+	} else
+	no_accel:
+#endif
+	{
+		accel_sync();
+		memset(fb_mem, 0, (border_top + fb_ysize + border_bottom) * fb_linesize);
+		/*{
+			int size = (border_top + fb_ysize + border_bottom) * fb_linesize;
+			int pos;
+			for (pos = 0; pos < size; pos++) {
+				fb_mem[pos] = (unsigned char)pos;
+			}
+		}*/
+	}
+	END_GR
 }
 
-static void fb_switch_signal(void *data)
+static void fb_switch_signal_rel(void *data)
+{
+	int rs;
+	fb_active=0;
+	if (!in_gr_operation) {
+		accel_sync();
+		EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,1));
+	}
+}
+
+static void fb_switch_signal_acq(void *data)
 {
 	struct vt_stat st;
 	struct rect r;
-	int sign=(int)(unsigned long)data;
 	int rs;
 
-	switch(sign)
-	{
-		case SIG_REL: /* release */
-		fb_active=0;
-		if (!in_gr_operation)
-			EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,1));
-		break;
-
-		case SIG_ACQ: /* acq */
-		EINTRLOOP(rs, ioctl(TTY,VT_GETSTATE,&st));
-		if (rs) return;
-		if (st.v_active != fb_console) return;
-		fb_active=1;
-		EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,VT_ACKACQ));
-		/*
-		 * There is a race condition in Linux NVidia framebuffer driver
-		 * It still draws into a framebuffer here, so we have to sleep
-		 */
-		sleep_a_little_bit();
-		if (have_cmap && current_virtual_device)
-			set_palette(&global_pal);
-		r.x1=0;
-		r.y1=0;
-		r.x2=fb_xsize;
-		r.y2=fb_ysize;
-		if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
-		if (current_virtual_device) current_virtual_device->redraw_handler(current_virtual_device,&r);
-		break;
-	}
+	EINTRLOOP(rs, ioctl(TTY,VT_GETSTATE,&st));
+	if (rs) return;
+	if (st.v_active != fb_console) return;
+	INC_IN_GR
+	fb_active=1;
+	EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,VT_ACKACQ));
+	/*
+	 * There is a race condition in Linux NVidia framebuffer driver
+	 * It still draws into a framebuffer here, so we have to sleep
+	 */
+	portable_sleep(10);
+	if (have_cmap && current_virtual_device)
+		set_palette(&global_pal);
+	END_GR
+	r.x1=0;
+	r.y1=0;
+	r.x2=fb_xsize;
+	r.y2=fb_ysize;
+	if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
+	if (current_virtual_device) current_virtual_device->redraw_handler(current_virtual_device,&r);
 }
 
 
@@ -797,11 +889,22 @@ static unsigned char *fb_switch_init(void)
 {
 	int rs;
 
-	EINTRLOOP(rs, ioctl(TTY, VT_WAITACTIVE, fb_console));
-	install_signal_handler(SIG_REL, fb_switch_signal, (void*)SIG_REL, 1);
-	install_signal_handler(SIG_ACQ, fb_switch_signal, (void*)SIG_ACQ, 0);
+	INC_IN_GR
+
+	/* If we use threads, the signal handler may execute on a different
+	   thread. framebuf.c doesn't handle different-thread signals, so
+	   we must switch to synchronous signal handling when using threads */
+	install_signal_handler(SIG_REL, fb_switch_signal_rel, NULL,
+#ifndef EXEC_IN_THREADS
+		1
+#else
+		0
+#endif
+		);
+	install_signal_handler(SIG_ACQ, fb_switch_signal_acq, NULL, 0);
 	EINTRLOOP(rs, ioctl(TTY,VT_GETMODE, &vt_omode));
 	if (rs == -1) {
+		in_gr_operation--;
 		return stracpy(cast_uchar "Could not get VT mode.\n");
 	}
 	memcpy(&vt_mode, &vt_omode, sizeof(vt_mode));
@@ -813,15 +916,27 @@ static unsigned char *fb_switch_init(void)
 
 	EINTRLOOP(rs, ioctl(TTY,VT_SETMODE, &vt_mode));
 	if (rs == -1) {
+		in_gr_operation--;
 		return stracpy(cast_uchar "Could not set VT mode.\n");
 	}
+
+	EINTRLOOP(rs, ioctl(TTY, VT_WAITACTIVE, fb_console));
+	fb_active = 1;
+
 	return NULL;
 }
 
 static void fb_switch_shutdown(void)
 {
 	int rs;
+	if (in_gr_operation <= 0) internal("fb_switch_shutdown: in_gr_operation %d", in_gr_operation);
+	if (!fb_active && in_gr_operation == 1) {
+		EINTRLOOP(rs, ioctl(TTY,VT_RELDISP,1));
+	}
 	EINTRLOOP(rs, ioctl(TTY,VT_SETMODE, &vt_omode));
+	install_signal_handler(SIG_REL, (void (*)(void *))NULL, (void*)SIG_REL, 1);
+	install_signal_handler(SIG_ACQ, (void (*)(void *))NULL, (void*)SIG_ACQ, 0);
+	in_gr_operation--;
 }
 
 static void fb_shutdown_palette(void)
@@ -888,13 +1003,16 @@ static void fb_gpm_in(void *nic)
 	}
 #else
 	if (gev.dx || gev.dy) {
-		if (!(gev.type & gpm_smooth)) {
+		if (!((int)gev.type & gpm_smooth)) {
 			mouse_x += gev.dx * 8;
 			mouse_y += gev.dy * 8;
-		} else {
+		}
+#ifdef GPM_HAVE_SMOOTH
+		else {
 			mouse_x += gev.dx;
 			mouse_y += gev.dy;
 		}
+#endif
 	}
 #endif
 	ev.ev = EV_MOUSE;
@@ -903,7 +1021,7 @@ static void fb_gpm_in(void *nic)
 	if (mouse_x < 0) mouse_x = 0;
 	if (mouse_y < 0) mouse_y = 0;
 
-	if (!(gev.type & gpm_smooth) && (gev.dx || gev.dy)) {
+	if (!((int)gev.type & gpm_smooth) && (gev.dx || gev.dy)) {
 		mouse_x = (mouse_x + 8) / 8 * 8 - 4;
 		mouse_y = (mouse_y + 8) / 8 * 8 - 4;
 		if (mouse_x >= fb_xsize) mouse_x = fb_xsize - 1;
@@ -918,9 +1036,9 @@ static void fb_gpm_in(void *nic)
 	else if (gev.buttons & GPM_B_MIDDLE) ev.b = B_MIDDLE;
 	else if (gev.buttons & GPM_B_RIGHT) ev.b = B_RIGHT;
 	else ev.b = 0;
-	if (gev.type & GPM_DOWN) ev.b |= B_DOWN;
-	else if (gev.type & GPM_UP) ev.b |= B_UP;
-	else if (gev.type & GPM_DRAG) ev.b |= B_DRAG;
+	if ((int)gev.type & GPM_DOWN) ev.b |= B_DOWN;
+	else if ((int)gev.type & GPM_UP) ev.b |= B_UP;
+	else if ((int)gev.type & GPM_DRAG) ev.b |= B_DRAG;
 	else ev.b |= B_MOVE;
 
 #ifndef USE_GPM_DX
@@ -937,8 +1055,9 @@ static void fb_gpm_in(void *nic)
 		if (can_read(fb_hgpm)) goto again;
 	}
 
+	last_mouse_buttons = (int)ev.b;
 	if (!current_virtual_device) return;
-	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, ev.x, ev.y, ev.b);
+	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, ev.x, ev.y, (int)ev.b);
 	redraw_mouse();
 }
 
@@ -968,10 +1087,10 @@ static int handle_fb_mouse(void)
 	}
 	get_terminal_size(1, &fb_txt_xsize, &fb_txt_ysize);
 #endif
-	conn.eventMask = ~0;
+	conn.eventMask = (unsigned short)~0U;
 	conn.defaultMask = gpm_smooth;
 	conn.minMod = 0;
-	conn.maxMod = -1;
+	conn.maxMod = (unsigned short)~0U;
 	if ((fb_hgpm = Gpm_Open(&conn, 0)) < 0) {
 		unhandle_fb_mouse();
 		return -1;
@@ -1019,9 +1138,9 @@ static unsigned char seq_show_cursor[] = "\033[10000D\033[?25h";
 static void fb_print(unsigned char *str)
 {
 	int wr;
-	EINTRLOOP(wr, write(TTY, str, strlen(cast_const_char str)));
+	EINTRLOOP(wr, (int)write(TTY, str, strlen(cast_const_char str)));
 	if (wr <= 0)
-		EINTRLOOP(wr, write(1, str, strlen(cast_const_char str)));
+		EINTRLOOP(wr, (int)write(1, str, strlen(cast_const_char str)));
 }
 
 static void fb_hide_cursor(void)
@@ -1039,7 +1158,7 @@ static void fb_pan_display(void)
 	int rs;
 	vi.xoffset=0;
 	vi.yoffset=0;
-	EINTRLOOP(rs, ioctl(fb_handler, FBIOPAN_DISPLAY, &vi));
+	EINTRLOOP(rs, ioctl(fb_handle, FBIOPAN_DISPLAY, &vi));
 	/* don't check error */
 }
 
@@ -1048,6 +1167,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	unsigned char *e;
 	struct stat st;
 	int rs;
+	unsigned long ul;
 
 	TTY = 0;
 	EINTRLOOP(rs, ioctl(TTY,VT_GETMODE, &vt_omode));
@@ -1068,36 +1188,41 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	border_left = border_right = border_top = border_bottom = 0;
 	if (!param) param=cast_uchar "";
 	if (*param) {
-		if (*param < '0' || *param > '9')
-			{ bad_p:
-				if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
-				return stracpy(cast_uchar "-mode syntax is left_border[,top_border[,right_border[,bottom_border]]]\n"); }
-		border_left = strtoul(cast_const_char param, (char **)(void *)&param, 10);
-		if ((unsigned long)border_left > MAXINT / 10) goto bad_p;
+		if (*param < '0' || *param > '9') {
+			bad_p:
+			if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
+			return stracpy(cast_uchar "-mode syntax is left_border[,top_border[,right_border[,bottom_border]]]\n");
+		}
+		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		if (ul > MAXINT / 10) goto bad_p;
+		border_left = (int)ul;
 		if (*param == ',') param++;
 	} else {
 		border_left = 0;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_top = strtoul(cast_const_char param, (char **)(void *)&param, 10);
-		if ((unsigned long)border_top > MAXINT / 10) goto bad_p;
+		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		if (ul > MAXINT / 10) goto bad_p;
+		border_top = (int)ul;
 		if (*param == ',') param++;
 	} else {
 		border_top = border_left;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_right = strtoul(cast_const_char param, (char **)(void *)&param, 10);
-		if ((unsigned long)border_right > MAXINT / 10) goto bad_p;
+		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		if (ul > MAXINT / 10) goto bad_p;
+		border_right = (int)ul;
 		if (*param == ',') param++;
 	} else {
 		border_right = border_left;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_bottom = strtoul(cast_const_char param, (char **)(void *)&param, 10);
-		if ((unsigned long)border_bottom > MAXINT / 10) goto bad_p;
+		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		if (ul > MAXINT / 10) goto bad_p;
+		border_bottom = (int)ul;
 		if (*param == ',') param++;
 	} else {
 		border_bottom = border_top;
@@ -1110,7 +1235,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 		return stracpy(cast_uchar "Cannon stat stdin.\n");
 	}
 
-	fb_console = st.st_rdev & 0xff;
+	fb_console = (int)(st.st_rdev & 0xff);
 
 	fb_hide_cursor();
 
@@ -1120,30 +1245,30 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 		return e;
 	}
 
-	EINTRLOOP(fb_handler, open("/dev/fb0", O_RDWR));
-	if (fb_handler==-1) {
+	EINTRLOOP(fb_handle, open("/dev/fb0", O_RDWR));
+	if (fb_handle==-1) {
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
 		return stracpy(cast_uchar "Cannot open /dev/fb0.\n");
 	}
 
-	EINTRLOOP(rs, ioctl (fb_handler, FBIOGET_VSCREENINFO, &vi));
+	EINTRLOOP(rs, ioctl(fb_handle, FBIOGET_VSCREENINFO, &vi));
 	if (rs==-1)
 	{
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
 		return stracpy(cast_uchar "Cannot get FB VSCREENINFO.\n");
 	}
 
-	oldmode=vi;
+	/*oldmode=vi;*/
 
-	EINTRLOOP(rs, ioctl (fb_handler, FBIOGET_FSCREENINFO, &fi));
+	EINTRLOOP(rs, ioctl(fb_handle, FBIOGET_FSCREENINFO, &fi));
 	if (rs==-1)
 	{
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
@@ -1193,7 +1318,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 		break;
 
 		default:
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
@@ -1204,6 +1329,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	/* we must pan before setting palette */
 	fb_pan_display();
 
+	have_cmap = 0;
 	if (fi.visual==FB_VISUAL_PSEUDOCOLOR && fb_colors <= 0x1000000) /* set palette */
 	{
 		have_cmap=1;
@@ -1231,13 +1357,13 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 
 	if (init_virtual_devices(&fb_driver, NUMBER_OF_DEVICES)){
 		fb_shutdown_palette();
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
 		return stracpy(cast_uchar "Allocation of virtual devices failed.\n");
 	}
-	fb_kbd = handle_svgalib_keyboard((void (*)(void *, unsigned char *, int))fb_key_in);
+	fb_kbd = handle_svgalib_keyboard(fb_key_in);
 
 	/* Mikulas: nechodi to na sparcu */
 	if (fb_mem_size < (unsigned)((border_top + fb_ysize + border_bottom) * fb_linesize))
@@ -1245,7 +1371,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 		fb_shutdown_palette();
 		svgalib_free_trm(fb_kbd);
 		shutdown_virtual_devices();
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
@@ -1256,12 +1382,29 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 		fb_shutdown_palette();
 		svgalib_free_trm(fb_kbd);
 		shutdown_virtual_devices();
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
 		return stracpy(cast_uchar "Non-standard pixel format.\n");
 	}
+
+	fb_driver.flags |= GD_DONT_USE_SCROLL;
+#ifdef USE_FB_ACCEL
+	need_accel_sync = 0;
+	EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_SUPPORT));
+	if (rs < 0) {
+		accel_flags = 0;
+		/*debug("accel not supported");*/
+	} else {
+		accel_flags = rs;
+		/*debug("accel supported, flags %x", accel_flags);*/
+	}
+	if (fb_bits_pp != 8)
+		accel_flags &= ~(FB_ACCEL_FILLRECT_SUPPORTED | FB_ACCEL_FILLRECT_ACCELERATED);
+	if (accel_flags & FB_ACCEL_COPYAREA_ACCELERATED)
+		fb_driver.flags &= ~GD_DONT_USE_SCROLL;
+#endif
 
 	/*
 	 * Some framebuffer implementations (for example Mach64) on Sparc64 hate
@@ -1271,17 +1414,17 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	 */
 	fb_mapped_size = (border_top + fb_ysize + border_bottom) * fb_linesize;
 retry1:
-	if ((fb_mem=mmap(0,fb_mapped_size,PROT_READ|PROT_WRITE,MAP_SHARED,fb_handler,0))==MAP_FAILED) {
+	if ((fb_mem=mmap(0,fb_mapped_size,PROT_READ|PROT_WRITE,MAP_SHARED,fb_handle,0))==MAP_FAILED) {
 		if (errno == EINTR) goto retry1;
 		fb_mapped_size = fb_mem_size;
 retry2:
-		if ((fb_mem=mmap(0,fb_mapped_size,PROT_READ|PROT_WRITE,MAP_SHARED,fb_handler,0))==MAP_FAILED) {
+		if ((fb_mem=mmap(0,fb_mapped_size,PROT_READ|PROT_WRITE,MAP_SHARED,fb_handle,0))==MAP_FAILED) {
 			if (errno == EINTR) goto retry2;
 			fb_shutdown_palette();
 			svgalib_free_trm(fb_kbd);
 			shutdown_virtual_devices();
 
-			EINTRLOOP(rs, close(fb_handler));
+			EINTRLOOP(rs, close(fb_handle));
 			fb_switch_shutdown();
 			if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 			fb_show_cursor();
@@ -1303,13 +1446,12 @@ retry2:
 		svgalib_free_trm(fb_kbd);
 		shutdown_virtual_devices();
 
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
 		return stracpy(cast_uchar "Unknown bit format.\n");
 	}
-	/*fb_switch_init();*/
 	install_signal_handler(SIGINT, (void (*)(void *))fb_ctrl_c, fb_kbd, 0);
 
 	/* mouse */
@@ -1323,6 +1465,7 @@ retry2:
 	mouse_graphics_device=fb_driver.init_device();
 	virtual_devices[0] = NULL;
 	global_mouse_hidden=1;
+	last_mouse_buttons = B_MOVE;
 	if (handle_fb_mouse()) {
 		fb_driver.shutdown_device(mouse_graphics_device);
 		mem_free(mouse_buffer);
@@ -1332,7 +1475,7 @@ retry2:
 		svgalib_free_trm(fb_kbd);
 		shutdown_virtual_devices();
 
-		EINTRLOOP(rs, close(fb_handler));
+		EINTRLOOP(rs, close(fb_handle));
 		fb_switch_shutdown();
 		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		fb_show_cursor();
@@ -1342,6 +1485,9 @@ retry2:
 	if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
 
 	show_mouse();
+
+	END_GR
+
 	return NULL;
 }
 
@@ -1353,15 +1499,13 @@ static void fb_shutdown_driver(void)
 	mem_free(new_background_buffer);
 	fb_driver.shutdown_device(mouse_graphics_device);
 	unhandle_fb_mouse();
-	in_gr_operation++;
+	INC_IN_GR
 	if (fb_active) {
 		fb_clear_videoram();
-		EINTRLOOP(rs, ioctl (fb_handler, FBIOPUT_VSCREENINFO, &oldmode));
+		/*EINTRLOOP(rs, ioctl(fb_handle, FBIOPUT_VSCREENINFO, &oldmode));*/
 	}
-	END_GR;
 	fb_shutdown_palette();
-	install_signal_handler(SIGINT, (void (*)(void *))NULL, NULL, 0);
-	EINTRLOOP(rs, close(fb_handler));
+	EINTRLOOP(rs, close(fb_handle));
 	EINTRLOOP(rs, munmap(fb_mem,fb_mapped_size));
 	shutdown_virtual_devices();
 	fb_switch_shutdown();
@@ -1369,12 +1513,15 @@ static void fb_shutdown_driver(void)
 	if(fb_driver_param) mem_free(fb_driver_param);
 	/* show cursor */
 	fb_show_cursor();
+	install_signal_handler(SIGINT, (void (*)(void *))NULL, NULL, 0);
+
+	if (in_gr_operation) internal("fb_shutdown_driver: in_gr_operation %d", in_gr_operation);
 }
 
 
 static unsigned char *fb_get_driver_param(void)
 {
-        return fb_driver_param;
+	return fb_driver_param;
 }
 
 
@@ -1392,26 +1539,6 @@ static int fb_get_empty_bitmap(struct bitmap *dest)
 	return 0;
 }
 
-/* Return value:        0 alloced on heap
- *                      1 alloced in vidram
- *                      2 alloced in X server shm
- */
-/*
-static int fb_get_filled_bitmap(struct bitmap *dest, long color)
-{
-	int n;
-
-	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y) overalloc();
-	if ((unsigned)dest->x * (unsigned)dest->y > MAXINT / fb_pixelsize) overalloc();
-	n=dest->x*dest->y*fb_pixelsize;
-	dest->data=mem_alloc(n);
-	pixel_set(dest->data,n,&color);
-	dest->skip=dest->x*fb_pixelsize;
-	dest->flags=0;
-	return 0;
-}
-*/
-
 static void fb_register_bitmap(struct bitmap *bmp)
 {
 }
@@ -1423,13 +1550,12 @@ static void fb_unregister_bitmap(struct bitmap *bmp)
 
 static void *fb_prepare_strip(struct bitmap *bmp, int top, int lines)
 {
-	return ((char *)bmp->data)+bmp->skip*top;
+	return ((unsigned char *)bmp->data) + bmp->skip * top;
 }
 
 
 static void fb_commit_strip(struct bitmap *bmp, int top, int lines)
 {
-	return;
 }
 
 
@@ -1439,6 +1565,8 @@ static void fb_draw_bitmap(struct graphics_device *dev,struct bitmap* hndl, int 
 	int rs;
 
 	CLIP_PREFACE
+
+	accel_sync();
 
 	scr_start=fb_vmem+y*fb_linesize+x*fb_pixelsize;
 	for(;ys;ys--){
@@ -1451,26 +1579,12 @@ static void fb_draw_bitmap(struct graphics_device *dev,struct bitmap* hndl, int 
 }
 
 
-#if 0
-static void fb_draw_bitmaps(struct graphics_device *dev, struct bitmap **hndls, int n, int x, int y)
+#ifdef USE_FB_ACCEL
+static inline unsigned fb_accel_color(void *ptr)
 {
-	TEST_INACTIVITY
-
-	if (x>=fb_xsize||y>fb_ysize) return;
-	while(x+(*hndls)->x<=0&&n){
-		x+=(*hndls)->x;
-		n--;
-		hndls++;
-	}
-	while(n&&x<=fb_xsize){
-		fb_draw_bitmap(dev, *hndls, x, y);
-		x+=(*hndls)->x;
-		n--;
-		hndls++;
-	}
+	return *(unsigned char *)ptr;
 }
 #endif
-
 
 
 static void fb_fill_area(struct graphics_device *dev, int left, int top, int right, int bottom, long color)
@@ -1481,10 +1595,32 @@ static void fb_fill_area(struct graphics_device *dev, int left, int top, int rig
 
 	FILL_CLIP_PREFACE
 
-	dest=fb_vmem+top*fb_linesize+left*fb_pixelsize;
-	for (y=bottom-top;y;y--){
-		pixel_set(dest,(right-left)*fb_pixelsize,&color);
-		dest+=fb_linesize;
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_FILLRECT_ACCELERATED) {
+		struct fb_fillrect f;
+		f.dx = left + border_left;
+		f.dy = top + border_top;
+		f.width = right - left;
+		f.height = bottom - top;
+		f.color = fb_accel_color(&color);
+		f.rop = ROP_COPY;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_FILLRECT, &f));
+		if (rs < 0) {
+			error("fill_area accel failed\n");
+			goto no_accel;
+		}
+		if (accel_flags & FB_ACCEL_SYNC_NEEDED)
+			need_accel_sync = 1;
+	} else
+		no_accel:
+#endif
+	{
+		accel_sync();
+		dest=fb_vmem+top*fb_linesize+left*fb_pixelsize;
+		for (y=bottom-top;y;y--){
+			pixel_set(dest,(right-left)*fb_pixelsize,&color);
+			dest+=fb_linesize;
+		}
 	}
 	END_MOUSE
 	END_GR
@@ -1498,8 +1634,30 @@ static void fb_draw_hline(struct graphics_device *dev, int left, int y, int righ
 
 	HLINE_CLIP_PREFACE
 
-	dest=fb_vmem+y*fb_linesize+left*fb_pixelsize;
-	pixel_set(dest,(right-left)*fb_pixelsize,&color);
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_FILLRECT_ACCELERATED) {
+		struct fb_fillrect f;
+		f.dx = left + border_left;
+		f.dy = y + border_top;
+		f.width = right - left;
+		f.height = 1;
+		f.color = fb_accel_color(&color);
+		f.rop = ROP_COPY;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_FILLRECT, &f));
+		if (rs < 0) {
+			error("draw_hline accel failed\n");
+			goto no_accel;
+		}
+		if (accel_flags & FB_ACCEL_SYNC_NEEDED)
+			need_accel_sync = 1;
+	} else
+		no_accel:
+#endif
+	{
+		accel_sync();
+		dest=fb_vmem+y*fb_linesize+left*fb_pixelsize;
+		pixel_set(dest,(right-left)*fb_pixelsize,&color);
+	}
 	END_MOUSE
 	END_GR
 }
@@ -1513,10 +1671,32 @@ static void fb_draw_vline(struct graphics_device *dev, int x, int top, int botto
 
 	VLINE_CLIP_PREFACE
 
-	dest=fb_vmem+top*fb_linesize+x*fb_pixelsize;
-	for (y=(bottom-top);y;y--){
-		memcpy(dest,&color,fb_pixelsize);
-		dest+=fb_linesize;
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_FILLRECT_ACCELERATED) {
+		struct fb_fillrect f;
+		f.dx = x + border_left;
+		f.dy = top + border_top;
+		f.width = 1;
+		f.height = bottom - top;
+		f.color = fb_accel_color(&color);
+		f.rop = ROP_COPY;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_FILLRECT, &f));
+		if (rs < 0) {
+			error("draw_vline accel failed\n");
+			goto no_accel;
+		}
+		if (accel_flags & FB_ACCEL_SYNC_NEEDED)
+			need_accel_sync = 1;
+	} else
+		no_accel:
+#endif
+	{
+		accel_sync();
+		dest=fb_vmem+top*fb_linesize+x*fb_pixelsize;
+		for (y=(bottom-top);y;y--){
+			memcpy(dest,&color,fb_pixelsize);
+			dest+=fb_linesize;
+		}
 	}
 	END_MOUSE
 	END_GR
@@ -1532,23 +1712,51 @@ static int fb_hscroll(struct graphics_device *dev, struct rect_set **ignore, int
 
 	HSCROLL_CLIP_PREFACE
 
-	if (sc>0){
-		len=(dev->clip.x2-dev->clip.x1-sc)*fb_pixelsize;
-		src=fb_vmem+fb_linesize*dev->clip.y1+dev->clip.x1*fb_pixelsize;
-		dest=src+sc*fb_pixelsize;
-		for (y=dev->clip.y2-dev->clip.y1;y;y--){
-			memmove(dest,src,len);
-			dest+=fb_linesize;
-			src+=fb_linesize;
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_COPYAREA_ACCELERATED) {
+		struct fb_copyarea f;
+		f.sy = dev->clip.y1 + border_top;
+		f.height = dev->clip.y2 - dev->clip.y1;
+		f.dy = dev->clip.y1 + border_top;
+		if (sc > 0) {
+			f.sx = dev->clip.x1 + border_left;
+			f.width = dev->clip.x2 - dev->clip.x1 - sc;
+			f.dx = dev->clip.x1 + sc + border_left;
+		} else {
+			f.sx = dev->clip.x1 - sc + border_left;
+			f.width = dev->clip.x2 - dev->clip.x1 + sc;
+			f.dx = dev->clip.x1 + border_left;
 		}
-	}else{
-		len=(dev->clip.x2-dev->clip.x1+sc)*fb_pixelsize;
-		dest=fb_vmem+fb_linesize*dev->clip.y1+dev->clip.x1*fb_pixelsize;
-		src=dest-sc*fb_pixelsize;
-		for (y=dev->clip.y2-dev->clip.y1;y;y--){
-			memmove(dest,src,len);
-			dest+=fb_linesize;
-			src+=fb_linesize;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_COPYAREA, &f));
+		if (rs < 0) {
+			error("hscroll accel failed\n");
+			goto no_accel;
+		}
+		if (accel_flags & FB_ACCEL_SYNC_NEEDED)
+			need_accel_sync = 1;
+	} else
+		no_accel:
+#endif
+	{
+		accel_sync();
+		if (sc>0){
+			len=(dev->clip.x2-dev->clip.x1-sc)*fb_pixelsize;
+			src=fb_vmem+fb_linesize*dev->clip.y1+dev->clip.x1*fb_pixelsize;
+			dest=src+sc*fb_pixelsize;
+			for (y=dev->clip.y2-dev->clip.y1;y;y--){
+				memmove(dest,src,len);
+				dest+=fb_linesize;
+				src+=fb_linesize;
+			}
+		}else{
+			len=(dev->clip.x2-dev->clip.x1+sc)*fb_pixelsize;
+			dest=fb_vmem+fb_linesize*dev->clip.y1+dev->clip.x1*fb_pixelsize;
+			src=dest-sc*fb_pixelsize;
+			for (y=dev->clip.y2-dev->clip.y1;y;y--){
+				memmove(dest,src,len);
+				dest+=fb_linesize;
+				src+=fb_linesize;
+			}
 		}
 	}
 	END_MOUSE
@@ -1566,24 +1774,52 @@ static int fb_vscroll(struct graphics_device *dev, struct rect_set **ignore, int
 
 	VSCROLL_CLIP_PREFACE
 
-	len=(dev->clip.x2-dev->clip.x1)*fb_pixelsize;
-	if (sc>0){
-		/* Down */
-		dest=fb_vmem+(dev->clip.y2-1)*fb_linesize+dev->clip.x1*fb_pixelsize;
-		src=dest-fb_linesize*sc;
-		for (y=dev->clip.y2-dev->clip.y1-sc;y;y--){
-			memcpy(dest,src,len);
-			dest-=fb_linesize;
-			src-=fb_linesize;
+#ifdef USE_FB_ACCEL
+	if (accel_flags & FB_ACCEL_COPYAREA_ACCELERATED) {
+		struct fb_copyarea f;
+		f.sx = dev->clip.x1 + border_left;
+		f.width = dev->clip.x2 - dev->clip.x1;
+		f.dx = dev->clip.x1 + border_left;
+		if (sc > 0) {
+			f.sy = dev->clip.y1 + border_top;
+			f.height = dev->clip.y2 - dev->clip.y1 - sc;
+			f.dy = dev->clip.y1 + sc + border_top;
+		} else {
+			f.sy = dev->clip.y1 - sc + border_top;
+			f.height = dev->clip.y2 - dev->clip.y1 + sc;
+			f.dy = dev->clip.y1 + border_top;
 		}
-	}else{
-		/* Up */
-		dest=fb_vmem+dev->clip.y1*fb_linesize+dev->clip.x1*fb_pixelsize;
-		src=dest-fb_linesize*sc;
-		for (y=dev->clip.y2-dev->clip.y1+sc;y;y--){
-			memcpy(dest,src,len);
-			dest+=fb_linesize;
-			src+=fb_linesize;
+		EINTRLOOP(rs, ioctl(fb_handle, FBIO_ACCEL_COPYAREA, &f));
+		if (rs < 0) {
+			error("vscroll accel failed\n");
+			goto no_accel;
+		}
+		if (accel_flags & FB_ACCEL_SYNC_NEEDED)
+			need_accel_sync = 1;
+	} else
+		no_accel:
+#endif
+	{
+		accel_sync();
+		len=(dev->clip.x2-dev->clip.x1)*fb_pixelsize;
+		if (sc>0){
+			/* Down */
+			dest=fb_vmem+(dev->clip.y2-1)*fb_linesize+dev->clip.x1*fb_pixelsize;
+			src=dest-fb_linesize*sc;
+			for (y=dev->clip.y2-dev->clip.y1-sc;y;y--){
+				memcpy(dest,src,len);
+				dest-=fb_linesize;
+				src-=fb_linesize;
+			}
+		}else{
+			/* Up */
+			dest=fb_vmem+dev->clip.y1*fb_linesize+dev->clip.x1*fb_pixelsize;
+			src=dest-fb_linesize*sc;
+			for (y=dev->clip.y2-dev->clip.y1+sc;y;y--){
+				memcpy(dest,src,len);
+				dest+=fb_linesize;
+				src+=fb_linesize;
+			}
 		}
 	}
 	END_MOUSE
@@ -1592,30 +1828,17 @@ static int fb_vscroll(struct graphics_device *dev, struct rect_set **ignore, int
 }
 
 
-static void fb_set_clip_area(struct graphics_device *dev, struct rect *r)
-{
-	memcpy(&dev->clip, r, sizeof(struct rect));
-	if (dev->clip.x1>=dev->clip.x2||dev->clip.y2<=dev->clip.y1||dev->clip.y2<=0||dev->clip.x2<=0||dev->clip.x1>=fb_xsize
-			||dev->clip.y1>=fb_ysize){
-		/* Empty region */
-		dev->clip.x1=dev->clip.x2=dev->clip.y1=dev->clip.y2=0;
-	}else{
-		if (dev->clip.x1<0) dev->clip.x1=0;
-		if (dev->clip.x2>fb_xsize) dev->clip.x2=fb_xsize;
-		if (dev->clip.y1<0) dev->clip.y1=0;
-		if (dev->clip.y2>fb_ysize) dev->clip.y2=fb_ysize;
-	}
-}
-
 static int fb_block(struct graphics_device *dev)
 {
 	if (fb_old_vd) return 1;
+	INC_IN_GR
+	if (fb_active) accel_sync();
 	fb_block_dev = dev;
 	unhandle_fb_mouse();
 	fb_old_vd = current_virtual_device;
 	current_virtual_device=NULL;
 	svgalib_block_itrm(fb_kbd);
-	if (have_cmap) set_palette(&old_palette);
+	if (have_cmap && fb_active) set_palette(&old_palette);
 	fb_switch_shutdown();
 	fb_show_cursor();
 	fb_print(cast_uchar "\n");
@@ -1624,18 +1847,24 @@ static int fb_block(struct graphics_device *dev)
 
 static int fb_unblock(struct graphics_device *dev)
 {
-	if (current_virtual_device) {
-		return 0;
-	}
+	int rs;
+	unsigned char *e;
+	if (current_virtual_device) return 0;
 	if (dev != fb_block_dev) return -2;
 	if (svgalib_unblock_itrm(fb_kbd)) return -1;
-	fb_switch_init();
+	e = fb_switch_init();
+	if (e) {
+		fatal_exit("fb_switch_init failed: %s", e);
+	}
 	fb_hide_cursor();
 	fb_pan_display();
 	current_virtual_device = fb_old_vd;
 	fb_old_vd = NULL;
 	if (have_cmap) set_palette(&global_pal);
-	handle_fb_mouse();
+	if (handle_fb_mouse()) {
+		fatal_exit("Cannot open GPM mouse.");
+	}
+	END_GR
 	if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
 	if (current_virtual_device) current_virtual_device->redraw_handler(current_virtual_device
 			,&current_virtual_device->size);
@@ -1649,22 +1878,21 @@ struct graphics_driver fb_driver={
 	init_virtual_device,
 	shutdown_virtual_device,
 	fb_shutdown_driver,
+	dummy_emergency_shutdown,
 	fb_get_driver_param,
 	fb_get_empty_bitmap,
-	/*fb_get_filled_bitmap,*/
 	fb_register_bitmap,
 	fb_prepare_strip,
 	fb_commit_strip,
 	fb_unregister_bitmap,
 	fb_draw_bitmap,
-	/*fb_draw_bitmaps,*/
 	(long (*)(int))NULL,	/* fb_get_color */
 	fb_fill_area,
 	fb_draw_hline,
 	fb_draw_vline,
 	fb_hscroll,
 	fb_vscroll,
-	fb_set_clip_area,
+	generic_set_clip_area,
 	fb_block,
 	fb_unblock,
 	(void (*)(struct graphics_device *, unsigned char *))NULL, /* set_title */
@@ -1673,7 +1901,7 @@ struct graphics_driver fb_driver={
 	(unsigned char *(*)(void))NULL, /* get_clipboard_text */
 	0,				/* depth (filled in fb_init_driver function) */
 	0, 0,				/* size (in X is empty) */
-	GD_DONT_USE_SCROLL|GD_NEED_CODEPAGE,		/* flags */
+	GD_NEED_CODEPAGE,		/* flags */
 	0,				/* codepage */
 	NULL,				/* shell */
 };
