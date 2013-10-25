@@ -1,9 +1,23 @@
+links2 (2.8-1ubuntu1) trusty; urgency=low
+
+  * Resynchronise with Debian.  Remaining changes:
+    - Build-depend on libtiff-dev rather than libtiff4-dev.
+
+ -- Colin Watson <cjwatson@ubuntu.com>  Fri, 25 Oct 2013 12:19:22 +0100
+
 links2 (2.8-1) unstable; urgency=low
 
   * New upstream release
     + Refresh patches
 
  -- Axel Beckert <abe@debian.org>  Thu, 26 Sep 2013 01:02:11 +0200
+
+links2 (2.7-2ubuntu1) saucy; urgency=low
+
+  * Resynchronise with Debian (LP: #234717).  Remaining changes:
+    - Build-depend on libtiff-dev rather than libtiff4-dev.
+
+ -- Colin Watson <cjwatson@ubuntu.com>  Thu, 06 Jun 2013 16:40:35 +0100
 
 links2 (2.7-2) unstable; urgency=low
 
@@ -29,6 +43,12 @@ links2 (2.7-2) unstable; urgency=low
   * Apply wrap-and-sort
 
  -- Axel Beckert <abe@debian.org>  Thu, 06 Jun 2013 00:55:55 +0200
+
+links2 (2.7-1ubuntu1) quantal; urgency=low
+
+  * Build-depend on libtiff-dev rather than libtiff4-dev.
+
+ -- Colin Watson <cjwatson@ubuntu.com>  Sun, 09 Sep 2012 09:30:02 +0100
 
 links2 (2.7-1) unstable; urgency=low
 
