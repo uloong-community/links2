@@ -2521,7 +2521,7 @@ unsigned char *links_xterm(void)
 #ifdef OPENVMS
 		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
 #else
-		xterm = cast_uchar "xterm -e";
+		xterm = cast_uchar "x-terminal-emulator -e";
 #endif
 	}
 	return xterm;
