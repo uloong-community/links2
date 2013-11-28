@@ -1561,6 +1561,10 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 void add_to_rect_sets(struct rect_set ***s, int *n, struct rect *r)
 {
 	int i, j;
+	if (r->y1 < 0 || r->y2 < 0) {
+		error((unsigned char *)"add_to_cell_sets: integer overflow: %d, %d", r->y1, r->y2);
+		fatal_tty_exit();
+	}
 	for (i = r->y1 >> RECT_BOUND_BITS; i <= (r->y2 - 1) >> RECT_BOUND_BITS; i++) {
 		if (i >= *n) {
 			struct rect_set **ns;
