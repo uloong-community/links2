@@ -1,3 +1,9 @@
+links2 (2.7-1+deb7u1) wheezy-security; urgency=high
+
+  * Add patch against integer overflow in graphics mode (CVE-2013-6050)
+
+ -- Axel Beckert <abe@debian.org>  Thu, 28 Nov 2013 16:42:44 +0100
+
 links2 (2.7-1) unstable; urgency=low
 
   * New upstream release
