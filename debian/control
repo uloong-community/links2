@@ -8,17 +8,17 @@ Build-Depends: autotools-dev,
                libbz2-dev,
                libdirectfb-dev,
                libgpm-dev [linux-any],
-               libjpeg8-dev | libjpeg-dev,
+               libjpeg-dev,
                liblzma-dev,
-               libpng12-dev | libpng-dev,
+               libpng-dev,
                libsdl1.2-dev,
                libssl-dev,
-               libtiff4-dev,
+               libtiff-dev,
                libx11-dev,
                libxau-dev,
                libxdmcp-dev,
                libxt-dev
-Standards-Version: 3.9.4
+Standards-Version: 3.9.5
 Homepage: http://links.twibright.com/
 Vcs-Browser: http://anonscm.debian.org/gitweb/?p=collab-maint/links2.git
 Vcs-Git: git://anonscm.debian.org/collab-maint/links2.git

@@ -1,7 +1,18 @@
+links2 (2.8-2) unstable; urgency=medium
+
+  * Build-depend on unversioned graphics format library (virtual) packages
+    only (Closes: #724921, #662420)
+  * Enable parallel building
+  * Add CVE id to previous changelog entry.
+  * Bump Standard-Version to 3.9.5 (no changes)
+
+ -- Axel Beckert <abe@debian.org>  Wed, 28 May 2014 00:54:58 +0200
+
 links2 (2.8-1) unstable; urgency=low
 
   * New upstream release
     + Refresh patches
+    + Fixes integer overflow in graphics mode (CVE-2013-6050)
 
  -- Axel Beckert <abe@debian.org>  Thu, 26 Sep 2013 01:02:11 +0200
 
