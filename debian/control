@@ -18,9 +18,9 @@ Build-Depends: autotools-dev,
                libxau-dev,
                libxdmcp-dev,
                libxt-dev
-Standards-Version: 3.9.5
+Standards-Version: 3.9.6
 Homepage: http://links.twibright.com/
-Vcs-Browser: http://anonscm.debian.org/gitweb/?p=collab-maint/links2.git
+Vcs-Browser: https://anonscm.debian.org/cgit/collab-maint/links2.git
 Vcs-Git: git://anonscm.debian.org/collab-maint/links2.git
 
 Package: links2
@@ -28,6 +28,7 @@ Architecture: any
 Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}
+Recommends: xterm | x-terminal-emulator
 Description: Web browser running in both graphics and text mode
  Links is a graphics and text mode WWW browser, similar to Lynx. It displays
  tables, frames, downloads on background, uses HTTP/1.1 keepalive connections.

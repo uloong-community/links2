@@ -3,6 +3,11 @@
 # Uncomment this to turn on verbose mode.
 #export DH_VERBOSE=1
 
+# configure seem to fail to add this since 2.9
+ifeq ($(shell dpkg-architecture -qDEB_TARGET_ARCH_OS),linux)
+export DEB_LDFLAGS_MAINT_APPEND=-lpthread
+endif
+
 %:
 	dh $@ --parallel --with autotools-dev
 
@@ -20,3 +25,5 @@ override_dh_auto_install:
 #	build the textmode only version
 	dh_auto_configure -- --without-svgalib --without-x --without-fb --without-directfb --without-libjpeg --without-libtiff
 	dh_auto_install
+	# Fix "links2" occurrences in links' man-page, see #602228
+	sed -z -e 's/\([^.]\)\(links\)2/\1\2/gi;s/\\f3-g\\f1.*\\f3-force-html\\f1/\\f3-force-html\\f1/' -i $(CURDIR)/debian/tmp/usr/share/man/man1/links.1
