@@ -38,8 +38,8 @@
 					"http://links.twibright.com/index_cz.php":\
 					"http://links.twibright.com/")
 #define LINKS_CALIBRATION_URL		(!strcmp(cast_const_char language_name(current_language),"Czech") || !strcmp(cast_const_char language_name(current_language),"Slovak")?\
-					"http://links.twibright.com/kalibrace.html":\
-					"http://links.twibright.com/calibration.html")
+					"file:///usr/share/links2/kalibrace.html":\
+					"file:///usr/share/links2/calibration.html")
 
 #define LINKS_SOCK_NAME			"socket"
 #define LINKS_PORT			23755
@@ -47,6 +47,10 @@
 #define AF_UNIX_SOCKET_TIMEOUT		2
 
 #define FG_POLL_TIME			500
+
+#define HEAPMIN_FACTOR			100
+#define HEAPMIN_INTERVAL		10000
+#define MALLOC_TRIM_INTERVAL		300000
 
 #define DNS_TIMEOUT			3600000UL
 

@@ -2,8 +2,8 @@ Fixes misspelling of "Windows" in codepage list (LP: #649796)
 
 Index: links2/Unicode/cp1250.cp
 ===================================================================
---- links2.orig/Unicode/cp1250.cp	2011-08-19 00:25:46.000000000 +0200
-+++ links2/Unicode/cp1250.cp	2011-08-19 00:26:14.000000000 +0200
+--- links2.orig/Unicode/cp1250.cp	2014-12-27 13:08:14.874763501 +0100
++++ links2/Unicode/cp1250.cp	2014-12-27 13:08:14.874763501 +0100
 @@ -1,4 +1,4 @@
 -Window$ 1250 (Central European)
 +Windows 1250 (Central European)
@@ -12,8 +12,8 @@ Index: links2/Unicode/cp1250.cp
  #    Name:     cp1250 to Unicode table
 Index: links2/Unicode/cp1251.cp
 ===================================================================
---- links2.orig/Unicode/cp1251.cp	2011-08-19 00:25:46.000000000 +0200
-+++ links2/Unicode/cp1251.cp	2011-08-19 00:26:14.000000000 +0200
+--- links2.orig/Unicode/cp1251.cp	2014-12-27 13:08:14.874763501 +0100
++++ links2/Unicode/cp1251.cp	2014-12-27 13:08:14.874763501 +0100
 @@ -1,4 +1,4 @@
 -Window$ 1251 (Cyrillic)
 +Windows 1251 (Cyrillic)
@@ -22,8 +22,8 @@ Index: links2/Unicode/cp1251.cp
  0x20	0x0020	# SPACE
 Index: links2/Unicode/cp1252.cp
 ===================================================================
---- links2.orig/Unicode/cp1252.cp	2011-08-19 00:25:46.000000000 +0200
-+++ links2/Unicode/cp1252.cp	2011-08-19 00:26:14.000000000 +0200
+--- links2.orig/Unicode/cp1252.cp	2014-12-27 13:08:14.874763501 +0100
++++ links2/Unicode/cp1252.cp	2014-12-27 13:08:14.874763501 +0100
 @@ -1,4 +1,4 @@
 -Window$ 1252 (Western European)
 +Windows 1252 (Western European)
@@ -32,8 +32,8 @@ Index: links2/Unicode/cp1252.cp
  0x00	0x0000	#NULL
 Index: links2/Unicode/cp1256.cp
 ===================================================================
---- links2.orig/Unicode/cp1256.cp	2011-08-19 00:25:46.000000000 +0200
-+++ links2/Unicode/cp1256.cp	2011-08-19 00:26:14.000000000 +0200
+--- links2.orig/Unicode/cp1256.cp	2014-12-27 13:08:14.874763501 +0100
++++ links2/Unicode/cp1256.cp	2014-12-27 13:08:14.874763501 +0100
 @@ -1,4 +1,4 @@
 -Window$ 1256 (Arabic)
 +Windows 1256 (Arabic)
@@ -42,8 +42,8 @@ Index: links2/Unicode/cp1256.cp
  #    Name:     cp1256 to Unicode table
 Index: links2/Unicode/cp1257.cp
 ===================================================================
---- links2.orig/Unicode/cp1257.cp	2011-08-19 00:25:46.000000000 +0200
-+++ links2/Unicode/cp1257.cp	2011-08-19 00:26:21.000000000 +0200
+--- links2.orig/Unicode/cp1257.cp	2014-12-27 13:08:14.874763501 +0100
++++ links2/Unicode/cp1257.cp	2014-12-27 13:08:14.874763501 +0100
 @@ -1,4 +1,4 @@
 -Window$ 1257 (Baltic)
 +Windows 1257 (Baltic)
@@ -52,9 +52,9 @@ Index: links2/Unicode/cp1257.cp
  #    Name:     cp1257 to Unicode table
 Index: links2/codepage.inc
 ===================================================================
---- links2.orig/codepage.inc	2011-08-19 00:25:46.000000000 +0200
-+++ links2/codepage.inc	2011-08-19 00:26:14.000000000 +0200
-@@ -4287,11 +4287,11 @@
+--- links2.orig/codepage.inc	2014-12-27 13:08:14.874763501 +0100
++++ links2/codepage.inc	2014-12-27 13:08:14.874763501 +0100
+@@ -3903,11 +3903,11 @@
  	{ "ISO 8859-14 (Celtic)", aliases_8859_14, table_8859_14 },
  	{ "ISO 8859-15 (Western European)", aliases_8859_15, table_8859_15 },
  	{ "ISO 8859-16 (Romainian)", aliases_8859_16, table_8859_16 },

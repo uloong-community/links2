@@ -2,8 +2,8 @@ Rename links to links2
 
 Index: links2/mailcap.pl
 ===================================================================
---- links2.orig/mailcap.pl	2012-09-16 15:39:40.000000000 +0200
-+++ links2/mailcap.pl	2013-09-26 00:30:36.192679606 +0200
+--- links2.orig/mailcap.pl	2014-12-27 13:07:53.323044674 +0100
++++ links2/mailcap.pl	2014-12-27 13:07:53.319044726 +0100
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -15,9 +15,9 @@ Index: links2/mailcap.pl
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 Index: links2/default.c
 ===================================================================
---- links2.orig/default.c	2013-09-26 00:18:14.000000000 +0200
-+++ links2/default.c	2013-09-26 00:30:36.192679606 +0200
-@@ -729,16 +729,16 @@
+--- links2.orig/default.c	2014-12-27 13:07:53.323044674 +0100
++++ links2/default.c	2014-12-27 13:07:53.319044726 +0100
+@@ -744,16 +744,16 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
@@ -37,7 +37,7 @@ Index: links2/default.c
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
  #ifdef HAVE_MKDIR
-@@ -765,7 +765,7 @@
+@@ -780,7 +780,7 @@
  #ifdef DOS
  	add_to_strn(&home_links, cast_uchar "links.cfg");
  #else
@@ -46,7 +46,7 @@ Index: links2/default.c
  #endif
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
-@@ -809,7 +809,7 @@
+@@ -824,7 +824,7 @@
  	get_compiler_name();
  	links_home = get_home(&first_use);
  	if (!links_home) {
@@ -57,8 +57,8 @@ Index: links2/default.c
  	}
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2013-09-26 00:18:14.000000000 +0200
-+++ links2/links.1	2013-09-26 00:30:36.192679606 +0200
+--- links2.orig/links.1	2014-12-27 13:07:53.323044674 +0100
++++ links2/links.1	2014-12-27 13:07:53.319044726 +0100
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
@@ -126,7 +126,7 @@ Index: links2/links.1
  
  .TP
  \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -361,7 +361,7 @@
+@@ -366,7 +366,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -135,7 +135,7 @@ Index: links2/links.1
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -526,7 +526,7 @@
+@@ -531,7 +531,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -144,7 +144,7 @@ Index: links2/links.1
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -661,13 +661,16 @@
+@@ -666,13 +666,16 @@
  jump at the end
  .TP
  .B ^X
@@ -163,7 +163,7 @@ Index: links2/links.1
  .TP
  .B ENTER
  enter line
-@@ -688,7 +691,7 @@
+@@ -693,7 +696,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -172,7 +172,7 @@ Index: links2/links.1
  .TP
  .B ^W
  auto complete line
-@@ -699,40 +702,48 @@
+@@ -704,40 +707,48 @@
  
  .SH FILES
  .TP
