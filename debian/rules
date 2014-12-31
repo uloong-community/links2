@@ -4,9 +4,7 @@
 #export DH_VERBOSE=1
 
 # configure seem to fail to add this since 2.9
-ifeq ($(shell dpkg-architecture -qDEB_TARGET_ARCH_OS),linux)
 export DEB_LDFLAGS_MAINT_APPEND=-lpthread
-endif
 
 %:
 	dh $@ --parallel --with autotools-dev
