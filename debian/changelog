@@ -1,3 +1,9 @@
+links2 (2.9-3) unstable; urgency=medium
+
+  * Upload to unstable again.
+
+ -- Axel Beckert <abe@debian.org>  Sun, 26 Apr 2015 02:35:40 +0200
+
 links2 (2.9-2) experimental; urgency=low
 
   * Use -lpthread on all architectures (Closes: #774250)
