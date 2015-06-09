@@ -1,0 +1,19 @@
+--- a/configure.in
++++ b/configure.in
+@@ -17,7 +17,7 @@
+ dnl Checks for programs.
+ AC_PROG_CC
+ 
+-dnl AC_PROG_CXX
++AC_PROG_CXX
+ dnl AC_PROG_AWK
+ dnl AM_PROG_LEX
+ dnl AC_PROG_YACC
+@@ -1025,7 +1025,6 @@
+ 			AC_CHECK_LIB(syllable, main)
+ 		fi
+ 		if test "$ac_cv_lib_atheos_main" = yes -o "$ac_cv_lib_syllable_main" = yes; then
+-			AC_PROG_CXX
+ 			AC_DEFINE(GRDRV_ATHEOS)
+ 			drivers="$drivers ATHEOS"
+ 			cf_have_atheos=yes
