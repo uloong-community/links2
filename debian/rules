@@ -10,7 +10,10 @@ export DEB_LDFLAGS_MAINT_APPEND=-lpthread
 	dh $@ --parallel --with autotools-dev
 
 override_dh_auto_configure:
-	dh_auto_configure -- --enable-graphics --with-x --with-fb
+	dh_auto_configure -- \
+		--enable-graphics \
+		--with-x \
+		--with-fb
 
 override_dh_auto_install:
 	dh_auto_install
@@ -21,7 +24,16 @@ override_dh_auto_install:
            $(CURDIR)/debian/tmp/usr/share/man/man1/links2.1
 
 #	build the textmode only version
-	dh_auto_configure -- --without-svgalib --without-x --without-fb --without-directfb --without-libjpeg --without-libtiff
+	dh_auto_configure -- \
+		--without-libevent \
+		--without-svgalib \
+		--without-x --without-fb \
+		--without-directfb \
+		--without-libjpeg \
+		--without-librsvg \
+		--without-libtiff
 	dh_auto_install
 	# Fix "links2" occurrences in links' man-page, see #602228
-	sed -z -e 's/\([^.]\)\(links\)2/\1\2/gi;s/\\f3-g\\f1.*\\f3-force-html\\f1/\\f3-force-html\\f1/' -i $(CURDIR)/debian/tmp/usr/share/man/man1/links.1
+	sed -z \
+	    -e 's/\([^.]\)\(links\)2/\1\2/gi;s/\\f3-g\\f1.*\\f3-force-html\\f1/\\f3-force-html\\f1/' \
+	    -i $(CURDIR)/debian/tmp/usr/share/man/man1/links.1

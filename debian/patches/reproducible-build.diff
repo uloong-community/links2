@@ -1,0 +1,18 @@
+Description: Remove usage of __DATE__ and __TIME__ to make bulld reproducible
+Author: Axele Beckert <abe@debian.org>
+
+Index: links2/menu.c
+===================================================================
+--- links2.orig/menu.c	2015-07-19 18:46:15.392260694 +0200
++++ links2/menu.c	2015-07-20 22:15:52.619350967 +0200
+@@ -77,10 +77,6 @@
+ 	add_to_str(&s, &l, cast_uchar "\n");
+ 
+ 	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
+-	add_to_str(&s, &l, cast_uchar(__DATE__ "  " __TIME__));
+-	add_to_str(&s, &l, cast_uchar "\n");
+-
+-	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
+ 	add_to_str(&s, &l, _(TEXT_(T_MEMORY), term));
+ 	add_to_str(&s, &l, cast_uchar " ");
+ 	add_num_to_str(&s, &l, sizeof(void *) * 8);
