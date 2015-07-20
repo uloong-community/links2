@@ -5,8 +5,8 @@ http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=510417
 
 Index: links2/https.c
 ===================================================================
---- links2.orig/https.c	2013-09-26 00:18:14.000000000 +0200
-+++ links2/https.c	2013-09-26 00:44:33.907690622 +0200
+--- links2.orig/https.c	2015-07-19 18:49:20.658019524 +0200
++++ links2/https.c	2015-07-19 18:49:20.654019560 +0200
 @@ -25,8 +25,40 @@
  
  #ifdef HAVE_SSL
@@ -48,7 +48,7 @@ Index: links2/https.c
  SSL *getSSL(void)
  {
  	if (!context) {
-@@ -62,8 +94,10 @@
+@@ -55,8 +87,10 @@
  		if (!m) return NULL;
  		context = SSL_CTX_new((void *)m);
  		if (!context) return NULL;

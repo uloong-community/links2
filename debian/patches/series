@@ -4,3 +4,4 @@ verify-ssl-certs-510417.diff
 improve-message-of-dash-g-602227.diff
 fix-puerile-humor.diff
 use-local-calibration-files.diff
+reproducible-build.diff

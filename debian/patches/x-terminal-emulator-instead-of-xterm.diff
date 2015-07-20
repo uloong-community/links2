@@ -3,9 +3,9 @@ Reviewed-By: Axel Beckert <abe@debian.org>
 
 Index: links2/os_dep.c
 ===================================================================
---- links2.orig/os_dep.c	2014-12-27 13:07:59.134968834 +0100
-+++ links2/os_dep.c	2014-12-27 13:07:59.130968887 +0100
-@@ -2589,7 +2589,7 @@
+--- links2.orig/os_dep.c	2015-07-19 18:49:18.182041758 +0200
++++ links2/os_dep.c	2015-07-19 18:49:18.178041795 +0200
+@@ -2794,7 +2794,7 @@
  #ifdef OPENVMS
  		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
  #else
