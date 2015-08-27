@@ -1,4 +1,4 @@
-Description: Remove usage of __DATE__ and __TIME__ to make bulld reproducible
+Description: Remove usage of __DATE__ and __TIME__ to make build reproducible
 Author: Axele Beckert <abe@debian.org>
 
 Index: links2/menu.c
