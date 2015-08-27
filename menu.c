@@ -77,10 +77,6 @@ static void menu_version(struct terminal *term)
 	add_to_str(&s, &l, cast_uchar "\n");
 
 	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
-	add_to_str(&s, &l, cast_uchar(__DATE__ "  " __TIME__));
-	add_to_str(&s, &l, cast_uchar "\n");
-
-	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
 	add_to_str(&s, &l, _(TEXT_(T_MEMORY), term));
 	add_to_str(&s, &l, cast_uchar " ");
 	add_num_to_str(&s, &l, sizeof(void *) * 8);
