@@ -1,3 +1,11 @@
+links2 (2.10-2) unstable; urgency=medium
+
+  * Fix typo in patch description.
+  * Add patch for basic client certificate support by Enrico
+    Zini. (Closes: #797066) Thanks!
+
+ -- Axel Beckert <abe@debian.org>  Thu, 27 Aug 2015 22:42:23 +0200
+
 links2 (2.10-1) unstable; urgency=medium
 
   * New upstream release

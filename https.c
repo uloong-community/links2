@@ -91,6 +91,10 @@ SSL *getSSL(void)
 		SSL_CTX_set_mode(context, SSL_MODE_AUTO_RETRY);
 		SSL_CTX_set_default_verify_paths(context);
 		SSL_CTX_set_verify(context, SSL_VERIFY_PEER, verify_cert);
+		if (http_options.client_cert_key[0])
+			SSL_CTX_use_PrivateKey_file(context, http_options.client_cert_key, SSL_FILETYPE_PEM);
+		if (http_options.client_cert_crt[0])
+			SSL_CTX_use_certificate_file(context, http_options.client_cert_crt, SSL_FILETYPE_PEM);
 
 	}
 	return (SSL_new(context));
