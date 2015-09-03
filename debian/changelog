@@ -1,3 +1,14 @@
+links2 (2.11-1) unstable; urgency=medium
+
+  * New upstream release.
+    + Remove patch verify-ssl-certs-510417.diff. Solved upstream in a
+      better way.
+    + Refresh the remaining patches were necessary. Thanks for Mikulas
+      Patocka for adapting links-client-certs.diff to match 2.11's SSL
+      certificate verification code.
+
+ -- Axel Beckert <abe@debian.org>  Thu, 03 Sep 2015 20:26:12 +0200
+
 links2 (2.10-2) unstable; urgency=medium
 
   * Fix typo in patch description.

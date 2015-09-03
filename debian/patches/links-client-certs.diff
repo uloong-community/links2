@@ -1,11 +1,14 @@
 Description: basic client certificate support
 Author: Enrico Zini <enrico@debian.org>
 Bug-Debian: https://bugs.debian.org/797066
+Reviewed-By: Mikulas Patocka <mikulas@twibright.com>
+Last-Update: 2015-09-02
 
-diff -Naur links2-2.10/default.c links2-2.10.patched/default.c
---- links2-2.10/default.c	2015-08-27 16:22:08.000000000 +0200
-+++ links2-2.10.patched/default.c	2015-08-27 16:23:20.778841403 +0200
-@@ -1696,6 +1696,14 @@
+Index: links-current/default.c
+===================================================================
+--- links-current.orig/default.c
++++ links-current/default.c
+@@ -1715,6 +1715,14 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
  " -http.fake-user-agent <string>\n"
  "  Fake user agent value.\n"
  "\n"
@@ -20,7 +23,16 @@ diff -Naur links2-2.10/default.c links2-2.10.patched/default.c
  " -http.extra-header <string>\n"
  "  Extra string added to HTTP header.\n"
  "\n"
-@@ -2122,6 +2130,8 @@
+@@ -2017,7 +2025,7 @@ int aggressive_cache = 1;
+ struct ipv6_options ipv6_options = { ADDR_PREFERENCE_DEFAULT };
+ struct proxies proxies = { "", "", "", "", "", 0 };
+ struct ssl_options ssl_options = { SSL_WARN_ON_INVALID_CERTIFICATE };
+-struct http_options http_options = { 0, 1, 1, 0, 0, 0, 0, { 0, 0, REFERER_REAL_SAME_SERVER, "", "", "" } };
++struct http_options http_options = { 0, 1, 1, 0, 0, 0, 0, { 0, 0, REFERER_REAL_SAME_SERVER, "", "", "" }, "", "" };
+ struct ftp_options ftp_options = { "somebody@host.domain", 0, 0, 0, 1 };
+ struct smb_options smb_options = { 0 };
+ 
+@@ -2143,6 +2151,8 @@ static struct option links_options[] = {
  	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.header.fake_firefox, "fake_firefox", "http.fake-firefox"},
  	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.header.do_not_track, "http_do_not_track", "http.do-not-track"},
  	{1, gen_cmd, num_rd, num_wr, 0, 4, &http_options.header.referer, "http_referer", "http.referer"},
@@ -29,24 +41,26 @@ diff -Naur links2-2.10/default.c links2-2.10.patched/default.c
  	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, &http_options.header.fake_referer, "fake_referer", "http.fake-referer"},
  	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, &http_options.header.fake_useragent, "fake_useragent", "http.fake-user-agent"},
  	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, &http_options.header.extra_header, "http.extra_header", "http.extra-header"},
-diff -Naur links2-2.10/https.c links2-2.10.patched/https.c
---- links2-2.10/https.c	2015-08-27 16:22:08.000000000 +0200
-+++ links2-2.10.patched/https.c	2015-08-27 16:23:53.875566921 +0200
-@@ -91,6 +91,10 @@
- 		SSL_CTX_set_mode(context, SSL_MODE_AUTO_RETRY);
- 		SSL_CTX_set_default_verify_paths(context);
- 		SSL_CTX_set_verify(context, SSL_VERIFY_PEER, verify_cert);
+Index: links-current/https.c
+===================================================================
+--- links-current.orig/https.c
++++ links-current/https.c
+@@ -92,6 +92,10 @@ SSL *getSSL(void)
+ 		SSL_CTX_set_options(context, SSL_OP_ALL);
+ 		if (ssl_set_private_paths())
+ 			SSL_CTX_set_default_verify_paths(context);
 +		if (http_options.client_cert_key[0])
-+			SSL_CTX_use_PrivateKey_file(context, http_options.client_cert_key, SSL_FILETYPE_PEM);
++			SSL_CTX_use_PrivateKey_file(context, cast_const_char http_options.client_cert_key, SSL_FILETYPE_PEM);
 +		if (http_options.client_cert_crt[0])
-+			SSL_CTX_use_certificate_file(context, http_options.client_cert_crt, SSL_FILETYPE_PEM);
++			SSL_CTX_use_certificate_file(context, cast_const_char http_options.client_cert_crt, SSL_FILETYPE_PEM);
  
  	}
- 	return (SSL_new(context));
-diff -Naur links2-2.10/links.h links2-2.10.patched/links.h
---- links2-2.10/links.h	2015-07-04 13:58:49.000000000 +0200
-+++ links2-2.10.patched/links.h	2015-08-27 16:24:16.520063425 +0200
-@@ -4526,6 +4526,8 @@
+ 	return SSL_new(context);
+Index: links-current/links.h
+===================================================================
+--- links-current.orig/links.h
++++ links-current/links.h
+@@ -4565,6 +4565,8 @@ struct http_options {
  	int no_compression;
  	int retry_internal_errors;
  	struct http_header_options header;
