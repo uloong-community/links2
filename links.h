@@ -4565,6 +4565,8 @@ struct http_options {
 	int no_compression;
 	int retry_internal_errors;
 	struct http_header_options header;
+	unsigned char client_cert_key[MAX_STR_LEN];
+	unsigned char client_cert_crt[MAX_STR_LEN];
 };
 
 extern struct http_options http_options;
