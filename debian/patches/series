@@ -3,5 +3,3 @@ x-terminal-emulator-instead-of-xterm.diff
 improve-message-of-dash-g-602227.diff
 fix-puerile-humor.diff
 use-local-calibration-files.diff
-reproducible-build.diff
-links-client-certs.diff

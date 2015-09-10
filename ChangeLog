@@ -1,3 +1,16 @@
+Thu Sep 10 00:04:11 CEST 2015 mikulas:
+
+	Do not record compile time to allow reproducible builds
+
+Tue Sep  8 20:57:26 CEST 2015 mikulas:
+
+	Support SSL client certificates
+
+Mon Sep  7 20:55:44 CEST 2015 mikulas:
+
+	Security bug fixed: warn if the server uses old SSL2 or SSL3 protocol
+	to avoid the POODLE vulnerability
+
 === RELEASE 2.11 ===
 
 Tue Aug 25 18:44:58 CEST 2015 mikulas:
