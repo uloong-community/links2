@@ -1,3 +1,13 @@
+links2 (2.11.1-1) experimental; urgency=low
+
+  * New upstream pre-release.
+    + Now supports SSL client certificates, even with encrypted key!
+    + Drop patch reproducible-build.diff, applied upstream.
+    + Drop patch links-client-certs.diff, feature implemented upstream.
+    + Refresh patch links2-instead-of-links.diff.
+
+ -- Axel Beckert <abe@debian.org>  Fri, 11 Sep 2015 01:52:16 +0200
+
 links2 (2.11-1) unstable; urgency=medium
 
   * New upstream release.

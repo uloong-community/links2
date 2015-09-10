@@ -1209,6 +1209,7 @@ static inline int getpri(struct connection *c)
 #define S_HTTP_204		(-2000000102)
 #define S_HTTPS_FWD_ERROR	(-2000000103)
 #define S_INVALID_CERTIFICATE	(-2000000104)
+#define S_INSECURE_CIPHER	(-2000000105)
 
 #define S_FILE_TYPE		(-2000000200)
 #define S_FILE_ERROR		(-2000000201)
@@ -1293,6 +1294,7 @@ void free_blacklist(void);
 #define BL_NO_COMPRESSION	0x10
 #define BL_NO_BZIP2		0x20
 #define BL_IGNORE_CERTIFICATE	0x40
+#define BL_IGNORE_CIPHER	0x80
 
 /* url.c */
 
@@ -1400,9 +1402,13 @@ void proxy_func(struct connection *);
 
 void https_func(struct connection *c);
 #ifdef HAVE_SSL
+extern int ssl_asked_for_password;
 void ssl_finish(void);
 SSL *getSSL(void);
+#ifdef HAVE_SSL_CERTIFICATES
 int verify_ssl_certificate(SSL *ssl, unsigned char *host);
+int verify_ssl_cipher(SSL *ssl);
+#endif
 #endif
 
 /* data.c */
@@ -4543,6 +4549,9 @@ extern struct proxies proxies;
 
 struct ssl_options {
 	int certificates;
+	unsigned char client_cert_key[MAX_STR_LEN];
+	unsigned char client_cert_crt[MAX_STR_LEN];
+	unsigned char client_cert_password[MAX_STR_LEN];
 };
 
 extern struct ssl_options ssl_options;
@@ -4565,8 +4574,6 @@ struct http_options {
 	int no_compression;
 	int retry_internal_errors;
 	struct http_header_options header;
-	unsigned char client_cert_key[MAX_STR_LEN];
-	unsigned char client_cert_crt[MAX_STR_LEN];
 };
 
 extern struct http_options http_options;

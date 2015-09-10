@@ -2,8 +2,8 @@ Rename links to links2
 
 Index: links2/mailcap.pl
 ===================================================================
---- links2.orig/mailcap.pl	2015-07-19 18:49:11.794099984 +0200
-+++ links2/mailcap.pl	2015-07-19 18:49:11.794099984 +0200
+--- links2.orig/mailcap.pl	2015-09-11 01:11:57.066188422 +0200
++++ links2/mailcap.pl	2015-09-11 01:11:57.030187803 +0200
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -15,8 +15,8 @@ Index: links2/mailcap.pl
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 Index: links2/default.c
 ===================================================================
---- links2.orig/default.c	2015-07-19 18:49:11.794099984 +0200
-+++ links2/default.c	2015-07-19 18:49:11.794099984 +0200
+--- links2.orig/default.c	2015-09-11 01:11:57.066188422 +0200
++++ links2/default.c	2015-09-11 01:11:57.030187803 +0200
 @@ -749,16 +749,16 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
@@ -57,8 +57,8 @@ Index: links2/default.c
  	}
 Index: links2/links.1
 ===================================================================
---- links2.orig/links.1	2015-07-19 18:49:11.794099984 +0200
-+++ links2/links.1	2015-07-19 18:49:11.794099984 +0200
+--- links2.orig/links.1	2015-09-11 01:11:57.066188422 +0200
++++ links2/links.1	2015-09-11 01:11:57.030187803 +0200
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
@@ -117,7 +117,7 @@ Index: links2/links.1
  existing instance.
  
  .TP
-@@ -234,7 +234,7 @@
+@@ -253,7 +253,7 @@
  \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
  (default 1)
  "1" defaults to using list of servers that have broken HTTP/1.1 support.
@@ -126,7 +126,7 @@ Index: links2/links.1
  
  .TP
  \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -374,7 +374,7 @@
+@@ -393,7 +393,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -135,7 +135,7 @@ Index: links2/links.1
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -539,7 +539,7 @@
+@@ -558,7 +558,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -144,7 +144,7 @@ Index: links2/links.1
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -674,13 +674,16 @@
+@@ -693,13 +693,16 @@
  jump at the end
  .TP
  .B ^X
@@ -163,7 +163,7 @@ Index: links2/links.1
  .TP
  .B ENTER
  enter line
-@@ -701,7 +704,7 @@
+@@ -720,7 +723,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -172,7 +172,7 @@ Index: links2/links.1
  .TP
  .B ^W
  auto complete line
-@@ -712,40 +715,48 @@
+@@ -731,40 +734,48 @@
  
  .SH FILES
  .TP
