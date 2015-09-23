@@ -1820,6 +1820,16 @@ static void proxy_fn(struct dialog_data *dlg)
 	dlg_format_buttons(dlg, term, &dlg->items[dlg->n - 2], 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
+static int proxy_ok_dialog(struct dialog_data *dlg, struct dialog_item_data *di)
+{
+	int op = proxies.only_proxies;
+	int r = ok_dialog(dlg, di);
+	if (op != proxies.only_proxies) {
+		free_cookies();
+	}
+	return r;
+}
+
 static void dlg_proxy_options(struct terminal *term, void *xxx, void *yyy)
 {
 	struct dialog *d;
@@ -1855,7 +1865,7 @@ static void dlg_proxy_options(struct terminal *term, void *xxx, void *yyy)
 	a++;
 	d->items[a].type = D_BUTTON;
 	d->items[a].gid = B_ENTER;
-	d->items[a].fn = ok_dialog;
+	d->items[a].fn = proxy_ok_dialog;
 	d->items[a].text = TEXT_(T_OK);
 	a++;
 	d->items[a].type = D_BUTTON;

@@ -67,7 +67,7 @@ static int ssl_password_callback(char *buf, int size, int rwflag, void *userdata
 {
 	ssl_asked_for_password = 1;
 	if (size > (int)strlen(cast_const_char ssl_options.client_cert_password))
-		size = strlen(cast_const_char ssl_options.client_cert_password);
+		size = (int)strlen(cast_const_char ssl_options.client_cert_password);
 	memcpy(buf, ssl_options.client_cert_password, size);
 	return size;
 }
