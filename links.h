@@ -287,8 +287,8 @@ strtoq(const char *, char **, int);
 #endif
 
 #define cast_const_char	(const char *)
-#define cast_char 	(char *)
-#define cast_uchar 	(unsigned char *)
+#define cast_char	(char *)
+#define cast_uchar	(unsigned char *)
 
 #ifdef OPENVMS
 #define RET_OK		1	/* SS$_NORMAL */
@@ -1376,6 +1376,7 @@ int set_cookie(struct terminal *, unsigned char *, unsigned char *);
 void add_cookies(unsigned char **, int *, unsigned char *);
 void init_cookies(void);
 void cleanup_cookies(void);
+void free_cookies(void);
 int is_in_domain(unsigned char *d, unsigned char *s);
 int is_path_prefix(unsigned char *d, unsigned char *s);
 int cookie_expired(struct cookie *c);
@@ -1719,11 +1720,11 @@ struct graphics_driver {
 	int kbd_codepage;
 	unsigned char *shell;
 		/* -if exec is NULL string is unused
-	 	   -otherwise this string describes shell to be executed by the
+		   -otherwise this string describes shell to be executed by the
 		    exec function, the '%' char means string to be executed
 		   -shell cannot be NULL
 		   -if exec is !NULL and shell is empty, exec should use some
- 		    default shell (e.g. "xterm -e %")
+		    default shell (e.g. "xterm -e %")
 		*/
 };
 
@@ -1782,7 +1783,12 @@ void shutdown_virtual_devices(void);
 #define FC_COLOR 0
 #define FC_BW 1
 
-extern double sRGB_gamma;
+#define sRGB_gamma	0.45455		/* For HTML, which runs
+					 * according to sRGB standard. Number
+					 * in HTML tag is linear to photons raised
+					 * to this power.
+					 */
+
 extern unsigned aspect; /* Must hold at least 20 bits */
 my_uintptr_t fontcache_info(int type);
 
@@ -2866,7 +2872,7 @@ struct cached_image {
 			  */
 	tcount last_count; /* Always valid. */
 	tcount last_count2; /* Always valid. */
-	void *decoder; 	      /* Decoder unfinished work. If NULL, decoder
+	void *decoder;	      /* Decoder unfinished work. If NULL, decoder
 			       * has finished or has not yet started.
 			       */
 	int rows_added; /* 1 if some rows were added inside the decoder */
@@ -2910,8 +2916,8 @@ struct g_object_image {
 	       decoder
 	       rows_added
 	       reparse
-       	are uninitialized and thus garbage
-      	*/
+	are uninitialized and thus garbage
+	*/
 
 	struct g_object *parent;
 	/* must be same in g_object_text */
@@ -3371,8 +3377,8 @@ struct js_select_item{
 	/* index je poradi v poli, ktere vratim, takze se tu nemusi skladovat */
 	int default_selected;
 	int selected;
-	unsigned char *text; 	/* text, ktery se zobrazuje */
-	unsigned char *value; 	/* value, ktera se posila */
+	unsigned char *text;	/* text, ktery se zobrazuje */
+	unsigned char *value;	/* value, ktera se posila */
 };
 
 struct fax_me_tender_string{
@@ -3708,10 +3714,10 @@ void msg_box(struct terminal *, struct memory_list *, unsigned char *, int, /*un
 void input_field_fn(struct dialog_data *);
 void input_field(struct terminal *, struct memory_list *, unsigned char *, unsigned char *, void *, struct history *, int, unsigned char *, int, int, int (*)(struct dialog_data *, struct dialog_item_data *), ...);
 /* input_field arguments:
- * 		terminal,
- * 		blocks to free,
- * 		title,
- * 		question,
+ *		terminal,
+ *		blocks to free,
+ *		title,
+ *		question,
  *		data for functions,
  *		history,
  *		length,
@@ -3719,9 +3725,9 @@ void input_field(struct terminal *, struct memory_list *, unsigned char *, unsig
  *		minimal value,
  *		maximal value,
  *		check_function,
- * 		OK button text,
+ *		OK button text,
  *		ok function,
- * 		CANCEL button text,
+ *		CANCEL button text,
  *		cancel function,
  *		NULL
  *

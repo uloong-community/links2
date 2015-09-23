@@ -728,7 +728,7 @@ skip_path_conv:;
 	translate_vms_to_unix(&config_dir);
 #endif
 	if (!home) {
-  		int i;
+		int i;
 		home = stracpy(path_to_exe);
 		if (!home) {
 			if (config_dir) mem_free(config_dir);
