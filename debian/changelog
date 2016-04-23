@@ -1,3 +1,9 @@
+links2 (2.12-1build1) yakkety; urgency=medium
+
+  * No-change rebuild for libpng soname change.
+
+ -- Matthias Klose <doko@ubuntu.com>  Sat, 23 Apr 2016 00:50:35 +0000
+
 links2 (2.12-1) unstable; urgency=medium
 
   * New upstream release.
