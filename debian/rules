@@ -5,6 +5,7 @@
 
 # configure seem to fail to add this since 2.9
 export DEB_LDFLAGS_MAINT_APPEND=-lpthread
+export DEB_BUILD_MAINT_OPTIONS=hardening=+all
 
 %:
 	dh $@ --parallel --with autotools-dev

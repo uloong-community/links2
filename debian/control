@@ -20,10 +20,10 @@ Build-Depends: autotools-dev,
                libxau-dev,
                libxdmcp-dev,
                libxt-dev
-Standards-Version: 3.9.6
+Standards-Version: 3.9.8
 Homepage: http://links.twibright.com/
 Vcs-Browser: https://anonscm.debian.org/cgit/collab-maint/links2.git
-Vcs-Git: git://anonscm.debian.org/collab-maint/links2.git
+Vcs-Git: https://anonscm.debian.org/git/collab-maint/links2.git
 
 Package: links2
 Architecture: any
