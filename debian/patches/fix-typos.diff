@@ -1,0 +1,16 @@
+Description: Fix typos found by lintian
+Author: Axel Beckert <abe@debian.org>
+
+Index: links2/smb.c
+===================================================================
+--- links2.orig/smb.c	2015-07-19 18:46:15.396260631 +0200
++++ links2/smb.c	2016-05-06 01:46:20.825810616 +0200
+@@ -254,7 +254,7 @@
+ 			}
+ 			break;
+ 		default:
+-			internal("unsuported smb client");
++			internal("unsupported smb client");
+ 		}
+ 		v[n++] = NULL;
+ 		EINTRLOOP(rs, execvp(cast_const_char v[0], (void *)v));
