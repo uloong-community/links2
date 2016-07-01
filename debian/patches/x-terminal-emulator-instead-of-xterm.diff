@@ -1,11 +1,9 @@
 Description: Use a wrapper around x-terminal-emulator instead of xterm.
 Reviewed-By: Axel Beckert <abe@debian.org>
 
-Index: links2/os_dep.c
-===================================================================
---- links2.orig/os_dep.c	2015-09-01 17:18:29.333588331 +0200
-+++ links2/os_dep.c	2015-09-01 17:18:29.333588331 +0200
-@@ -2795,7 +2795,7 @@
+--- a/os_dep.c
++++ b/os_dep.c
+@@ -2789,7 +2789,7 @@
  #ifdef OPENVMS
  		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
  #else
