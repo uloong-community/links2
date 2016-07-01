@@ -2,11 +2,9 @@ Description: Use local instead of online copy of calibration files
 Author: Axel Beckert <abe@debian.org>
 Forwarded: not-needed
 
-Index: links2/setup.h
-===================================================================
---- links2.orig/setup.h	2014-12-27 13:05:35.028852650 +0100
-+++ links2/setup.h	2014-12-30 13:58:28.634589893 +0100
-@@ -38,8 +38,8 @@
+--- a/setup.h
++++ b/setup.h
+@@ -39,8 +39,8 @@
  					"http://links.twibright.com/index_cz.php":\
  					"http://links.twibright.com/")
  #define LINKS_CALIBRATION_URL		(!strcmp(cast_const_char language_name(get_current_language()),"Czech") || !strcmp(cast_const_char language_name(get_current_language()),"Slovak")?\
@@ -16,4 +14,4 @@ Index: links2/setup.h
 +					"file:///usr/share/links2/calibration.html")
  
  #define LINKS_SOCK_NAME			"socket"
- #define LINKS_PORT			23755
+ #define LINKS_ANONYMOUS_SOCK_SUFFIX	"-a"

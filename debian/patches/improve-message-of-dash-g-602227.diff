@@ -1,11 +1,9 @@
 Improve error message when using -g option with links instead of links2.
 (Closes: #602227)
 
-Index: links2/main.c
-===================================================================
---- links2.orig/main.c	2015-09-01 17:20:42.321527157 +0200
-+++ links2/main.c	2015-09-01 17:20:42.317527159 +0200
-@@ -463,7 +463,7 @@
+--- a/main.c
++++ b/main.c
+@@ -461,7 +461,7 @@
  				init_dither(drv->depth);
  			}
  #else
