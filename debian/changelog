@@ -1,3 +1,18 @@
+links2 (2.14-1) unstable; urgency=low
+
+  [ Axel Beckert ]
+  * Import new upstream release
+    + Supports fourth and fifth mouse button in gpm and
+      framebuffer. (Addresses: #127319)
+    + Fixes crash when pressing Ctrl-G on a form field. (Closes: #842213)
+    + Refresh patches where necessary.
+
+  [ Pino Toscano ]
+  * Update links2.desktop: the 'Keywords' key is a list, so it must end
+    with the list separator (';'). (Closes: #812486)
+
+ -- Axel Beckert <abe@debian.org>  Wed, 07 Dec 2016 02:44:51 +0100
+
 links2 (2.13-1) unstable; urgency=medium
 
   * New upstream release

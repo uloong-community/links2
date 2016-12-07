@@ -1,9 +1,7 @@
 Rename links to links2
 
-Index: links2/mailcap.pl
-===================================================================
---- links2.orig/mailcap.pl	2015-09-11 01:11:57.066188422 +0200
-+++ links2/mailcap.pl	2015-09-11 01:11:57.030187803 +0200
+--- a/mailcap.pl
++++ b/mailcap.pl
 @@ -3,7 +3,7 @@
  # version 1.00 by <grin@tolna.net>
  # Released under GPLv2 or later
@@ -13,11 +11,9 @@ Index: links2/mailcap.pl
  #
  
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
-Index: links2/default.c
-===================================================================
---- links2.orig/default.c	2015-09-11 01:11:57.066188422 +0200
-+++ links2/default.c	2015-09-11 01:11:57.030187803 +0200
-@@ -749,16 +749,16 @@
+--- a/default.c
++++ b/default.c
+@@ -749,7 +749,7 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
@@ -25,19 +21,20 @@ Index: links2/default.c
 +			add_to_strn(&home_links, cast_uchar "/links2");
  		} else {
  			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
- 			sleep(3);
- 			mem_free(home_links);
- 			home_links = stracpy(home);
--			add_to_strn(&home_links, cast_uchar ".links");
-+			add_to_strn(&home_links, cast_uchar ".links2");
- 		}
- 		mem_free(config_dir);
--	} else add_to_strn(&home_links, cast_uchar ".links");
-+	} else add_to_strn(&home_links, cast_uchar ".links2");
+ 			portable_sleep(3000);
+@@ -761,9 +761,9 @@
+ 	} else {
+ 		add_dot_links:
+ #ifdef OPENVMS
+-		add_to_strn(&home_links, cast_uchar "links");
++		add_to_strn(&home_links, cast_uchar "links2");
+ #else
+-		add_to_strn(&home_links, cast_uchar ".links");
++		add_to_strn(&home_links, cast_uchar ".links2");
+ #endif
+ 	}
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
- 	if (rs) {
- #ifdef HAVE_MKDIR
-@@ -785,7 +785,7 @@
+@@ -792,7 +792,7 @@
  #ifdef DOS
  	add_to_strn(&home_links, cast_uchar "links.cfg");
  #else
@@ -46,19 +43,17 @@ Index: links2/default.c
  #endif
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
-@@ -829,7 +829,7 @@
+@@ -836,7 +836,7 @@
  	get_compiler_name();
  	links_home = get_home(&first_use);
  	if (!links_home) {
 -		fprintf(stderr, "Unable to find or create links config directory. Please check, that you have $HOME variable set correctly and that you have write permission to your home directory.\n\007");
 +		fprintf(stderr, "Unable to find or create links2 config directory. Please check, that you have $HOME variable set correctly and that you have write permission to your home directory.\n\007");
- 		sleep(3);
+ 		portable_sleep(3000);
  		return;
  	}
-Index: links2/links.1
-===================================================================
---- links2.orig/links.1	2015-09-11 01:11:57.066188422 +0200
-+++ links2/links.1	2015-09-11 01:11:57.030187803 +0200
+--- a/links.1
++++ b/links.1
 @@ -1,12 +1,12 @@
  .\" Process this file with groff -man -Tascii links.1
 -.TH LINKS 1 "Aug, 2006"
