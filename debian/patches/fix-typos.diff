@@ -1,10 +1,8 @@
 Description: Fix typos found by lintian
 Author: Axel Beckert <abe@debian.org>
 
-Index: links2/smb.c
-===================================================================
---- links2.orig/smb.c	2015-07-19 18:46:15.396260631 +0200
-+++ links2/smb.c	2016-05-06 01:46:20.825810616 +0200
+--- a/smb.c
++++ b/smb.c
 @@ -254,7 +254,7 @@
  			}
  			break;
@@ -14,3 +12,14 @@ Index: links2/smb.c
  		}
  		v[n++] = NULL;
  		EINTRLOOP(rs, execvp(cast_const_char v[0], (void *)v));
+--- a/cache.c
++++ b/cache.c
+@@ -456,7 +456,7 @@
+ 
+ void delete_cache_entry(struct cache_entry *e)
+ {
+-	if (e->refcount) internal("deleteing locked cache entry");
++	if (e->refcount) internal("deleting locked cache entry");
+ #ifdef DEBUG
+ 	if (is_entry_used(e)) internal("deleting loading cache entry");
+ #endif

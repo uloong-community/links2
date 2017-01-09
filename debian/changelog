@@ -1,3 +1,13 @@
+links2 (2.14-2) unstable; urgency=medium
+
+  * Recommend ca-certificates. Thanks Mikulas Patocka for the hint!
+  * Extend patch fix-typos.diff with more typos found by Lintian.
+  * Add lintian overrides for spelling-error-in-binary false
+    positives. ("Autorisation" is French for "Authorisation" and "konW" is
+    part of a compiled in font.)
+
+ -- Axel Beckert <abe@debian.org>  Mon, 09 Jan 2017 02:55:16 +0100
+
 links2 (2.14-1) unstable; urgency=low
 
   [ Axel Beckert ]
