@@ -31,7 +31,8 @@ Architecture: any
 Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}
-Recommends: xterm | x-terminal-emulator
+Recommends: ca-certificates,
+            xterm | x-terminal-emulator
 Built-Using: ${Built-Using}
 Description: Web browser running in both graphics and text mode
  Links is a graphics and text mode WWW browser, similar to Lynx. It displays
@@ -45,6 +46,7 @@ Architecture: any
 Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}
+Recommends: ca-certificates
 Built-Using: ${Built-Using}
 Description: Web browser running in text mode
  Links is a text mode WWW browser, similar to Lynx. It displays tables,
