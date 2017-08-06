@@ -3,11 +3,17 @@
 # Uncomment this to turn on verbose mode.
 #export DH_VERBOSE=1
 
+include /usr/share/dpkg/architecture.mk
+
 # configure seem to fail to add this since 2.9
 export DEB_LDFLAGS_MAINT_APPEND=-lpthread
 export DEB_BUILD_MAINT_OPTIONS=hardening=+all
 
 BUILT_USING=$(shell dpkg-query -f '$${source:Package} (= $${source:Version}), ' -W publicsuffix)
+
+ifeq ($(origin CC),default)
+export CC := $(DEB_HOST_GNU_TYPE)-gcc
+endif
 
 %:
 	dh $@ --parallel --with autotools-dev
