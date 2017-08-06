@@ -39,8 +39,8 @@
 					"http://links.twibright.com/index_cz.php":\
 					"http://links.twibright.com/")
 #define LINKS_CALIBRATION_URL		(!strcmp(cast_const_char language_name(get_current_language()),"Czech") || !strcmp(cast_const_char language_name(get_current_language()),"Slovak")?\
-					"http://links.twibright.com/kalibrace.html":\
-					"http://links.twibright.com/calibration.html")
+					"file:///usr/share/links2/kalibrace.html":\
+					"file:///usr/share/links2/calibration.html")
 
 #define LINKS_SOCK_NAME			"socket"
 #define LINKS_ANONYMOUS_SOCK_SUFFIX	"-a"
