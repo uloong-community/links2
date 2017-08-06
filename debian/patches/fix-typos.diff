@@ -1,5 +1,6 @@
 Description: Fix typos found by lintian
 Author: Axel Beckert <abe@debian.org>
+Forwarded: yes
 
 --- a/smb.c
 +++ b/smb.c

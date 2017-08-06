@@ -1,3 +1,22 @@
+links2 (2.14-3) unstable; urgency=medium
+
+  [ Helmut Grohne ]
+  * Fix FTCBFS: Tell ancient configure about the correct CC. (Closes:
+    #861335)
+
+  [ Mikulas Patocka ]
+  * Fix read out of memory in case of corrupted UTF-8 data. (Closes:
+    #870299, CVE-2017-11114)
+
+  [ Axel Beckert ]
+  * Add lintian override for not misspelled French word "rouge".
+  * Declare compliance with Debian Policy 4.0.1.
+    + Switch debian copyright format declaration to HTTPS URL.
+    + Replace full text of MPL 2.0 with pointer to
+      /usr/share/common-licenses/MPL-2.0.
+
+ -- Axel Beckert <abe@debian.org>  Sun, 06 Aug 2017 16:45:50 +0200
+
 links2 (2.14-2) unstable; urgency=medium
 
   * Recommend ca-certificates. Thanks Mikulas Patocka for the hint!
