@@ -21,13 +21,14 @@ Build-Depends: autotools-dev,
                libxdmcp-dev,
                libxt-dev,
                publicsuffix
-Standards-Version: 4.0.1
+Standards-Version: 4.1.0
 Homepage: http://links.twibright.com/
 Vcs-Browser: https://anonscm.debian.org/cgit/collab-maint/links2.git
 Vcs-Git: https://anonscm.debian.org/git/collab-maint/links2.git
 
 Package: links2
 Architecture: any
+Multi-Arch: foreign
 Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}
@@ -43,6 +44,7 @@ Description: Web browser running in both graphics and text mode
 
 Package: links
 Architecture: any
+Multi-Arch: foreign
 Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}

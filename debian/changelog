@@ -1,3 +1,13 @@
+links2 (2.14-4) unstable; urgency=medium
+
+  [ Helmut Grohne ]
+  * Mark links and links2 Multi-Arch: foreign. (Closes: #876249)
+
+  [ Axel Beckert ]
+  * Declare compliance with Debian Policy 4.1.0.
+
+ -- Axel Beckert <abe@debian.org>  Thu, 21 Sep 2017 01:00:36 +0200
+
 links2 (2.14-3) unstable; urgency=medium
 
   [ Helmut Grohne ]
