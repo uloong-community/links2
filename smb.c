@@ -254,7 +254,7 @@ void smb_func(struct connection *c)
 			}
 			break;
 		default:
-			internal("unsuported smb client");
+			internal("unsupported smb client");
 		}
 		v[n++] = NULL;
 		EINTRLOOP(rs, execvp(cast_const_char v[0], (void *)v));
