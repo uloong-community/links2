@@ -6,3 +6,4 @@ use-local-calibration-files.diff
 fix-typos.diff
 use-packaged-publicsuffix.diff
 CVE-2017-11114.patch
+fix-FTBFS-with-autoreconf-enabled.diff
