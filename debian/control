@@ -2,8 +2,7 @@ Source: links2
 Section: web
 Priority: optional
 Maintainer: Axel Beckert <abe@debian.org>
-Build-Depends: autotools-dev,
-               debhelper (>= 9~),
+Build-Depends: debhelper (>= 10),
                dh-exec,
                libbz2-dev,
                libdirectfb-dev,
@@ -21,10 +20,11 @@ Build-Depends: autotools-dev,
                libxdmcp-dev,
                libxt-dev,
                publicsuffix
-Standards-Version: 4.1.0
+Standards-Version: 4.1.1
 Homepage: http://links.twibright.com/
 Vcs-Browser: https://anonscm.debian.org/cgit/collab-maint/links2.git
 Vcs-Git: https://anonscm.debian.org/git/collab-maint/links2.git
+Rules-Requires-Root: no
 
 Package: links2
 Architecture: any

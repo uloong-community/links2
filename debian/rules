@@ -16,24 +16,17 @@ export CC := $(DEB_HOST_GNU_TYPE)-gcc
 endif
 
 %:
-	dh $@ --parallel --with autotools-dev
+	dh $@
 
 override_dh_auto_configure:
-	dh_auto_configure -- \
+#	build the full-featured version
+	dh_auto_configure -Bbuild-links2 -- \
 		--enable-graphics \
 		--with-x \
 		--with-fb
 
-override_dh_auto_install:
-	dh_auto_install
-	# rename links.1 and links to links2.1 and links2
-	mv $(CURDIR)/debian/tmp/usr/bin/links \
-           $(CURDIR)/debian/tmp/usr/bin/links2
-	mv $(CURDIR)/debian/tmp/usr/share/man/man1/links.1 \
-           $(CURDIR)/debian/tmp/usr/share/man/man1/links2.1
-
 #	build the textmode only version
-	dh_auto_configure -- \
+	dh_auto_configure -Bbuild-links -- \
 		--without-libevent \
 		--without-svgalib \
 		--without-x --without-fb \
@@ -41,7 +34,16 @@ override_dh_auto_install:
 		--without-libjpeg \
 		--without-librsvg \
 		--without-libtiff
-	dh_auto_install
+
+override_dh_auto_install:
+	dh_auto_install -Bbuild-links2
+	# rename links.1 and links to links2.1 and links2
+	mv $(CURDIR)/debian/tmp/usr/bin/links \
+           $(CURDIR)/debian/tmp/usr/bin/links2
+	mv $(CURDIR)/debian/tmp/usr/share/man/man1/links.1 \
+           $(CURDIR)/debian/tmp/usr/share/man/man1/links2.1
+
+	dh_auto_install -Bbuild-links
 	# Fix "links2" occurrences in links' man-page, see #602228
 	sed -z \
 	    -e 's/\([^.]\)\(links\)2/\1\2/gi;s/\\f3-g\\f1.*\\f3-force-html\\f1/\\f3-force-html\\f1/' \

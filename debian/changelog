@@ -1,3 +1,18 @@
+links2 (2.14-5) unstable; urgency=low
+
+  * Set "Rules-Requires-Root: no".
+  * Remove trailing whitespace from ancient debian/changelog entry.
+  * Declare compliance with Debian Policy 4.1.1. (No changes needed.)
+  * Bump debhelper compatibility to 10
+    + Update versioned debhelper build-dependency
+    + Remove explicit build-dependency on autotools-dev
+    + Remove "--parallel --with autotools-dev" from debian/rules.
+    + Remove config.log again explicitly, now via debian/clean.
+    + Add patch against configure.in to fix FTBFS when running autoreconf.
+    + Use out-of-tree builds to cope with dh's new command state tracking.
+
+ -- Axel Beckert <abe@debian.org>  Sun, 12 Nov 2017 04:54:16 +0100
+
 links2 (2.14-4) unstable; urgency=medium
 
   [ Helmut Grohne ]
@@ -525,7 +540,7 @@ links2 (2.1pre21-2) unstable; urgency=low
 
 links2 (2.1pre21-1) unstable; urgency=low
 
-  * New upstream version. 
+  * New upstream version.
     - Add libssl-dev to build depends. (Closes: #258301)
   * Fixed URLs. (Closes: #359660)
   * Rebuild (xlib transition), add libsdl1.2-dev to build
