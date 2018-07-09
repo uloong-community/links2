@@ -2896,7 +2896,7 @@ unsigned char *links_xterm(void)
 #ifdef OPENVMS
 		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
 #else
-		xterm = cast_uchar "xterm -e";
+		xterm = cast_uchar "/usr/share/links2/x-terminal-emulator-which-properly-handles-dash-e -e";
 #endif
 	}
 	return xterm;
