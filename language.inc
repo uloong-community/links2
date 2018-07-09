@@ -4798,7 +4798,7 @@ static_const struct translation translation_czech [] = {
   {T_HK_BEOS_TERMINAL, "B" },
   {T_URL_MANUAL, "http://links.twibright.com/user.html" },
   {T_URL_HOMEPAGE, "http://links.twibright.com/index_cz.php" },
-  {T_URL_CALIBRATION, "http://links.twibright.com/kalibrace.html" },
+  {T_URL_CALIBRATION, "file:///usr/share/links2/kalibrace.html" },
   { 0, NULL }
 };
 
@@ -6856,7 +6856,7 @@ static_const struct translation translation_english [] = {
   {T_HK_BEOS_TERMINAL, "B" },
   {T_URL_MANUAL, "http://links.twibright.com/user_en.html" },
   {T_URL_HOMEPAGE, "http://links.twibright.com/" },
-  {T_URL_CALIBRATION, "http://links.twibright.com/calibration.html" },
+  {T_URL_CALIBRATION, "file:///usr/share/links2/calibration.html" },
   { 0, NULL }
 };
 
@@ -18518,7 +18518,7 @@ static_const struct translation translation_slovak [] = {
   {T_HK_BEOS_TERMINAL, "B" },
   {T_URL_MANUAL, "http://links.twibright.com/user.html" },
   {T_URL_HOMEPAGE, "http://links.twibright.com/index_cz.php" },
-  {T_URL_CALIBRATION, "http://links.twibright.com/kalibrace.html" },
+  {T_URL_CALIBRATION, "file:///usr/share/links2/kalibrace.html" },
   { 0, NULL }
 };
 
