@@ -10,8 +10,8 @@ links \- lynx-like alternative character mode WWW browser
 is a text mode WWW browser with ncurses interface, supporting
 colors, correct table rendering, background downloading, menu
 driven configuration interface and slim code.
-.P 
-Frames are supported. You can have different file formats 
+.P
+Frames are supported. You can have different file formats
 associated with external viewers. mailto: and telnet:
 are supported via external clients.
 .P
@@ -29,7 +29,7 @@ Print a help screen
 
 .TP
 \f3-version\f1
-Prints the 
+Prints the
 .I links
 version number and exit.
 
@@ -136,6 +136,11 @@ Timeout on non restartable connections.
 (default: 600)
 
 .TP
+\f3-timeout-when-trying-multiple-addresses \f2<sec>\f1
+Timeout for connection when trying multiple addresses.
+(default: 3)
+
+.TP
 \f3-bind-address \f2<ip address>\f1
 Use a specific local IP address.
 
@@ -153,7 +158,7 @@ Don't use OpenMP.
 
 .TP
 \f3-async-dns \f2<0>/<1>\f1
-Asynchronous DNS resolver on(1)/off(0). 
+Asynchronous DNS resolver on(1)/off(0).
 
 .TP
 \f3-download-utime \f2<0>/<1>\f1
@@ -220,6 +225,11 @@ Append text to dns lookups. It is useful for specifying fixed tor exit node.
 (default: blank)
 
 .TP
+\f3-no-proxy-domains \f2<domain,domain...>\f1
+No proxy for specified domains.
+(default: blank)
+
+.TP
 \f3-only-proxies \f2<0>/<1>\f1
 "1" causes that Links won't initiate any non-proxy connection.
 It is useful for anonymization with tor or similar networks.
@@ -230,6 +240,11 @@ It is useful for anonymization with tor or similar networks.
 0 - ignore invalid certificate.
 1 - warn on invalid certificate.
 2 - reject invalid certificate.
+
+.TP
+\f3-ssl.builtin-certificates \f2<0>/<1>\f1
+(default 0; on DOS and OpenVMS default 1)
+Use built-in certificates instead of system certificates.
 
 .TP
 \f3-ssl.client-cert-key \f2<filename>\f1
@@ -764,9 +779,9 @@ the Free Software Foundation; either version 2 of the License, or
 
 .SH AUTHOR
 .I links2
-was written by 
+was written by
 .B Mikulas Patocka, Karel 'Clock' Kulhavy, Petr 'Brain' Kulhavy, and Martin 'PerM' Pergel.
-See file 
+See file
 .I AUTHORS
 for a list of people contributing to this project.
 .P

@@ -1,3 +1,212 @@
+=== RELEASE 2.16 ===
+
+Sun Apr 29 17:12:24 CEST 2018 mikulas:
+
+	Improve handling of the DELETE key
+	Delete is used for both deleting and scrolling
+	If the last keypress was captured in a form field, DELETE deletes
+	If the last keypress was not captured DELETE scrolls
+
+Sat Apr 28 21:49:08 CEST 2018 mikulas:
+
+	Implement the bracketed paste mode - a text can be pasted only to input
+	fields, the pasted text won't be misinterpreted as key commands
+
+Sun Apr 22 17:28:05 CEST 2018 mikulas:
+
+	Fix bugs found by coverity:
+	* bad arguments to sizeof
+	* missing int->unsigned long long conversions in image scaling
+	* unchecked return of the close function
+	* a possible NULL pointer dereference in directfb.c
+	* a memory leak on invalid double number
+	* missing va_end
+	* non-working "No keepalive connection after POST request" option
+	and some other discrepancies which didn't result in any violation
+
+Sat Apr 21 23:13:49 CEST 2018 mikulas:
+
+	Fix a crash in proxy authentication code (introduced in 2.15)
+
+Thu Mar 29 20:06:50 CEST 2018 mikulas:
+
+	Fixed internal error "invalid set_handlers call" on framebuffer
+	if we suspend and terminate at the same time
+
+Thu Mar 29 19:08:29 cet 2018 mikulas:
+
+	When compiled without SVG, rewrite wikipedia svg math urls with png urls
+
+=== RELEASE 2.15 ===
+
+Thu Jan 18 19:12:02 CET 2018 mikulas:
+
+	Rewrite google docs URLs to the download link, so that the file can be
+	viewed in external viewer
+
+Mon Nov 20 01:09:20 CET 2017 mikulas:
+
+	Add the list of domains for which proxy is not used
+
+Sun Nov 19 00:57:26 CET 2017 mikulas:
+
+	Temporarily replace the stderr handle with /dev/null when decoding
+	png or svg images because the libraries may write to stderr
+
+Sat Nov 11 21:31:45 CET 2017 mikulas:
+
+	Fix improper restarts of connection when http compression is used
+
+Thu Oct 12 21:07:06 CEST 2017 mikulas:
+
+	Free cache when using the -source flag, so that memory consumption is
+	not dependent on downloaded file size
+
+Thu Oct 12 20:39:00 CEST 2017 mikulas:
+
+	Do not download compressed files. When the server returns compressed
+	file and we are downloading, restart the connection without compression.
+
+Tue Oct 10 19:38:04 CEST 2017 mikulas:
+
+	Allow browsing files containing characters < 32 in the filename
+
+Sun Oct  8 22:28:56 CEST 2017 mikulas:
+
+	Limit the number of OpenMP threads to 8
+
+Sun Oct  8 21:47:12 CEST 2017 mikulas:
+
+	Fix premature call to OPENSSL_cleanup while some SSL objects could
+	still exist
+
+Sat Sep 30 12:44:39 CEST 2017 mikulas:
+
+	Enable -ftree-vectorize and -ffast-math for GCC, so that it uses
+	vector instructions. It improves performance of image scaler.
+
+Mon Sep  4 04:46:20 CEST 2017 mikulas:
+
+	Support international domain names
+
+Mon Aug 28 04:24:09 CEST 2017 mikulas:
+
+	Fix reordering of blocked URLs each time options were saved and loaded
+
+Wed Aug  2 19:35:00 CEST 2017 mikulas:
+
+	Fix reading one byte beyond allocated space in case of corrupted
+	UTF-8 data - CVE-2017-11114
+
+Tue Jul 18 22:10:00 CEST 2017 mikulas:
+
+	Support the brotli compression algorithm using libbrotli:
+	https://github.com/bagder/libbrotli
+
+Sun Jul 16 15:19:17 CEST 2017 mikulas:
+
+	Support lzip compression
+
+Sun Jul  2 21:31:32 CEST 2017 mikulas:
+
+	Add a new main menu item 'Windows' for switching windows on framebuffer
+
+Thu Jun 22 19:50:01 CEST 2017 mikulas:
+
+	Fix an internal error if the gpm server is terminated while links is
+	running on a framebuffer
+
+Wed Jun 21 01:22:27 CEST 2017 mikulas:
+
+	Use fsync() when writing the bookmarks or settings
+
+Sat Jun  3 01:25:07 CEST 2017 mikulas:
+
+	Clear host entry in DNS cache when connection failed
+
+Mon May 29 02:20:08 CEST 2017 mikulas:
+
+	Use built-in SSL certificates
+	This improves tor hardening (the tor exit node could not differentiate
+	links users from each other based on installed certificates)
+	It also makes it possible to use certificate verification on systems
+	with no default certificate store
+
+Sat May 27 21:17:28 CEST 2017 mikulas:
+
+	Encode strings to UTF-8 when storing them in a history, it fixes a bug
+	when browsing the history if Links is run on multiple terminals with
+	different character sets
+
+Wed Mar 29 20:48:43 CEST 2017 mikulas:
+
+	Use absolute time when calculating the time to flush DNS cache, HTTPS
+	session cache and keepalive connection cache, so that the cache gets
+	flushed when the machine is kept suspended for a long time.
+
+Sat Mar 18 22:17:36 CET 2017 mikulas:
+
+	Report IP addresses in the "Document info" box.
+
+Fri Mar 10 21:05:08 CET 2017 mikulas:
+
+	Implement a small connection timeout when connecting to a host with
+	multiple addresses, so that there is faster fallback from IPv6 to IPv4.
+
+Tue Mar  7 20:30:01 CET 2017 mikulas:
+
+	Replace OpenSSL malloc functions with CRYPTO_set_mem_functions, so that
+	when malloc returns NULL, we can free some cached data and retry
+
+Sat Feb 25 15:59:57 CET 2017 mikulas:
+
+	Avoid reallocating the line array over and over with the same size.
+	Most realloc implementations fall back to no operation if a memory chunk
+	is reallocated to the same size, however, the address sanitizer always
+	copies the array - this resulted in quadratic complexity and performance
+	degradation on big files.
+
+Fri Feb 24 20:42:48 CET 2017 mikulas:
+
+	Refactor list processing code so that it conforms to C89 aliasing rules
+	Also, avoid warning when using ubsan on x32 architecture
+
+Sun Feb 19 23:21:29 CET 2017 mikulas:
+
+	Terminate keepalive connection when changing the IPv6 address preference
+
+Sun Feb 19 22:41:08 CET 2017 mikulas:
+
+	Links contained a code that tests for ".onion" address suffix and
+	rejects DNS lookups for it. The code was buggy, it was never activated
+	and it accessed invalid memory.
+
+Sat Jan 28 20:45:34 CET 2017 mikulas:
+
+	Avoid memcpy with NULL source argument and zero length (it doesn't
+	crash, but it's formally incorrect and the sanitizer warns about it)
+
+Wed Jan 18 22:52:09 CET 2017 mikulas:
+
+	Make the "dns-prefetch" link prefetch just dns, not the whole document
+
+Wed Jan 18 21:16:27 CET 2017 mikulas:
+
+	Fix compilation failure on OpenBSD because OpenBSD removed
+	the timeout_* macros from libevent
+
+Tue Jan 17 21:31:38 CET 2017 mikulas:
+
+	Use OpenSSL functions X509_check_host and X509_check_ip if available
+
+Mon Dec 26 16:49:38 CET 2016 mikulas:
+
+	Report status when formatting document or searching
+
+Wed Dec 14 04:55:32 CET 2016 mikulas:
+
+	Use session cache on https
+
 === RELEASE 2.14 ===
 
 Thu Nov  3 19:45:34 CET 2016 mikulas:
@@ -1253,7 +1462,7 @@ Mon Apr 16 01:49:07 MET DST 2007 mikulas:
 	bring javascript back by copying javascript files from previous release,
 	removing "dnl javascript" lines from configure.in, adding *.c and *.h
 	files to Makefile.am and re-running automake and autoconf.
-	
+
 	Javascript hooks from main code were not removed --- they just won't be
 	maintained.
 
@@ -1489,11 +1698,11 @@ Fri May 12 04:23:58 MET DST 2006 Lech Lorens <lech_lorens@interia.pl>:
 	Optional scrollbars in frames
 
 Sat Apr 29 18:06:05 CEST 2006 clock:
-	
+
 	Implemented porn mode (bare image autoscaling aka fullscreen).
 
 Sat Apr 29 12:45:07 CEST 2006 clock:
-	
+
 	Fixed ignorance of aspect ratio for images where only one dimension
 	is specified.
 
@@ -1917,7 +2126,7 @@ Thu Jan 27 16:28:35 MET 2005 mikulas:
 
 Thu Jan 27 00:23:09 CET 2005 Brain
 
-	javascript: set form action 
+	javascript: set form action
 
 === RELEASE 2.1pre16 ===
 
@@ -2154,7 +2363,7 @@ Mon May 17 17:10:22 MET DST 2004 Serge Winitzki <serge at cosmos dot phy dot tuf
 === RELEASE 2.1pre15 ===
 
 Wed Apr 28 17:08:38 CEST 2004 BRain
-	
+
 	KEYS: overview of all keys
 
 Tue Apr  6 21:27:36 CEST 2004 mikulas:
@@ -2443,7 +2652,7 @@ Sun Sep 14 19:57:48 MET DST 2003 mikulas:
 Mon Sep  1 20:18:35 MET DST 2003 Brain:
 
 	Users can enter own shell command for executing external programs.
-	
+
 Mon Sep  1 16:21:28 MET DST 2003 Brain:
 
 	Commands in X are executed in xterm, not on console.
@@ -2580,14 +2789,8 @@ Mon May  5 19:22:17 MET DST 2003 Tamas Gervai <crown@tolna.net>:
 	Links icons
 
 Fri May  2 08:27:01 MET DST 2003 Brain:
-	
+
 	Submit/clean form in link menu of form elements
-
-=== RELEASE 2.1pre9 ===
-
-Wed Feb 26 19:43:00 CET 2003 mikulas:
-
-	Fixed unability to move out of textarea
 
 Mon Apr 21 19:08:08 cet 2003 mikulas:
 
@@ -2649,6 +2852,12 @@ Thu Feb 27 18:14:11 MET 2003 Serge Winitzki <serge at cosmos dot phy dot tufts d
 
 	Updated Russian localization
 
+=== RELEASE 2.1pre9 ===
+
+Wed Feb 26 19:43:00 CET 2003 mikulas:
+
+	Fixed unability to move out of textarea
+
 === RELEASE 2.1pre8 ===
 
 Wed Feb 19 21:56:32 cet 2003 mikulas:
@@ -2690,7 +2899,7 @@ Fri Jan 10 12:12:08 CET 2003 Stanson <stanson@btv.ru>
 Thu Jan  9 16:05:11 CET 2003 mikulas
 
 	Fixed file uploading bug.
-	
+
 Fri Jan  3 15:33:36 CET 2003 mikulas
 
 	Fixed usemap & image scaling
@@ -2704,7 +2913,7 @@ Tue Dec  3 18:55:05 CET 2002 Brain
 	"Kill all connections" function.
 
 Fri Nov 29 15:02:44 CET 2002 Brain
-	
+
 	"Abort and delete file" button in download window.
 
 Wed Nov 27 23:32:37 CET 2002 Brain
@@ -2714,7 +2923,7 @@ Wed Nov 27 23:32:37 CET 2002 Brain
 Wed Nov 20 12:22:42 CET 2002 Ludvik Tesar <tesar@mee.tcd.ie>, Brain
 
 	URL to clipboard copying in X.
-	
+
 Mon Nov 18 13:29:56 CET 2002 mikulas
 
 	Fixed an overflow in search
@@ -2738,12 +2947,12 @@ Fri Nov  8 15:31:06 CET 2002 Clock
 === RELEASE 2.1pre6 ===
 
 Sun Nov  3 11:04:26 CET 2002 Clock
-	
+
 	Fixed invalid Unicode/cp1252.cp which caused 2.1pre5 to
 	be uncompilable
 
 === RELEASE 2.1pre5 ===
-	
+
 Wed Oct 30 17:22:26 CET 2002 Koblinger Egmont <egmont@cs.bme.hu>
 
 	Updated Hungarian translation
@@ -2765,14 +2974,14 @@ Mon Oct 14 11:00:17 CEST 2002 Yevgeny Gromov <yevgeny@tut.by>
 	Belarusian translation updated and new charset koi8_ru
 
 === RELEASE 2.1pre4 ===
-	
+
 Mon Sep 30 13:22:34 cet 2002 Wojciech Bojdol <wojbol@htc.net.pl>
 
 	Polish translation update.
 
 Mon Sep 30 11:37:05 cet 2002 William Yodlowsky <wyodlows@andromeda.rutgers.edu>
 
-	SSL patch for Solaris and other systems without /dev/random 
+	SSL patch for Solaris and other systems without /dev/random
 
 Mon Sep 30 10:05:39 cet 2002 Josef Schugt <jupp@gmx.de>, Brain
 
@@ -2810,7 +3019,7 @@ Tue Aug 20 10:54:32 cet 2002 Brain:
 	Fixed associations bug
 
 Mon Jul 22 09:00:23 cet 2002 Jordan DeLong <fracture@allusion.net>:
-	
+
 	Fixed occasional paste bug
 
 Sun Jul 21 22:37:21 cet 2002 Brain:
@@ -2822,7 +3031,7 @@ Mon Jul 16 11:45:17 cet 2002 Chris Lightfoot:
 	\xab parsing as hex-number in Javascript
 
 === RELEASE 2.1pre2 ===
-	
+
 Sat Jun 29 02:41:50 cet 2002 mikulas:
 
 	Use filesystem prealloc on OS/2 - it prevents fragmentation of
@@ -2868,9 +3077,9 @@ Mon Jun 17 15:00:38 MET DST 2002 Denis Lackovic <delacko@fly.srk.fer.hr>:
 	Croatian translation
 
 Mon Jun 17 10:20:03 MET DST 2002 brain:
-	
+
 	Small change in x.c to work on some 8-bit displays.
-	
+
 === RELEASE 2.1pre1 ===
 
 Tue Jun 11 14:23:52 MET DST 2002 brain:
@@ -2921,7 +3130,7 @@ Tue May 28 18:00:43 CEST 2002 clock:
 
 Sun May 26 23:53:31 CEST 2002 brain:
 
-	Fixed bug in TIFF's with odd height on big endian 
+	Fixed bug in TIFF's with odd height on big endian
 	machines (white line in half of the height)
 
 Sun May 26 10:14:49 CEST 2002 clock:
@@ -2950,11 +3159,11 @@ Fri May 24 20:12:19 CEST 2002 brain:
 	Fixed segfault in js_upcall_set_image_src
 
 Thu May 23 22:21:03 CEST 2002 brain:
-	
+
 	Bugfix in name resolving in JS
 	Frame->top upcall fixed
 	Removed possible null-pointer-dereferencing bugs in jsint.c
-	
+
 === RELEASE 2.0pre3 ===
 
 Thu May 23 18:13:25 CEST 2002 PerM:
@@ -2967,13 +3176,13 @@ Thu May 23 16:28:20 CEST 2002 clock:
 	Fixed a bug in configure.in around libpng
 
 Thu May 23 15:23:10 CEST 2002 brain:
-	
+
 	Added calibration into help menu
 
 === RELEASE 2.0pre2 ===
 
 Thu May 23 08:47:13 CEST 2002 clock:
-	
+
 	Now compiles with libpng-1.2.2, which has got
 	libpng/png.h instead of png.h
 
@@ -2986,14 +3195,14 @@ Wed May 22 19:02:36 CEST 2002 brain:
 	Fixed referer bug (POST data in URL)
 
 Wed May 22 14:39:58 CEST 2002 clock:
-	
+
 	Moved fonts from 9 directories to just 5 to make font
 	matching faster during runtime.
 
 === RELEASE 2.0pre1 ===
 
 Mon May 20 14:29:13 CEST 2002 Miroslav Rudisin <miero@atrey.karlin.mff.cuni.cz>:
-	
+
 	Updated Slovak translation
 
 Mon May 20 14:20:20 CEST 2002 brain:

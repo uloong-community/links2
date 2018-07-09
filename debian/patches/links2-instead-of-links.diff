@@ -13,7 +13,7 @@ Rename links to links2
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 --- a/default.c
 +++ b/default.c
-@@ -749,7 +749,7 @@
+@@ -783,7 +783,7 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
@@ -22,7 +22,7 @@ Rename links to links2
  		} else {
  			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
  			portable_sleep(3000);
-@@ -761,9 +761,9 @@
+@@ -794,9 +794,9 @@
  	} else {
  		add_dot_links:
  #ifdef OPENVMS
@@ -34,7 +34,7 @@ Rename links to links2
  #endif
  	}
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
-@@ -792,7 +792,7 @@
+@@ -824,7 +824,7 @@
  #ifdef DOS
  	add_to_strn(&home_links, cast_uchar "links.cfg");
  #else
@@ -43,7 +43,7 @@ Rename links to links2
  #endif
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
-@@ -836,7 +836,7 @@
+@@ -867,7 +867,7 @@
  	get_compiler_name();
  	links_home = get_home(&first_use);
  	if (!links_home) {
@@ -112,7 +112,7 @@ Rename links to links2
  existing instance.
  
  .TP
-@@ -253,7 +253,7 @@
+@@ -268,7 +268,7 @@
  \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
  (default 1)
  "1" defaults to using list of servers that have broken HTTP/1.1 support.
@@ -121,7 +121,7 @@ Rename links to links2
  
  .TP
  \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -393,7 +393,7 @@
+@@ -408,7 +408,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -130,7 +130,7 @@ Rename links to links2
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -558,7 +558,7 @@
+@@ -573,7 +573,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -139,7 +139,7 @@ Rename links to links2
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -693,13 +693,16 @@
+@@ -708,13 +708,16 @@
  jump at the end
  .TP
  .B ^X
@@ -158,7 +158,7 @@ Rename links to links2
  .TP
  .B ENTER
  enter line
-@@ -720,7 +723,7 @@
+@@ -735,7 +738,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -167,7 +167,7 @@ Rename links to links2
  .TP
  .B ^W
  auto complete line
-@@ -731,40 +734,48 @@
+@@ -746,40 +749,48 @@
  
  .SH FILES
  .TP
@@ -207,9 +207,9 @@ Rename links to links2
  .SH AUTHOR
 -.I links
 +.I links2
- was written by 
+ was written by
  .B Mikulas Patocka, Karel 'Clock' Kulhavy, Petr 'Brain' Kulhavy, and Martin 'PerM' Pergel.
- See file 
+ See file
  .I AUTHORS
  for a list of people contributing to this project.
  .P

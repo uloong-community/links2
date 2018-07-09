@@ -253,7 +253,7 @@ Yevgeny Gromov <yevgeny@tut.by>
 	Belarusian translation
 
 William Yodlowsky <wyodlows@andromeda.rutgers.edu>
-	SSL patch for Solaris and other systems without /dev/random 
+	SSL patch for Solaris and other systems without /dev/random
 
 Koblinger Egmont <egmont@cs.bme.hu>
 	Updated Hungarian translation

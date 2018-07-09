@@ -3,7 +3,7 @@ Upstream-Name: Links
 Source: http://links.twibright.com/
 
 Files: *
-Copyright: 1999-2014 Mikulas Patocka <mikulas@twibright.com>
+Copyright: 1999-2018 Mikulas Patocka <mikulas@twibright.com>
            2000-2013 Karel Kulhavy <clock@twibright.com>
            2000-2013 Petr Kulhavy <brain@twibright.com>
            2000-2013 Martin Pergel <perm@twibright.com>
@@ -25,7 +25,7 @@ License: MPL-2.0
 
 Files: debian/*
 Copyright: 2004-2010 Gürkan Sengün <gurkan@phys.ethz.ch>
-           2010-2014 Axel Beckert <abe@debian.org>
+           2010-2018 Axel Beckert <abe@debian.org>
 License: GPL-2+ with OpenSSL exception
 
 License: GPL-2+ with OpenSSL exception

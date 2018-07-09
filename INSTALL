@@ -1,4 +1,4 @@
-Links 2.14 -- How To Install
+Links 2.16 -- How To Install
 ----------------------------
 
 Follow this step-by-step:
@@ -34,8 +34,8 @@ Follow this step-by-step:
 4) Check the output of ./configure (in the table at the end) whether you really
    get what you want
 5) "make"
-6) If you are a root, "make install" with root privileges. If not, copy the 
-   resulting "links" executable into some suitable place, preferrably within 
+6) If you are a root, "make install" with root privileges. If not, copy the
+   resulting "links" executable into some suitable place, preferrably within
    your $PATH. The whole browser is just one executable.
 7) If you haven't got a permanent Internet connection, save the "doc/"
    subdirectory into some suitable place (/usr/share/, /usr/local/share). The

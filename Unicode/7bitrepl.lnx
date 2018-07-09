@@ -69,7 +69,7 @@ U+00d0:D-
 0x4e	U+00d1
 0x4f	U+00d2-U+00d5
 U+00d6:O:
-U+00d7: *
+U+00d7:*
 U+00d8:O/
 0x55	U+00d9-U+00db
 U+00dc:U:
@@ -1708,29 +1708,43 @@ U+25a9:RX
 U+25aa:sB
 U+25ac:SR
 U+25ad:Or
-U+25b2:UT
-U+25b3:uT
-U+25b6:PR
-U+25b7:Tr
-U+25ba:PR
-U+25bc:Dt
-U+25bd:dT
-U+25c0:PL
-U+25c1:Tl
-U+25c4:PL
+U+25b2:^
+U+25b3:^
+U+25b4:^
+U+25b5:^
+U+25b6:>
+U+25b7:>
+U+25b8:>
+U+25b9:>
+U+25ba:->
+U+25bb:->
+U+25bc:v
+U+25bd:v
+U+25be:v
+U+25bf:v
+U+25c0:<
+U+25c1:<
+U+25c2:<
+U+25c3:<
+U+25c4:<-
+U+25c5:<-
 U+25c6:Db
 U+25c7:Dw
+U+25c9:o
 U+25ca:LZ
-U+25cb:0m
-U+25ce:0o
-U+25cf:0M
+U+25cb:o
+U+25cc:o
+U+25cd:o
+U+25ce:o
+U+25cf:o
 U+25d0:0L
 U+25d1:0R
 U+25d8:Sn
 U+25d9:Ic
 U+25e2:Fd
 U+25e3:Bd
-U+25ef:Ci
+U+25e6:o
+U+25ef:o
 U+2605:*2
 U+2606:*1
 U+260e:TEL
