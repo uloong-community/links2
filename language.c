@@ -104,7 +104,16 @@ int get_default_language(void)
 	}
 
 	default_language = get_language_from_lang(cast_uchar "en");
+	if (default_language < 0)
+		internal("default language 'english' not found");
 	return default_language;
+}
+
+int get_current_language(void)
+{
+	if (current_language >= 0)
+		return current_language;
+	return get_default_language();
 }
 
 int get_default_charset(void)
@@ -119,7 +128,9 @@ int get_default_charset(void)
 	if (i >= 0)
 		goto ret_i;
 
-	lang = cast_uchar getenv("LANG");
+	lang = cast_uchar getenv("LC_CTYPE");
+	if (!lang)
+		lang = cast_uchar getenv("LANG");
 	if (!lang) {
 		i = 0;
 		goto ret_i;
@@ -130,7 +141,9 @@ int get_default_charset(void)
 		if (strlen(cast_const_char lang) > 5 && !casestrcmp(cast_uchar (strchr(cast_const_char lang, 0) - 5), cast_uchar "@euro")) {
 			p = cast_uchar "ISO-8859-15";
 		} else {
-			int def_lang = get_default_language();
+			int def_lang = get_language_from_lang(lang);
+			if (def_lang < 0)
+				def_lang = get_default_language();
 			p = cast_uchar translations[def_lang].t[T__DEFAULT_CHAR_SET].name;
 			if (!p)
 				p = cast_uchar "";
@@ -142,22 +155,24 @@ int get_default_charset(void)
 		i = 0;
 
 	ret_i:
+#ifndef ENABLE_UTF8
+	if (!F && i == utf8_table)
+		i = 0;
+#endif
 	default_charset = i;
 	return i;
 }
 
-int get_current_language(void)
+int get_commandline_charset(void)
 {
-	if (current_language >= 0)
-		return current_language;
-	return get_default_language();
+	return dump_codepage == -1 ? get_default_charset() : dump_codepage;
 }
 
 static inline int is_direct_text(unsigned char *text)
 {
 /* Do not compare to dummyarray directly - thwart some misoptimizations */
 	unsigned char * volatile dm = dummyarray;
-	return !(text >= dm && text < dm + T__N_TEXTS);
+	return !((my_uintptr_t)text >= (my_uintptr_t)dm && (my_uintptr_t)text < (my_uintptr_t)(dm + T__N_TEXTS));
 }
 
 unsigned char *get_text_translation(unsigned char *text, struct terminal *term)
@@ -190,8 +205,8 @@ unsigned char *get_text_translation(unsigned char *text, struct terminal *term)
 		current_tra[text - dummyarray] = trn;
 	} else {
 		if (current_lang_charset && charset != current_lang_charset) {
-			current_tra = translation_array[language_idx][charset] = mem_alloc(sizeof (unsigned char **) * T__N_TEXTS);
-			memset(current_tra, 0, sizeof (unsigned char **) * T__N_TEXTS);
+			current_tra = translation_array[language_idx][charset] = mem_alloc(sizeof (unsigned char *) * T__N_TEXTS);
+			memset(current_tra, 0, sizeof (unsigned char *) * T__N_TEXTS);
 			goto tr;
 		}
 		if (!(trn = cast_uchar translations[language_idx].t[text - dummyarray].name)) {

@@ -1,37 +1,38 @@
 #include "links.h"
 
-static void* block_new_item(void* ignore);
-static void block_delete_item(void* data);
-static void block_copy_item(void *in, void *out);
-static unsigned char *block_type_item(struct terminal *term, void *data, int x);
-static void block_edit_item(struct dialog_data *dlg, void *data, void (*ok_fn)(struct dialog_data *, void *, void *, struct list_description *), void *ok_arg, unsigned char dlg_title);
-static void *block_find_item(void *start, unsigned char *str, int direction);
+static struct list *block_new_item(void *ignore);
+static void block_delete_item(struct list *data);
+static void block_copy_item(struct list *in, struct list *out);
+static unsigned char *block_type_item(struct terminal *term, struct list *data, int x);
+static void block_edit_item(struct dialog_data *dlg, struct list *data, void (*ok_fn)(struct dialog_data *, struct list *, struct list *, struct list_description *), struct list *ok_arg, unsigned char dlg_title);
+static struct list *block_find_item(struct list *start, unsigned char *str, int direction);
 
 static struct history block_search_histroy = { 0, {&block_search_histroy.items, &block_search_histroy.items} };
 
-struct list blocks = { &blocks, &blocks, 0, -1, NULL};
-static struct list_description blocks_ld={
-	0, /*flat*/
-	&blocks,	/*list head*/
-	block_new_item, /*ext_new_item,*/
-	block_edit_item, /*ext_edit_item,*/
-	NULL, /*default_value,*/
-	block_delete_item, /*ext_delete_item,*/
-	block_copy_item, /*ext_copy_item,*/
-	block_type_item, /*ext_type_item,*/
-	block_find_item, /*ext_find_item,*/
-	&block_search_histroy, /*&ext_search_history,*/
-	0,		/* this is set in init_assoc function */
-	15,  /* # of items in main window */
-	T_BLOCKED_IMAGE, /*item title*/
-	T_BLOCK_LIST_IN_USE, /*Already open message*/
-	T_BLOCK_LIST_MANAGER, /*Window title*/
+struct list blocks = { init_list_1st(&blocks.list_entry) 0, -1, NULL, init_list_last(&blocks.list_entry) };
+
+static struct list_description blocks_ld = {
+	0,			/* flat */
+	&blocks,		/* list head */
+	block_new_item,
+	block_edit_item,
+	NULL,
+	block_delete_item,
+	block_copy_item,
+	block_type_item,
+	block_find_item,
+	&block_search_histroy,
+	0,			/* this is set in init_assoc function */
+	15,			/* # of items in main window */
+	T_BLOCKED_IMAGE,	/* item title */
+	T_BLOCK_LIST_IN_USE,	/* Already open message */
+	T_BLOCK_LIST_MANAGER,	/* Window title */
 	T_BLOCK_DELETE,
 	0,	/* no button */
 	NULL,	/* no button */
 	NULL,	/* no save */
 
-	NULL,NULL,0,0,  /* internal vars */
+	NULL, NULL, 0, 0,  /* internal vars */
 	0, /* modified */
 	NULL,
 	NULL,
@@ -39,90 +40,88 @@ static struct list_description blocks_ld={
 };
 
 
-static void* block_new_item(void* ignore)
+static struct list *block_new_item(void *ignore)
 {
 	/*Default constructor*/
 	struct block *neww;
 
 	neww = mem_alloc(sizeof(struct block));
 	neww->url = stracpy(cast_uchar "");
-	return neww;
+	return &neww->head;
 }
 
-static void block_delete_item(void* data)
+static void block_delete_item(struct list *data)
 {
 	/*Destructor */
-	struct block *del=(struct block *)data;
-	struct block *next=del->next;
-	struct block *prev=del->prev;
-
-	if (del->url)mem_free(del->url);
-
-	if (next)next->prev=del->prev;
-	if (prev)prev->next=del->next;
+	struct block *del = get_struct(data, struct block, head);
+	if (del->head.list_entry.next) del_from_list(&del->head);
+	mem_free(del->url);
 	mem_free(del);
 }
 
-static void block_copy_item(void *in, void *out)
+static void block_copy_item(struct list *in, struct list *out)
 {
 	/*Copy construction */
-	struct block *item_in=(struct block *)in;
-	struct block *item_out=(struct block *)out;
+	struct block *item_in = get_struct(in, struct block, head);
+	struct block *item_out = get_struct(out, struct block, head);
 
-	if (item_out->url)mem_free(item_out->url);
-	item_out->url=stracpy(item_in->url);
+	mem_free(item_out->url);
+	item_out->url = stracpy(item_in->url);
 }
 
 /*This is used to display the items in the menu*/
-static unsigned char *block_type_item(struct terminal *term, void *data, int x)
+static unsigned char *block_type_item(struct terminal *term, struct list *data, int x)
 {
 	unsigned char *txt, *txt1;
-	struct block* item=(struct block*)data;
+	struct block *item;
 
-	if ((struct list*)item==(&blocks)) return stracpy(get_text_translation(TEXT_(T_BLOCK_LIST),term));
-	txt=stracpy(item->url);
+	if (data == &blocks) return stracpy(get_text_translation(TEXT_(T_BLOCK_LIST), term));
+
+	item = get_struct(data, struct block, head);
+	txt = stracpy(item->url);
 
 	/*I have no idea what this does, but it os copied from working code in types.c*/
-	txt1=convert(blocks_ld.codepage,term_charset(term),txt,NULL);
+	txt1 = convert(blocks_ld.codepage, term_charset(term), txt, NULL);
 	mem_free(txt);
 
 	return txt1;
 }
 
-struct assoc_ok_struct{
-	void (*fn)(struct dialog_data *,void *,void *,struct list_description *);
-	void *data;
+struct assoc_ok_struct {
+	void (*fn)(struct dialog_data *, struct list *, struct list *, struct list_description *);
+	struct list *data;
 	struct dialog_data *dlg;
 };
 
 /* destroys an item, this function is called when edit window is aborted */
 static void block_edit_abort(struct dialog_data *data)
 {
-	struct block *item=(struct block*)data->dlg->udata;
-	struct dialog *dlg=data->dlg;
+	struct block *item = (struct block *)data->dlg->udata;
+	struct dialog *dlg = data->dlg;
 
 	mem_free(dlg->udata2);
-	if (item)block_delete_item(item);
+	if (item) block_delete_item(&item->head);
 }
 
 /* Puts url into the block list */
 static void block_edit_done(void *data)
 {
 	/*Copied from types.c*/
-	struct dialog *d=(struct dialog*)data;
-	struct block *item=(struct block *)d->udata;
-	struct assoc_ok_struct* s=(struct assoc_ok_struct*)d->udata2;
+	struct dialog *d = (struct dialog *)data;
+	struct block *item = (struct block *)d->udata;
+	struct assoc_ok_struct *s = (struct assoc_ok_struct *)d->udata2;
 	unsigned char *txt;
 	unsigned char *url;
 
 	/*See block_edit_item*/
-	url=(unsigned char *)&d->items[4];
+	url = (unsigned char *)&d->items[4];
 
-	txt=convert(term_charset(s->dlg->win->term),blocks_ld.codepage,url,NULL);
-	mem_free(item->url); item->url=txt;
+	txt = convert(term_charset(s->dlg->win->term), blocks_ld.codepage, url, NULL);
+	mem_free(item->url);
+	item->url = txt;
 
-	s->fn(s->dlg,s->data,item,&blocks_ld);
-	d->udata=NULL;  /* for abort function */
+	s->fn(s->dlg, s->data, &item->head, &blocks_ld);
+	d->udata = NULL;  /* for abort function */
 }
 
 static void block_edit_item_fn(struct dialog_data *dlg)
@@ -161,53 +160,52 @@ static void block_edit_item_fn(struct dialog_data *dlg)
 	dlg_format_buttons(dlg, term, dlg->items + 1, 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
-
-static void block_edit_item(struct dialog_data *dlg, void *data, void (*ok_fn)(struct dialog_data *, void *, void *, struct list_description *), void *ok_arg, unsigned char dlg_title)
+static void block_edit_item(struct dialog_data *dlg, struct list *data, void (*ok_fn)(struct dialog_data *, struct list *, struct list *, struct list_description *), struct list *ok_arg, unsigned char dlg_title)
 {
 	/*Copied from types.c */
 	/*Data is a new item generated by the "default" function*/
-	struct block *neww=(struct block*)data;
+	struct block *neww = get_struct(data, struct block, head);
 
-	struct terminal *term=dlg->win->term;
+	struct terminal *term = dlg->win->term;
 	struct dialog *d;
 	struct assoc_ok_struct *s;
-	unsigned char *url;
-
+	unsigned char *url, *txt;
 
 	/*Allocate space for dialog, 4 items followed by 1 string*/
 	d = mem_alloc(sizeof(struct dialog) + 4 * sizeof(struct dialog_item) + 1 * MAX_STR_LEN);
 	memset(d, 0, sizeof(struct dialog) + 4 * sizeof(struct dialog_item) + 1 * MAX_STR_LEN);
 
 	/*Set up this string */
-	url=(unsigned char *)&d->items[4];
-	if (neww->url)safe_strncpy(url,neww->url,MAX_STR_LEN);
+	url = (unsigned char *)&d->items[4];
+	txt = convert(blocks_ld.codepage, term_charset(dlg->win->term), neww->url, NULL);
+	safe_strncpy(url, txt, MAX_STR_LEN);
+	mem_free(txt);
 
 	/* Create the dialog */
 	s = mem_alloc(sizeof(struct assoc_ok_struct));
 
-	s->fn=ok_fn;
-	s->data=ok_arg;
-	s->dlg=dlg;
+	s->fn = ok_fn;
+	s->data = ok_arg;
+	s->dlg = dlg;
 
-	switch (dlg_title)
-	{
+	switch (dlg_title) {
 		case TITLE_EDIT:
-		d->title=TEXT_(T_BLOCK_EDIT);
-		break;
+			d->title = TEXT_(T_BLOCK_EDIT);
+			break;
 
 		case TITLE_ADD:
-		d->title=TEXT_(T_BLOCK_ADD);
-		break;
+			d->title = TEXT_(T_BLOCK_ADD);
+			break;
 
 		default:
-		internal("Unsupported dialog title.\n");
+			internal("Unsupported dialog title.\n");
 	}
 
-	d->udata=data;
-	d->udata2=s;
+	d->udata = neww;
+	d->udata2 = s;
 	d->fn = block_edit_item_fn;
-	d->abort=block_edit_abort;
-	d->refresh=block_edit_done;
+	d->abort = block_edit_abort;
+	d->refresh = block_edit_done;
 	d->refresh_data = d;
 	d->items[0].type = D_FIELD;
 	d->items[0].dlen = MAX_STR_LEN;
@@ -225,57 +223,60 @@ static void block_edit_item(struct dialog_data *dlg, void *data, void (*ok_fn)(s
 	do_dialog(term, d, getml(d, NULL));
 }
 
-static void *block_find_item(void *start, unsigned char *str, int direction)
+static int test_entry(struct list *e, unsigned char *str)
 {
-	struct block *e,*s=start;
+	return casestrstr(get_struct(e, struct block, head)->url, str);
+}
 
-	if (direction==1)
-	{
-		for (e=s->next; e!=s; e=e->next)
-			if (e->depth>-1)
-			{
-				if (e->url && casestrstr(e->url,str)) return e;
-			}
-	}
-	else
-	{
-		for (e=s->prev; e!=s; e=e->prev)
-			if (e->depth>-1)
-			{
-				if (e->url && casestrstr(e->url,str)) return e;
-			}
+static struct list *block_find_item(struct list *s, unsigned char *str, int direction)
+{
+	struct list *e;
+
+	if (direction >= 0) {
+		for (e = list_next(s); e != s; e = list_next(e)) {
+			if (e->depth >= 0 && test_entry(e, str))
+				return e;
+		}
+	} else {
+		for (e = list_prev(s); e != s; e = list_prev(e)) {
+			if (e->depth >= 0 && test_entry(e, str))
+				return e;
+		}
 	}
 
-	if (e==s&&e->depth>-1&&e->url && casestrstr(e->url,str)) return e;
+	if (e->depth >= 0 && test_entry(e, str))
+		return e;
 
 	return NULL;
 }
 
 
-void block_manager(struct terminal *term,void *fcp,struct session *ses)
+void block_manager(struct terminal *term, void *fcp, void *ses_)
 {
-	create_list_window(&blocks_ld,&blocks,term,ses);
+	struct session *ses = (struct session *)ses_;
+	create_list_window(&blocks_ld, &blocks, term, ses);
 }
 
 
-void *block_url_add(struct session *ses, unsigned char *url)
+void *block_url_add(void *ses_, unsigned char *url)
 {
+	struct session *ses = (struct session *)ses_;
 	/*Callback from the dialog box created from the link menu*/
-	struct block* new_b;
+	struct list *new_list;
+	struct block *new_b;
 	struct terminal *term = ses ? ses->term : NULL;
 
 	if (test_list_window_in_use(&blocks_ld, term))
 		return NULL;
 
-	new_b = block_new_item(0);
+	new_list = block_new_item(0);
+	new_b = get_struct(new_list, struct block, head);
 
-	if (new_b->url)
-		mem_free(new_b->url);
-
+	mem_free(new_b->url);
 	new_b->url = stracpy(url);
-	new_b->type = 0;
+	new_b->head.type = 0;
 
-	add_at_pos((struct block *)blocks_ld.list->prev, new_b);
+	add_to_list(blocks.list_entry, &new_b->head);
 	return NULL;
 }
 
@@ -284,7 +285,7 @@ void block_url_query(struct session *ses, unsigned char *u)
 	if (test_list_window_in_use(&blocks_ld, ses->term))
 		return;
 
-	input_field(ses->term, NULL, TEXT_(T_BLOCK_URL) , TEXT_(T_BLOCK_ADD), ses, 0, MAX_INPUT_URL_LEN, u, 0, 0, NULL, TEXT_(T_OK), (void (*)(void *, unsigned char *)) block_url_add, TEXT_(T_CANCEL), NULL, NULL);
+	input_field(ses->term, NULL, TEXT_(T_BLOCK_URL), TEXT_(T_BLOCK_ADD), ses, 0, MAX_INPUT_URL_LEN, u, 0, 0, NULL, 2, TEXT_(T_OK), block_url_add, TEXT_(T_CANCEL), input_field_null);
 
 }
 
@@ -320,33 +321,37 @@ static int simple_glob_match(unsigned char *s, unsigned char *p)
 }
 
 
-int is_url_blocked(unsigned char* url)
+int is_url_blocked(unsigned char *url)
 {
-	struct block* b;
+	struct list *b;
+	struct list_head *lb;
 
-	foreach(b, blocks)
-	{
-		if(simple_glob_match(url, b->url))
+	foreach(struct list, b, lb, blocks.list_entry) {
+		if (simple_glob_match(url, get_struct(b, struct block, head)->url))
 			return 1;
 	}
 
 	return 0;
 }
 
+void init_blocks(void)
+{
+	blocks_ld.codepage = utf8_table;
+}
+
 void free_blocks(void)
 {
 	/*List destructor */
-	struct block* b;
+	struct list *b;
+	struct list_head *lb;
 
-	foreach(b, blocks)
-	{
-		if(b->url)mem_free(b->url);
+	foreach(struct list, b, lb, blocks.list_entry) {
+		struct block *bm = get_struct(b, struct block, head);
+		mem_free(bm->url);
+		lb = lb->prev;
+		del_from_list(b);
+		mem_free(bm);
 	}
 
-	free_list(blocks);
-	free_list(block_search_histroy.items);
+	free_history(block_search_histroy);
 }
-
-
-
-

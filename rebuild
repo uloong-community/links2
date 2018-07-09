@@ -42,7 +42,7 @@ fi
 
 if [ "$1" = reconf ]; then
 	if ! which pkg-config 2>/dev/null >/dev/null; then
-		echo Warning: You don\'t have pkg-config. The PKG_CHECK_MODULES macro will probably fail. >&2	
+		echo Warning: You don\'t have pkg-config. The PKG_CHECK_MODULES macro will probably fail. >&2
 	fi
 
 	if ! which $autoconf 2>/dev/null >/dev/null; then
@@ -85,8 +85,12 @@ if [ "$1" = reconf ]; then
 	fi
 fi
 
+do_reconf=false
+
 rm -f config.h Makefile config.cache &&
 if [ "$1" = reconf ]; then
+	do_reconf=true
+	shift
 	echo NEPOUZIVAT pokud nebylo zmeneno configure.in nebo Makefile.am !!! &&
         echo DO NOT use unless configure.in or Makefile.am has been changed !!! &&
 	echo rebuild reconf se NESMI prerusit protoze pak by pri nasledujicim commitu byly commitnuty spatne dependence a pri kompilaci by tise vznikaly zahadne neodladitelne chyby!!! &&
@@ -111,6 +115,8 @@ if [ "$1" = reconf ]; then
 LANG=
 LC_ALL=
 .
+/DELETE1/-1,/DELETE1/d
+/DELETE2/-1,/DELETE2/d
 w
 q
 EOS
@@ -128,10 +134,10 @@ fi &&
 export CFLAGS="-Wall -g -O2 -pipe -ansi -U__STRICT_ANSI__ -fno-common $CFLAGS" &&
 #export CFLAGS="-Wall -g -O2 -pipe"
 export CXXFLAGS="$CXXFLAGS -Wall -g -O2 -pipe" &&
-./configure --enable-graphics --enable-debuglevel=2 &&
+./configure --enable-graphics --enable-debuglevel=2 "$@" &&
 $make clean &&
 $make &&
-if [ "$1" = reconf ]; then
+if $do_reconf; then
 	$autoheader &&
 	$automake --add-missing --include-deps --build-dir=. --srcdir-name=. --output-dir=. &&
 	sed 's%sed '\''s/\\\.am\$/\.in/'\''%sed '\''s/\\\.[aA][mM]\$/\.in/'\''%' <missing >missing.tmp &&
@@ -140,6 +146,6 @@ if [ "$1" = reconf ]; then
 	sed -n '{h;s/X11R6/X11R7/p;x;p;}' <configure >configure.tmp &&
 	mv -f configure.tmp configure &&
 	chmod a+x configure &&
-	./configure --enable-graphics
+	./configure --enable-graphics --enable-debuglevel=2 "$@"
 	if [ $? != 0 ]; then echo CONFIGURE FAILED; exit 1; fi
 fi

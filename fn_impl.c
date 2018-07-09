@@ -110,13 +110,6 @@ char *tempnam(const char *dir, const char *pfx)
 	return cast_char a;
 }
 #endif
-#ifndef HAVE_SIGFILLSET
-int sigfillset(sigset_t *set)
-{
-	memset(set, -1, sizeof(sigset_t));
-	return 0;
-}
-#endif
 #ifndef HAVE_STRDUP
 char *strdup(const char *s)
 {
@@ -188,6 +181,19 @@ size_t strlen(const char *s)
 char *strcpy(char *dst, const char *src)
 {
 	return memcpy(dst, src, strlen(src) + 1);
+}
+#endif
+#ifndef HAVE_STRNCPY
+char *strncpy(char *dst, const char *src, size_t len)
+{
+	size_t sl = strlen(src);
+	if (sl >= len) {
+		memcpy(dst, src, len);
+	} else {
+		memcpy(dst, src, sl);
+		memset(dst + sl, 0, len - sl);
+	}
+	return dst;
 }
 #endif
 #ifndef HAVE_STRCHR

@@ -7,7 +7,7 @@ g			goto URL
 G			goto URL based on current URL
 ^G			goto URL based on current link
 s			bookmark manager
-^R			reload page 
+^R			reload page
 			pressed 2x=reload without internal cache
 			pressed 3x=force reload through all proxy caches
 f			frame to full screen

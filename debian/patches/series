@@ -3,7 +3,5 @@ x-terminal-emulator-instead-of-xterm.diff
 improve-message-of-dash-g-602227.diff
 fix-puerile-humor.diff
 use-local-calibration-files.diff
-fix-typos.diff
 use-packaged-publicsuffix.diff
-CVE-2017-11114.patch
 fix-FTBFS-with-autoreconf-enabled.diff
