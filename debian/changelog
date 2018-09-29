@@ -1,3 +1,9 @@
+links2 (2.16-1build1) cosmic; urgency=high
+
+  * No change rebuild against openssl 1.1.1 with TLS 1.3 support.
+
+ -- Dimitri John Ledkov <xnox@ubuntu.com>  Sat, 29 Sep 2018 01:36:53 +0100
+
 links2 (2.16-1) unstable; urgency=low
 
   * Declare compliance with Debian Policy 4.1.5. (No changes needed.)
