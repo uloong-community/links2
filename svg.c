@@ -240,7 +240,7 @@ void svg_finish(struct cached_image *cimg)
 	restore_stderr(h);
 
 	end_buffer = cimg->buffer + cimg->width * cimg->height * cimg->buffer_bytes_per_pixel;
-	if (htonl(0x12345678L) != 0x12345678L) {
+	if (!big_endian) {
 		for (p = cimg->buffer; p < end_buffer; p += 4) {
 #ifdef t4c
 			t4c t = *(t4c *)p;

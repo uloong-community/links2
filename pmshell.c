@@ -18,6 +18,7 @@
 
 #include "links.h"
 
+static long pm_get_color(int rgb);
 extern struct graphics_driver pmshell_driver;
 
 #ifdef OS2
@@ -57,6 +58,9 @@ static HPS hps_mem;
 static HWND hwnd_hidden;
 static HPS hps_hidden;
 static HPOINTER icon;
+static HPAL hpal;
+
+#define pm_use_palette	(hpal != NULLHANDLE && pmshell_driver.param->palette_mode)
 
 static _fmutex pm_mutex;
 
@@ -327,6 +331,7 @@ struct pm_window {
 	int brush_cache_color;
 #endif
 	HWND hc;
+	HRGN rgn;
 	struct graphics_device *dev;
 	int button;
 	unsigned long lastpos;
@@ -373,6 +378,8 @@ static unsigned char *pm_status;
 static int pm_cp;
 
 static struct list_head pm_event_windows = { &pm_event_windows, &pm_event_windows };
+
+static unsigned char pm_flush_font_cache = 0;
 
 static void pm_send_event(struct pm_window *win, int t, int x1, int y1, int x2, int y2)
 {
@@ -522,19 +529,51 @@ static LRESULT CALLBACK pm_window_proc(HWND hwnd, UINT msg, WPARAM mp1, LPARAM m
 		debug_call(("T: pm_user_msg"));
 		pm_user_msg(msg, (void *)mp1, (void *)mp2);
 	} else switch (msg) {
+#ifdef OS2
+		case WM_REALIZEPALETTE:
+			pm_lock();
+			if (pm_use_palette) {
+				if ((win = pm_lookup_window(hwnd))) {
+					ULONG pcclr;
+					HWND hc = win->hc;
+					HPS ps = win->ps;
+					LONG nc;
+					pm_unlock();
+					nc = WinRealizePalette(hc, ps, &pcclr);
+					if (nc == PAL_ERROR)
+						error("WinRealizePalette failed: %lx", WinGetLastError(hab_disp));
+					/*fprintf(stderr, "WinRealizePalette: %lu, %ld\n", pcclr, nc);*/
+					pm_lock();
+				}
+			}
+			if ((win = pm_lookup_window(hwnd))) {
+				pm_flush_font_cache = 1;
+				if (!WinQueryWindowRect(win->h, &wr)) {
+					error("WinQueryWindowRect failed: %lx", WinGetLastError(hab_disp));
+					memset(&wr, 0, sizeof wr);
+				}
+				pm_redraw(win, &wr);
+			}
+			pm_unlock();
+			return 0;
+#endif
 		case WM_PAINT:
 			debug_call(("T: WM_PAINT: pm_lock"));
 			pm_lock();
 #ifdef OS2
 			debug_call(("T: WM_PAINT: WinQueryUpdateRect"));
-			WinQueryUpdateRect(hwnd, &ur);
+			if (!WinQueryUpdateRect(hwnd, &ur)) {
+				error("WinQueryUpdateRect failed: %lx", WinGetLastError(hab_disp));
+				memset(&ur, 0, sizeof ur);
+			}
 			debug_call(("T: WM_PAINT: WinQueryWindowRect"));
 			if (!WinQueryWindowRect(hwnd, &wr)) {
-				debug_call(("T: WM_PAINT: WinQueryWindowRect failed"));
+				error("WinQueryWindowRect failed: %lx", WinGetLastError(hab_disp));
 				memset(&wr, 0, sizeof wr);
 			}
 			debug_call(("T: WM_PAINT: WinValidateRect"));
-			WinValidateRect(hwnd, &ur, FALSE);
+			if (!WinValidateRect(hwnd, &ur, FALSE))
+				error("WinValidateRect failed: %lx", WinGetLastError(hab_disp));
 #endif
 #ifdef WIN
 			GetUpdateRect(hwnd, &ur, FALSE);
@@ -699,7 +738,6 @@ static LRESULT CALLBACK pm_window_proc(HWND hwnd, UINT msg, WPARAM mp1, LPARAM m
 					case VK_UP: key = KBD_UP; break;
 					case VK_INSERT: key = KBD_INS; break;
 					case VK_DELETE: key = KBD_DEL; break;
-					case VK_HELP: key = KBD_F1; break;
 					case VK_F1: key = KBD_F1; break;
 					case VK_F2: key = KBD_F2; break;
 					case VK_F3: key = KBD_F3; break;
@@ -712,6 +750,33 @@ static LRESULT CALLBACK pm_window_proc(HWND hwnd, UINT msg, WPARAM mp1, LPARAM m
 					case VK_F10: key = KBD_F10; break;
 					case VK_F11: key = KBD_F11; break;
 					case VK_F12: key = KBD_F12; break;
+#ifdef VK_HELP
+					case VK_HELP: key = KBD_HELP; break;
+#endif
+#ifdef VK_APPS
+					case VK_APPS: key = KBD_MENU; break;
+#endif
+#ifdef VK_BROWSER_BACK
+					case VK_BROWSER_BACK: key = KBD_BACK; break;
+#endif
+#ifdef VK_BROWSER_FORWARD
+					case VK_BROWSER_FORWARD: key = KBD_FORWARD; break;
+#endif
+#ifdef VK_BROWSER_REFRESH
+					case VK_BROWSER_REFRESH: key = KBD_RELOAD; break;
+#endif
+#ifdef VK_BROWSER_STOP
+					case VK_BROWSER_STOP: key = KBD_STOP; break;
+#endif
+#ifdef VK_BROWSER_SEARCH
+					case VK_BROWSER_SEARCH: key = KBD_FIND; break;
+#endif
+#ifdef VK_BROWSER_FAVORITES
+					case VK_BROWSER_FAVORITES: key = KBD_BOOKMARKS; break;
+#endif
+#ifdef VK_BROWSER_HOME
+					case VK_BROWSER_HOME: key = KBD_OPEN; break;
+#endif
 					default: return 0;
 				}
 			} else {
@@ -982,7 +1047,7 @@ static void pm_user_msg(unsigned long msg, void *mp1, void *mp2)
 				}
 				debug_call(("T: WinSetWindowPos"));
 				if (!WinSetWindowPos(win->h, HWND_TOP, 0, 0, 0, 0, SWP_ACTIVATE | SWP_SHOW | SWP_ZORDER))
-					error("WinSetWindowPos failed");
+					error("WinSetWindowPos failed: %lx", WinGetLastError(hab_disp));
 			}
 #endif
 #ifdef WIN
@@ -1142,7 +1207,19 @@ static void pm_dispatcher(void *p)
 		pm_status = cast_uchar "Could not get hidden window ps.\n";
 		goto os2_fail4;
 	}
-	GpiCreateLogColorTable(hps_hidden, 0, LCOLF_RGB, 0, 0, NULL);
+#if 0
+	{
+		int c, d;
+		LONG colors[256];
+		c = GpiQueryRealColors(hps_hidden, 0, 0, 256, colors);
+		if (c == GPI_ALTERROR) {
+			error("GpiQueryRealColors failed: %lx", WinGetLastError(hab_disp));
+		} else {
+			for (d = 0; d < c; d++)
+				fprintf(stderr, "color[%03d] = %06lx\n", d, colors[d]);
+		}
+	}
+#endif
 #endif
 #ifdef WIN
 	pm_cp = get_windows_cp(0);
@@ -1227,19 +1304,17 @@ static void pm_dispatcher(void *p)
 
 #ifdef OS2
 		if (!WinReleasePS(hps_hidden))
-			error("WinReleasePS failed");
+			error("WinReleasePS failed: %lx", WinGetLastError(hab_disp));
 	os2_fail4:
 		if (!WinDestroyWindow(hwnd_hidden_h))
-			error("WinDestroyWindow failed");
+			error("WinDestroyWindow failed: %lx", WinGetLastError(hab_disp));
 	os2_fail3:
 	os2_fail2:
 		if (!WinDestroyMsgQueue(hmq))
-			error("WinDestroyMsgQueue failed");
+			error("WinDestroyMsgQueue failed: %lx", WinGetLastError(hab_disp));
 	os2_fail1:
 		if (!WinTerminate(hab_disp))
-			error("WinTerminate failed");
-		if (!WinTerminate(hab_disp))
-			error("WinTerminate failed");
+			error("WinTerminate failed: %lx", WinGetLastError(hab_disp));
 	os2_fail0:
 #endif
 #ifdef WIN
@@ -1259,14 +1334,9 @@ static void *pm_dispatcher_win32(void *p)
 }
 #endif
 
-static void pm_pipe_error(void)
-{
-	error("exception on pm pipe");
-	set_handlers(pm_pipe[0], NULL, NULL, NULL);
-}
-
 static void pm_handler(void *p)
 {
+	unsigned char flush_font;
 	unsigned char c;
 	struct pm_window *win = NULL;
 	struct pm_event *ev = NULL;
@@ -1288,10 +1358,21 @@ static void pm_handler(void *p)
 		int rd;
 		debug_call(("M: pm_handler: read"));
 		EINTRLOOP(rd, read(pm_pipe[0], &c, 1));
-		if (rd != 1) pm_pipe_error();
+		if (rd != 1) {
+			if (rd < 0)
+				fatal_exit("error on pm pipe: %s", strerror(errno));
+			else
+				fatal_exit("eof on pm pipe");
+		}
 	}
 	debug_call(("M: pm_handler: pm_unlock"));
+	flush_font = pm_flush_font_cache;
+	pm_flush_font_cache = 0;
 	pm_unlock();
+
+	if (flush_font)
+		update_aspect();
+
 	debug_call(("M: pm_handler: pm_unlocked: %p", ev));
 	if (!ev) return;
 	debug_call(("M: pm_handler: event: %d", ev->type));
@@ -1355,11 +1436,6 @@ static inline void PM_FLUSH(void)
 #endif
 
 static int pm_bitmap_count = 0;
-
-static unsigned char *pm_get_driver_param(void)
-{
-	return NULL;
-}
 
 static unsigned char *pm_get_af_unix_name(void)
 {
@@ -1511,6 +1587,48 @@ static unsigned char *pm_spawn_subproc(void)
 
 #endif
 
+static void pm_set_palette(void)
+{
+#ifdef OS2
+	HPAL p;
+	int i;
+	struct pm_window *win;
+	if (pm_use_palette) {
+		p = hpal;
+		pmshell_driver.get_color = get_color_fn(pmshell_driver.depth);
+	} else {
+		p = NULLHANDLE;
+		pmshell_driver.get_color = pm_get_color;
+	}
+
+	if (GpiSelectPalette(hps_hidden, p) == (HPAL)PAL_ERROR)
+		error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
+	if (!pm_use_palette) {
+		if (!GpiCreateLogColorTable(hps_hidden, LCOL_RESET | LCOL_PURECOLOR, LCOLF_RGB, 0, 0, NULL))
+			error("GpiCreateLogColorTable failed: %lx", WinGetLastError(hab));
+	}
+
+	for (i = 0; i < WIN_HASH; i++) for (win = pm_windows[i]; win; win = win->nxt) {
+		if (GpiSelectPalette(win->ps, p) == (HPAL)PAL_ERROR)
+			error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
+		if (!pm_use_palette) {
+			if (!GpiCreateLogColorTable(win->ps, LCOL_RESET | LCOL_PURECOLOR, LCOLF_RGB, 0, 0, NULL))
+				error("GpiCreateLogColorTable failed: %lx", WinGetLastError(hab));
+		}
+		if (pm_use_palette) {
+			ULONG pcclr;
+			LONG nc;
+			nc = WinRealizePalette(win->hc, win->ps, &pcclr);
+			if (nc == PAL_ERROR)
+				error("WinRealizePalette failed: %lx", WinGetLastError(hab));
+		}
+	}
+#endif
+#ifdef WIN
+	pmshell_driver.get_color = pm_get_color;
+#endif
+}
+
 static unsigned char *pm_init_driver(unsigned char *param, unsigned char *display)
 {
 	unsigned char *s;
@@ -1574,12 +1692,104 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 		goto r4;
 	}
 #ifdef OS2
+	pmshell_driver.flags &= ~GD_SWITCH_PALETTE;
 	pmshell_driver.depth = 0xc3;
 
-	pm_bitmapinfo = pm_alloc(sizeof(BITMAPINFOHEADER), PM_ALLOC_ZERO);
-	pm_bitmapinfo->cbFix = sizeof(BITMAPINFOHEADER);
-	pm_bitmapinfo->cPlanes = 1;
-	pm_bitmapinfo->cBitCount = 24;
+	{
+		unsigned i;
+		LONG formats[16];
+		memset(formats, 0, sizeof formats);
+		if (GpiQueryDeviceBitmapFormats(hps_hidden, array_elements(formats), formats) == FALSE) goto db;
+		for (i = 0; i + 1 < array_elements(formats); i += 2) {
+			/*if (formats[i] || formats[i + 1]) fprintf(stderr, "format[%d]: %ld, %ld\n", i, formats[i], formats[i + 1]);*/
+			if (formats[i] == 1) switch (formats[i+1]) {
+				case 4:
+/* 216 colors with rounding makes text look better, but images worse */
+#if 0
+					pmshell_driver.depth = 0x21;
+					pmshell_driver.depth |= 0x300;
+					goto db;
+#endif
+				case 8:
+					pmshell_driver.depth = 0x41;
+					pmshell_driver.depth |= 0x300;
+					goto db;
+				case 15:
+					pmshell_driver.depth |= 15 * 1024;
+					goto db;
+				case 16:
+					pmshell_driver.depth |= 16 * 1024;
+					goto db;
+				case 24:
+					goto db;
+			}
+		}
+
+	}
+db:
+	{
+		unsigned i, pm_colors;
+		unsigned bit_count = (pmshell_driver.depth >> 3) & 0x1f;
+		if (bit_count <= 4)
+			pm_colors = !(pmshell_driver.depth & 0x300) ? 16 : 8;
+		else
+			pm_colors = !(pmshell_driver.depth & 0x300) ? 256 : 216;
+		pm_bitmapinfo = pm_alloc(sizeof(BITMAPINFOHEADER) + (bit_count <= 8 ? 256 : 1) * sizeof(RGB), PM_ALLOC_ZERO);
+		pm_bitmapinfo->cbFix = sizeof(BITMAPINFOHEADER);
+		pm_bitmapinfo->cPlanes = 1;
+		pm_bitmapinfo->cBitCount = bit_count <= 8 ? 8 : bit_count;
+		hpal = NULLHANDLE;
+		if (bit_count <= 8) {
+			LONG dev_planes, dev_bitcount, dev_additional;
+			ULONG pm_palette[256];
+			HDC hdc;
+			memset(pm_palette, 0, sizeof pm_palette);
+			for (i = 0; i < 256; i++) {
+				unsigned rgb[3];
+				q_palette(pm_colors, i, 255, rgb);
+				pm_bitmapinfo->argbColor[i].bBlue = rgb[2];
+				pm_bitmapinfo->argbColor[i].bGreen = rgb[1];
+				pm_bitmapinfo->argbColor[i].bRed = rgb[0];
+				pm_palette[i] = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+			}
+			hdc = GpiQueryDevice(hps_hidden);
+			if (hdc == HDC_ERROR) {
+				error("GpiQueryDevice failed: %lx", WinGetLastError(hab));
+				goto skip_palette;
+			}
+			if (!DevQueryCaps(hdc, CAPS_COLOR_PLANES, 1, &dev_planes) ||
+			    !DevQueryCaps(hdc, CAPS_COLOR_BITCOUNT, 1, &dev_bitcount) ||
+			    !DevQueryCaps(hdc, CAPS_ADDITIONAL_GRAPHICS, 1, &dev_additional)) {
+				error("GpiQueryCaps failed: %lx", WinGetLastError(hab));
+				goto skip_palette;
+			}
+			/*fprintf(stderr, "caps: %lx %lx %lx\n", dev_planes, dev_bitcount, dev_additional);*/
+			if (dev_planes != 1)
+				goto skip_palette;
+			if (dev_bitcount < 8)
+				goto skip_palette;
+			if (!(dev_additional & CAPS_PALETTE_MANAGER))
+				goto skip_palette;
+			hpal = GpiCreatePalette(hab, LCOL_PURECOLOR /*| LCOL_OVERRIDE_DEFAULT_COLORS*/, LCOLF_CONSECRGB, pm_colors, pm_palette);
+			if (hpal == GPI_ERROR) {
+				error("GpiCreatePalette failed: %lx", WinGetLastError(hab));
+				hpal = NULLHANDLE;
+			}
+			if (hpal != NULLHANDLE) {
+				if (GpiSelectPalette(hps_hidden, hpal) == (HPAL)PAL_ERROR) {
+					error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
+					if (!GpiDeletePalette(hpal))
+						error("GpiDeletePalette failed: %lx", WinGetLastError(hab));
+					hpal = NULLHANDLE;
+				}
+				if (GpiSelectPalette(hps_hidden, NULLHANDLE) == (HPAL)PAL_ERROR)
+					error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
+				pmshell_driver.flags |= GD_SWITCH_PALETTE;
+			}
+		}
+skip_palette:
+		pm_set_palette();
+	}
 
 	{
 		SIZEL sizl = { 0, 0 };
@@ -1623,6 +1833,8 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 
 	icon_big = LoadImage(module_handle, MAKEINTRESOURCE(1), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR);
 	icon_small = LoadImage(module_handle, MAKEINTRESOURCE(1), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
+
+	pm_set_palette();
 #endif
 	icon_set = 0;
 	set_handlers(pm_pipe[0], pm_handler, NULL, NULL);
@@ -1632,7 +1844,7 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 #ifdef OS2
 	r6:
 	if (DevCloseDC(hdc_mem) == DEV_ERROR)
-		error("DevCloseDC failed");
+		error("DevCloseDC failed: %lx", WinGetLastError(hab));
 #endif
 	r5:
 	pm_free(pm_bitmapinfo);
@@ -1648,7 +1860,7 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 	PM_UNFLUSH();
 #ifdef OS2
 	if (!WinTerminate(hab))
-		error("WinTerminate failed");
+		error("WinTerminate failed: %lx", WinGetLastError(hab));
 #endif
 	r0:
 	return stracpy(s);
@@ -1661,11 +1873,15 @@ static void pm_shutdown_driver(void)
 #ifdef OS2
 	if (icon != NULLHANDLE)
 		if (!WinDestroyPointer(icon))
-			error("WinDestroyPointer failed");
+			error("WinDestroyPointer failed: %lx", WinGetLastError(hab));
+	if (hpal != NULLHANDLE) {
+		if (!GpiDeletePalette(hpal))
+			error("GpiDeletePalette failed: %lx", WinGetLastError(hab));
+	}
 	if (!GpiDestroyPS(hps_mem))
-		error("GpiDestroyPS failed");
+		error("GpiDestroyPS failed: %lx", WinGetLastError(hab));
 	if (DevCloseDC(hdc_mem) == DEV_ERROR)
-		error("DevCloseDC failed");
+		error("DevCloseDC failed: %lx", WinGetLastError(hab));
 #endif
 #ifdef WIN
 	if (icon_small != NULL)
@@ -1685,7 +1901,7 @@ static void pm_shutdown_driver(void)
 	PM_UNFLUSH();
 #ifdef OS2
 	if (!WinTerminate(hab))
-		error("WinTerminate failed");
+		error("WinTerminate failed: %lx", WinGetLastError(hab));
 #endif
 	if (pm_bitmap_count) internal("pm_shutdown_driver: %d bitmaps leaked", pm_bitmap_count);
 }
@@ -1700,6 +1916,7 @@ static HPOINTER pmshell_create_icon(void)
 	int i, j;
 	HBITMAP hbm;
 	HPOINTER hicon;
+	HPAL prev_pal;
 	const int border = 4;
 
 	get_links_icon(&icon_data, &icon_w, &icon_h, &icon_skip, 4);
@@ -1719,15 +1936,21 @@ static HPOINTER pmshell_create_icon(void)
 #undef set_trans
 	pm_bitmapinfo->cx = icon_w;
 	pm_bitmapinfo->cy = icon_h * 2;
+	if ((prev_pal = GpiSelectPalette(hps_hidden, NULLHANDLE)) == (HPAL)PAL_ERROR)
+		error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
 	hbm = GpiCreateBitmap(hps_hidden, (PBITMAPINFOHEADER2)pm_bitmapinfo, CBM_INIT, icon_data_2, (PBITMAPINFO2)pm_bitmapinfo);
+	if (prev_pal != (HPAL)PAL_ERROR) {
+		if (GpiSelectPalette(hps_hidden, prev_pal) == (HPAL)PAL_ERROR)
+			error("GpiSelectPalette failed: %lx", WinGetLastError(hab));
+	}
 	pm_free(icon_data_2);
 	if (hbm == GPI_ERROR)
 		return NULLHANDLE;
 	hicon = WinCreatePointer(HWND_DESKTOP, hbm, FALSE, 0, 0);
 	if (!hicon)
-		error("WinCreatePointer failed");
+		error("WinCreatePointer failed: %lx", WinGetLastError(hab));
 	if (!GpiDeleteBitmap(hbm))
-		error("GpiDeleteBitmap failed");
+		error("GpiDeleteBitmap failed: %lx", WinGetLastError(hab));
 	return hicon;
 }
 
@@ -1875,6 +2098,9 @@ static struct graphics_device *pm_init_device(void)
 	if ((win->ps = WinGetPS(win->hc)) == NULLHANDLE) {
 		goto r2;
 	}
+	if ((win->rgn = GpiCreateRegion(win->ps, 0, NULL)) == RGN_ERROR) {
+		goto r3;
+	}
 #endif
 #ifdef WIN
 	win->pen_orig = NULL;
@@ -1887,6 +2113,9 @@ static struct graphics_device *pm_init_device(void)
 	}
 	if ((win->dc = GetDC(win->hc)) == NULL) {
 		goto r2;
+	}
+	if ((win->rgn = CreateRectRgn(0, 0, 0, 0)) == NULL) {
+		goto r3;
 	}
 #endif
 	dev = mem_calloc(sizeof(struct graphics_device));
@@ -1909,22 +2138,32 @@ static struct graphics_device *pm_init_device(void)
 	dev->clip.x1 = dev->clip.y1 = 0;
 	dev->clip.x2 = dev->size.x2;
 	dev->clip.y2 = dev->size.y2;
-#ifdef OS2
-	debug_call(("M: pm_init_device: GpiCreateLogColorTable"));
-	GpiCreateLogColorTable(win->ps, 0, LCOLF_RGB, 0, 0, NULL);
-#endif
 	debug_call(("M: pm_init_device: pm_hash_window"));
 	pm_hash_window(win);
 	debug_call(("M: pm_init_device: pm_unlock"));
 	pm_unlock();
+
+	pm_set_palette();
+
 	debug_call(("M: pm_init_device: return"));
 	return dev;
 
-	r2:	pm_unlock();
-		pm_send_msg(MSG_DELETE_WINDOW, win, NULL);
-	r1:	if (win->in) del_from_list(win);
-		pm_unlock();
-		mem_free(win);
+r3:
+#ifdef OS2
+	if (!WinReleasePS(win->ps))
+		error("WinReleasePS failed: %lx", WinGetLastError(hab));
+#endif
+#ifdef WIN
+	if (!ReleaseDC(win->hc, win->dc))
+		error("ReleaseDC failed %u", (unsigned)GetLastError());
+#endif
+r2:
+	pm_unlock();
+	pm_send_msg(MSG_DELETE_WINDOW, win, NULL);
+r1:
+	if (win->in) del_from_list(win);
+	pm_unlock();
+	mem_free(win);
 	return NULL;
 }
 
@@ -1933,8 +2172,10 @@ static void pm_shutdown_device(struct graphics_device *dev)
 	struct pm_window *win = pm_win(dev);
 #ifdef OS2
 	debug_call(("M: pm_shutdown_device: WinReleasePS"));
+	if (!GpiDestroyRegion(win->ps, win->rgn))
+		error("GpiDestroyRegion failed: %lx", WinGetLastError(hab));
 	if (!WinReleasePS(win->ps))
-		error("WinReleasePS failed");
+		error("WinReleasePS failed: %lx", WinGetLastError(hab));
 #endif
 #ifdef WIN
 	if (win->pen_orig)
@@ -1942,6 +2183,8 @@ static void pm_shutdown_device(struct graphics_device *dev)
 			error("SelectObject failed for original pen %u", (unsigned)GetLastError());
 	if (!GdiFlush())
 		{/*error("GdiFlush failed %u", (unsigned)GetLastError());*/}
+	if (!DeleteObject(win->rgn))
+		error("DeleteObject failed for region %u", (unsigned)GetLastError());
 	if (!ReleaseDC(win->hc, win->dc))
 		error("ReleaseDC failed %u", (unsigned)GetLastError());
 #endif
@@ -2065,7 +2308,6 @@ again:
 	if (hbm != GPI_ERROR) {
 		mem_free(pointer);
 		bmp->data = NULL;
-		mem_freed_large(-bmp->skip * bmp->y);
 	}
 	debug_call(("M: register_bitmap done"));
 #endif
@@ -2133,12 +2375,11 @@ static void pm_unregister_bitmap(struct bitmap *bmp)
 		if (bmp->data)
 			internal("pm_unregister_bitmap: bmp->data should not be set here");
 		if (!GpiDeleteBitmap((HBITMAP)bmp->flags))
-			error("GpiDeleteBitmap failed");
+			error("GpiDeleteBitmap failed: %lx", WinGetLastError(hab));
 	} else
 #endif
 	if (bmp->data) {
 		pm_free(bmp_base_pointer(bmp));
-		mem_freed_large(-bmp->skip * bmp->y);
 	}
 	debug_call(("M: unregister_bitmap done"));
 }
@@ -2148,12 +2389,13 @@ static void pm_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int 
 	POINTL p;
 	RECTL r;
 	debug_call(("M: draw_bitmap (%dx%d -> %x,%x)", bmp->x, bmp->y, x, y));
+
+	CLIP_DRAW_BITMAP
+
 	r.xLeft = x < dev->clip.x1 ? dev->clip.x1 - x : 0;
 	r.xRight = x + bmp->x > dev->clip.x2 ? dev->clip.x2 - x : bmp->x;
 	r.yTop = bmp->y - (y < dev->clip.y1 ? dev->clip.y1 - y : 0);
 	r.yBottom = y + bmp->y > dev->clip.y2 ? bmp->y - dev->clip.y2 + y : 0;
-	if (r.xLeft >= r.xRight || r.yTop <= r.yBottom)
-		return;
 	p.x = x + r.xLeft;
 	p.y = pm_win(dev)->y - y - bmp->y + r.yBottom;
 #ifdef OS2
@@ -2209,7 +2451,12 @@ static void pm_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int 
 static long pm_get_color(int rgb)
 {
 #ifdef OS2
-	return rgb & 0xffffff;
+	int c;
+	rgb &= 0xffffff;
+	c = GpiQueryNearestColor(hps_hidden, 0, rgb);
+	if (c == GPI_ALTERROR) return rgb;
+	/*fprintf(stderr, "pm_get_color: %x -> %x\n", rgb, c);*/
+	return c;
 #endif
 #ifdef WIN
 	COLORREF c, d;
@@ -2273,11 +2520,9 @@ static void pm_fill_area(struct graphics_device *dev, int x1, int y1, int x2, in
 {
 	RECTL r;
 	debug_call(("M: fill_area (%d,%d)->(%d,%d)", x1, y1, x2, y2));
-	if (x1 < dev->clip.x1) x1 = dev->clip.x1;
-	if (x2 > dev->clip.x2) x2 = dev->clip.x2;
-	if (y1 < dev->clip.y1) y1 = dev->clip.y1;
-	if (y2 > dev->clip.y2) y2 = dev->clip.y2;
-	if (x1 >= x2 || y1 >= y2) return;
+
+	CLIP_FILL_AREA
+
 	r.xLeft = x1;
 	r.yBottom = y2;
 	r.xRight = x2;
@@ -2304,11 +2549,9 @@ static void pm_draw_hline(struct graphics_device *dev, int x1, int y, int x2, lo
 	POINTL p;
 #endif
 	debug_call(("M: draw_hline (%d,%d)->(%d)", x1, y, x2));
-	if (y < dev->clip.y1) return;
-	if (y >= dev->clip.y2) return;
-	if (x1 < dev->clip.x1) x1 = dev->clip.x1;
-	if (x2 > dev->clip.x2) x2 = dev->clip.x2;
-	if (x1 >= x2) return;
+
+	CLIP_DRAW_HLINE
+
 #ifdef OS2
 	GpiSetColor(ps, color);
 	p.x = x1;
@@ -2337,11 +2580,9 @@ static void pm_draw_vline(struct graphics_device *dev, int x, int y1, int y2, lo
 	POINTL p;
 #endif
 	debug_call(("M: draw_vline (%d,%d)->(%d)", x, y1, y2));
-	if (x < dev->clip.x1) return;
-	if (x >= dev->clip.x2) return;
-	if (y1 < dev->clip.y1) y1 = dev->clip.y1;
-	if (y2 > dev->clip.y2) y2 = dev->clip.y2;
-	if (y1 >= y2) return;
+
+	CLIP_DRAW_VLINE
+
 #ifdef OS2
 	GpiSetColor(ps, color);
 	p.x = x;
@@ -2363,91 +2604,129 @@ static void pm_draw_vline(struct graphics_device *dev, int x, int y1, int y2, lo
 	debug_call(("M: draw_vline done"));
 }
 
-static void pm_hscroll_redraws(struct pm_window *win, struct rect *r, int dir)
+static void pm_scroll_redraws(struct pm_window *win, struct rect *r, int scx, int scy)
 {
 	struct pm_event *e;
 	pm_cancel_event(win, E_REDRAW, &e);
 	if (!e) return;
-	if (dir > 0) {
+	if (scx >= 0) {
 		if (e->x2 > r->x1 && e->x2 < r->x2) {
-			e->x2 += dir;
+			e->x2 += scx;
 			if (e->x2 > r->x2) e->x2 = r->x2;
 		}
-	} else if (dir < 0) {
+	} else {
 		if (e->x1 > r->x1 && e->x1 < r->x2) {
-			e->x1 += dir;
+			e->x1 += scx;
 			if (e->x1 < r->x1) e->x1 = r->x1;
 		}
 	}
-}
-
-static int pm_hscroll(struct graphics_device *dev, struct rect_set **ignore, int sc)
-{
-	RECTL r;
-
-	debug_call(("M: hscroll (%d)", sc));
-	r.xLeft = dev->clip.x1;
-	r.yBottom = dev->clip.y2;
-	r.xRight = dev->clip.x2;
-	r.yTop = dev->clip.y1;
-	pm_lock();
-#ifdef OS2
-	r.yBottom = pm_win(dev)->y - r.yBottom;
-	r.yTop = pm_win(dev)->y - r.yTop;
-	WinScrollWindow(pm_win(dev)->hc, sc, 0, &r, &r, NULLHANDLE, NULL, SW_INVALIDATERGN);
-#endif
-#ifdef WIN
-	if (ScrollWindowEx(pm_win(dev)->hc, sc, 0, &r, &r, NULL, NULL, SW_INVALIDATE) == ERROR)
-		error("ScrollWindowEx failed %u", (unsigned)GetLastError());
-#endif
-	pm_hscroll_redraws(pm_win(dev), &dev->clip, sc);
-	pm_unlock();
-	PM_FLUSH();
-	debug_call(("M: hscroll done"));
-	return 0;
-}
-
-static void pm_vscroll_redraws(struct pm_window *win, struct rect *r, int dir)
-{
-	struct pm_event *e;
-	pm_cancel_event(win, E_REDRAW, &e);
-	if (!e) return;
-	if (dir > 0) {
+	if (scy >= 0) {
 		if (e->y2 > r->y1 && e->y2 < r->y2) {
-			e->y2 += dir;
+			e->y2 += scy;
 			if (e->y2 > r->y2) e->y2 = r->y2;
 		}
-	} else if (dir < 0) {
+	} else {
 		if (e->y1 > r->y1 && e->y1 < r->y2) {
-			e->y1 += dir;
+			e->y1 += scy;
 			if (e->y1 < r->y1) e->y1 = r->y1;
 		}
 	}
 }
 
-static int pm_vscroll(struct graphics_device *dev, struct rect_set **ignore, int sc)
+static int pm_scroll(struct graphics_device *dev, struct rect_set **set, int scx, int scy)
 {
+	struct pm_window *win = pm_win(dev);
+#ifdef OS2
+	RGNRECT rgnrect;
+#endif
+#ifdef WIN32
+	size_t sz;
+	RGNDATA *rgndata;
+#endif
+	RECTL *rects;
+	size_t i;
 	RECTL r;
 
-	debug_call(("M: vscroll (%d)", sc));
+	debug_call(("M: scroll (%d,%d)", scx, scy));
+	pm_lock();
 	r.xLeft = dev->clip.x1;
 	r.yBottom = dev->clip.y2;
 	r.xRight = dev->clip.x2;
 	r.yTop = dev->clip.y1;
-	pm_lock();
 #ifdef OS2
-	r.yBottom = pm_win(dev)->y - r.yBottom;
-	r.yTop = pm_win(dev)->y - r.yTop;
-	WinScrollWindow(pm_win(dev)->hc, 0, -sc, &r, &r, NULLHANDLE, NULL, SW_INVALIDATERGN);
+	r.yBottom = win->y - r.yBottom;
+	r.yTop = win->y - r.yTop;
+	WinScrollWindow(win->hc, scx, -scy, &r, &r, win->rgn, NULL, 0);
+	memset(&rgnrect, 0, sizeof rgnrect);
+	rgnrect.ulDirection = RECTDIR_LFRT_TOPBOT;
+	if (!GpiQueryRegionRects(win->ps, win->rgn, NULL, &rgnrect, NULL)) {
+		error("GpiQueryRegionRects failed: %lx", WinGetLastError(hab));
+		goto end;
+	}
+	/*fprintf(stderr, "GpiQueryRegionRects: %lu, %lu, %lu, %lu\n", rgnrect.ircStart, rgnrect.crc, rgnrect.crcReturned, rgnrect.ulDirection);*/
+	if (rgnrect.crcReturned <= 1) {
+		if (!WinInvalidateRegion(win->hc, win->rgn, FALSE))
+			error("WinInvalidateRegion failed: %lx", WinGetLastError(hab));
+		goto end;
+	}
+	rgnrect.crc = rgnrect.crcReturned;
+	if (rgnrect.crcReturned > MAXINT / sizeof(RECTL)) overalloc();
+	rects = pm_alloc(rgnrect.crcReturned * sizeof(RECTL), 0);
+	if (!GpiQueryRegionRects(win->ps, win->rgn, NULL, &rgnrect, rects)) {
+		error("GpiQueryRegionRects failed: %lx", WinGetLastError(hab));
+		goto end_rects;
+	}
+	for (i = 0; i < rgnrect.crcReturned; i++) {
+		struct rect xr;
+		xr.x1 = rects[i].xLeft;
+		xr.x2 = rects[i].xRight;
+		xr.y1 = win->y - rects[i].yTop;
+		xr.y2 = win->y - rects[i].yBottom;
+		/*fprintf(stderr, "returned: %d, %d, %d, %d\n", xr.x1, xr.x2, xr.y1, xr.y2);*/
+		add_to_rect_set(set, &xr);
+	}
+end_rects:
+	pm_free(rects);
 #endif
 #ifdef WIN
-	if (ScrollWindowEx(pm_win(dev)->hc, 0, sc, &r, &r, NULL, NULL, SW_INVALIDATE) == ERROR)
+	if (ScrollWindowEx(win->hc, scx, scy, &r, &r, win->rgn, NULL, 0) == ERROR) {
 		error("ScrollWindowEx failed %u", (unsigned)GetLastError());
+		goto end;
+	}
+	sz = GetRegionData(win->rgn, 0, NULL);
+	if (!sz) {
+		error("GetRegionData failed %u", (unsigned)GetLastError());
+		goto end;
+	}
+	rgndata = pm_alloc(sz, 0);
+	sz = GetRegionData(win->rgn, sz, rgndata);
+	if (!sz) {
+		error("GetRegionData failed %u", (unsigned)GetLastError());
+		goto end_rgndata;
+	}
+	if (rgndata->rdh.iType != RDH_RECTANGLES || rgndata->rdh.nCount <= 1) {
+		if (!InvalidateRgn(win->hc, win->rgn, FALSE))
+			error("InvalidateRgn failed %u", (unsigned)GetLastError());
+	} else {
+		rects = (RECTL *)rgndata->Buffer;
+		for (i = 0; i < rgndata->rdh.nCount; i++) {
+			struct rect xr;
+			xr.x1 = rects[i].xLeft;
+			xr.x2 = rects[i].xRight;
+			xr.y1 = rects[i].yTop;
+			xr.y2 = rects[i].yBottom;
+			/*fprintf(stderr, "returned: %d, %d, %d, %d\n", xr.x1, xr.x2, xr.y1, xr.y2);*/
+			add_to_rect_set(set, &xr);
+		}
+	}
+end_rgndata:
+	pm_free(rgndata);
 #endif
-	pm_vscroll_redraws(pm_win(dev), &dev->clip, sc);
+end:
+	pm_scroll_redraws(win, &dev->clip, scx, scy);
 	pm_unlock();
 	PM_FLUSH();
-	debug_call(("M: vscroll done"));
+	debug_call(("M: scroll done"));
 	return 0;
 }
 
@@ -2475,7 +2754,7 @@ struct graphics_driver pmshell_driver = {
 	pm_shutdown_driver,
 	NULL,
 	NULL,
-	pm_get_driver_param,
+	NULL,
 	pm_get_af_unix_name,
 	NULL,
 	NULL,
@@ -2485,16 +2764,16 @@ struct graphics_driver pmshell_driver = {
 	pm_commit_strip,
 	pm_unregister_bitmap,
 	pm_draw_bitmap,
-	pm_get_color,
+	NULL,		/* pm_get_color */
 	pm_fill_area,
 	pm_draw_hline,
 	pm_draw_vline,
-	pm_hscroll,
-	pm_vscroll,
-	generic_set_clip_area,
+	pm_scroll,
+	NULL,
 	pm_flush,
 	dummy_block,
 	dummy_unblock,
+	pm_set_palette,
 	pm_set_window_title,
 	NULL, /* exec */
 	NULL, /* set_clipboard_text */
@@ -2502,8 +2781,7 @@ struct graphics_driver pmshell_driver = {
 	0,			/* depth */
 	0, 0,			/* x, y */
 	GD_UNICODE_KEYS,	/* flags */
-	0,			/* codepage */
-	NULL,			/* shell */
+	NULL,			/* param */
 };
 
 #ifdef _UWIN

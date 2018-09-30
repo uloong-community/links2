@@ -47,6 +47,9 @@
 #undef HAVE_STRLEN
 
 /* */
+#undef HAVE_STRNLEN
+
+/* */
 #undef HAVE_STRCPY
 
 /* */
@@ -80,6 +83,9 @@
 #undef HAVE_MEMCHR
 
 /* */
+#undef HAVE_MEMRCHR
+
+/* */
 #undef HAVE_MEMCPY
 
 /* */
@@ -99,6 +105,9 @@
 
 /* */
 #undef HAVE_SIGSETJMP
+
+/* */
+#undef HAVE_GCC_ASSEMBLER
 
 /* */
 #undef HAVE___BUILTIN_ADD_OVERFLOW

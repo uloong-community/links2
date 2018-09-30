@@ -1,7 +1,11 @@
 #!/bin/sh
 i=1
 a="sed"
-echo="`which echo`"
+if [ "`uname -s`" = OS/2 ]; then
+	echo="`which echo.exe`"
+else
+	echo="`which echo`"
+fi
 while [ $i -lt 256 ]; do
 	if [ $i -lt 32 -o $i -ge 127 ]; then
 		oct="`printf %03o $i`"

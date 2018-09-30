@@ -29,9 +29,7 @@ static void ftp_got_banner(struct connection *, struct read_buffer *);
 static void ftp_login(struct connection *);
 static void ftp_logged(struct connection *);
 static void ftp_sent_passwd(struct connection *);
-static void ftp_got_info(struct connection *, struct read_buffer *);
 static void ftp_got_user_info(struct connection *, struct read_buffer *);
-static void ftp_dummy_info(struct connection *, struct read_buffer *);
 static void ftp_pass_info(struct connection *, struct read_buffer *);
 static void ftp_send_retr_req(struct connection *, int, int);
 static struct ftp_connection_info *add_file_cmd_to_str(struct connection *, int);
@@ -100,7 +98,7 @@ void ftp_func(struct connection *c)
 			abort_connection(c);
 			return;
 		}
-		make_connection(c, p, &c->sock1, ftp_options.fast_ftp ? ftp_login : ftp_get_banner);
+		make_connection(c, p, &c->sock1, ftp_get_banner);
 	} else {
 		ftp_send_retr_req(c, S_SENT, we_are_in_root);
 	}
@@ -148,19 +146,7 @@ static void ftp_login(struct connection *c)
 	if ((u = get_user_name(c->url)) && *u) add_to_str(&login, &logl, u);
 	else add_to_str(&login, &logl, cast_uchar "anonymous");
 	if (u) mem_free(u);
-	if (ftp_options.fast_ftp) {
-		struct ftp_connection_info *fi;
-		add_to_str(&login, &logl, cast_uchar "\r\nPASS ");
-		u = get_ftp_password(c);
-		add_to_str(&login, &logl, u);
-		mem_free(u);
-		add_to_str(&login, &logl, cast_uchar "\r\n");
-		if (!(fi = add_file_cmd_to_str(c, 0))) {
-			mem_free(login);
-			return;
-		}
-		add_to_str(&login, &logl, fi->cmdbuf);
-	} else add_to_str(&login, &logl, cast_uchar "\r\n");
+	add_to_str(&login, &logl, cast_uchar "\r\n");
 	write_to_socket(c, c->sock1, login, logl, ftp_logged);
 	mem_free(login);
 	setcstate(c, S_SENT);
@@ -170,19 +156,6 @@ static void ftp_logged(struct connection *c)
 {
 	struct read_buffer *rb;
 	if (!(rb = alloc_read_buffer(c))) return;
-	if (!ftp_options.fast_ftp) {
-		ftp_got_user_info(c, rb);
-		return;
-	}
-	read_from_socket(c, c->sock1, rb, ftp_got_info);
-}
-
-static void ftp_got_info(struct connection *c, struct read_buffer *rb)
-{
-	int g = get_ftp_response(c, rb, 0);
-	if (g == -1) { setcstate(c, S_FTP_ERROR); abort_connection(c); return; }
-	if (!g) { read_from_socket(c, c->sock1, rb, ftp_got_info); return; }
-	if (g >= 400) { setcstate(c, S_FTP_UNAVAIL); retry_connection(c); return; }
 	ftp_got_user_info(c, rb);
 }
 
@@ -194,33 +167,21 @@ static void ftp_got_user_info(struct connection *c, struct read_buffer *rb)
 	if (g >= 530 && g < 540) { setcstate(c, S_FTP_LOGIN); retry_connection(c); return; }
 	if (g >= 400) { setcstate(c, S_FTP_UNAVAIL); retry_connection(c); return; }
 	if (g >= 200 && g < 300) {
-		if (ftp_options.fast_ftp) ftp_dummy_info(c, rb);
-		else ftp_send_retr_req(c, S_GETH, 0);
+		ftp_send_retr_req(c, S_GETH, 0);
 	} else {
-		if (ftp_options.fast_ftp) ftp_pass_info(c, rb);
-		else {
-			unsigned char *login;
-			unsigned char *u;
-			int logl = 0;
-			login = init_str();
-			add_to_str(&login, &logl, cast_uchar "PASS ");
-			u = get_ftp_password(c);
-			add_to_str(&login, &logl, u);
-			mem_free(u);
-			add_to_str(&login, &logl, cast_uchar "\r\n");
-			write_to_socket(c, c->sock1, login, logl, ftp_sent_passwd);
-			mem_free(login);
-			setcstate(c, S_LOGIN);
-		}
+		unsigned char *login;
+		unsigned char *u;
+		int logl = 0;
+		login = init_str();
+		add_to_str(&login, &logl, cast_uchar "PASS ");
+		u = get_ftp_password(c);
+		add_to_str(&login, &logl, u);
+		mem_free(u);
+		add_to_str(&login, &logl, cast_uchar "\r\n");
+		write_to_socket(c, c->sock1, login, logl, ftp_sent_passwd);
+		mem_free(login);
+		setcstate(c, S_LOGIN);
 	}
-}
-
-static void ftp_dummy_info(struct connection *c, struct read_buffer *rb)
-{
-	int g = get_ftp_response(c, rb, 0);
-	if (g == -1) { setcstate(c, S_FTP_ERROR); abort_connection(c); return; }
-	if (!g) { read_from_socket(c, c->sock1, rb, ftp_dummy_info); return; }
-	ftp_retr_file(c, rb);
 }
 
 static void ftp_sent_passwd(struct connection *c)
@@ -237,8 +198,7 @@ static void ftp_pass_info(struct connection *c, struct read_buffer *rb)
 	if (!g) { read_from_socket(c, c->sock1, rb, ftp_pass_info); setcstate(c, S_LOGIN); return; }
 	if (g >= 530 && g < 540) { setcstate(c, S_FTP_LOGIN); abort_connection(c); return; }
 	if (g >= 400) { setcstate(c, S_FTP_UNAVAIL); abort_connection(c); return; }
-	if (ftp_options.fast_ftp) ftp_retr_file(c, rb);
-	else ftp_send_retr_req(c, S_GETH, 0);
+	ftp_send_retr_req(c, S_GETH, 0);
 }
 
 static void add_port_pasv(unsigned char **s, int *l, struct ftp_connection_info *inf, unsigned char *port_string)
@@ -390,7 +350,7 @@ static void ftp_send_retr_req(struct connection *c, int state, int we_are_in_roo
 	} else {
 		fi = c->info;
 	}
-	if (ftp_options.fast_ftp) {
+	if (0) {
 		a:add_to_str(&login, &logl, fi->cmdbuf);
 	} else {
 		unsigned char *nl = cast_uchar strchr(cast_const_char fi->cmdbuf, '\n');
@@ -417,10 +377,8 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
 	struct ftp_connection_info *inf = c->info;
 	if (0) {
 		rep:
-		if (!ftp_options.fast_ftp) {
-			ftp_send_retr_req(c, S_GETH, inf->we_are_in_root);
-			return;
-		}
+		ftp_send_retr_req(c, S_GETH, inf->we_are_in_root);
+		return;
 	}
 	if (inf->pending_commands > 1) {
 		unsigned char pc[6] = { 0, 0, 0, 0, 0, 0 }; /* against warning */
@@ -556,7 +514,6 @@ static void ftp_got_final_response(struct connection *c, struct read_buffer *rb)
 		}
 		if (c->cache->redirect) mem_free(c->cache->redirect);
 		c->cache->redirect = stracpy(c->url);
-		c->cache->redirect_get = 1;
 		add_to_strn(&c->cache->redirect, cast_uchar "/");
 		c->cache->incomplete = 0;
 		/*setcstate(c, S_FTP_NO_FILE);*/

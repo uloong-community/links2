@@ -5,7 +5,7 @@
 
 #include "links.h"
 
-#if defined(HAVE_STRMODE) || defined(HAVE_LIBBSD)
+#if defined(HAVE_LIBBSD)
 
 static void stat_mode(unsigned char **p, int *l, struct stat *stp)
 {
@@ -298,7 +298,6 @@ void file_func(struct connection *c)
 			e = c->cache;
 			if (e->redirect) mem_free(e->redirect);
 			e->redirect = stracpy(c->url);
-			e->redirect_get = 1;
 			add_to_strn(&e->redirect, cast_uchar "/");
 			mem_free(name);
 			closedir(d);
@@ -333,7 +332,7 @@ void file_func(struct connection *c)
 				unsigned char *nn = cast_uchar strchr(cast_const_char n, ':');
 				if (nn) n = nn + 1;
 #endif
-				if (strspn(cast_const_char n, dir_sep('\\') ? "/\\" : "/") == strlen(cast_const_char n))
+				if (!n[strspn(cast_const_char n, dir_sep('\\') ? "/\\" : "/")])
 					continue;
 			}
 			if ((unsigned)dirl > MAXINT / sizeof(struct dirs) - 1) overalloc();

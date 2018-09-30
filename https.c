@@ -55,7 +55,10 @@ static void *malloc_hook(size_t size file_line_arg)
 {
 	void *p;
 	in_ssl_malloc_hook++;
-#if !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1)
+#if defined(OS2_ADVANCED_HEAP)
+	if (!size) size = 1;
+	do p = os2_orig_malloc(size); while (!p && out_of_memory(0, NULL, 0));
+#elif !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1)
 	if (!size) size = 1;
 	do p = malloc(size); while (!p && out_of_memory(0, NULL, 0));
 #elif defined(LEAK_DEBUG)
@@ -72,7 +75,7 @@ static void *realloc_hook(void *ptr, size_t size file_line_arg)
 	void *p;
 	if (!ptr) return malloc_hook(size pass_file_line);
 	in_ssl_malloc_hook++;
-#if !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1)
+#if !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1) || defined(OS2_ADVANCED_HEAP)
 	if (!size) size = 1;
 	do p = realloc(ptr, size); while (!p && out_of_memory(0, NULL, 0));
 #elif defined(LEAK_DEBUG)
@@ -87,7 +90,7 @@ static void *realloc_hook(void *ptr, size_t size file_line_arg)
 static void free_hook(void *ptr file_line_arg)
 {
 	if (!ptr) return;
-#if !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1)
+#if !defined(HAVE_OPENSSL_CLEANUP) || defined(HAVE_CRYPTO_SET_MEM_FUNCTIONS_1) || defined(OS2_ADVANCED_HEAP)
 	free(ptr);
 #elif defined(LEAK_DEBUG)
 	debug_mem_free(cast_uchar file, line, ptr);
@@ -383,6 +386,23 @@ void https_func(struct connection *c)
 
 #ifdef HAVE_SSL_CERTIFICATES
 
+#ifdef SUPPORT_IPV6
+static int is_numeric_ipv6_address(unsigned char *name, unsigned char address[16])
+{
+	unsigned char *n;
+	int r;
+	size_t nl = strlen(cast_const_char name);
+	if (name[0] == '[' && name[nl - 1] == ']') {
+		n = memacpy(name + 1, nl - 2);
+	} else {
+		n = stracpy(name);
+	}
+	r = numeric_ipv6_address(n, address, NULL);
+	mem_free(n);
+	return r;
+}
+#endif
+
 #if !(defined(HAVE_X509_CHECK_HOST) && defined(HAVE_X509_CHECK_IP))
 
 static int check_host_name(const unsigned char *templ, const unsigned char *host)
@@ -446,7 +466,7 @@ static int verify_ssl_host_name(X509 *server_cert, unsigned char *host)
 		type = GEN_IPADD;
 	}
 #ifdef SUPPORT_IPV6
-	if (!numeric_ipv6_address(host, ipv6_address, NULL)) {
+	if (!is_numeric_ipv6_address(host, ipv6_address)) {
 		address = ipv6_address;
 		address_len = 16;
 		type = GEN_IPADD;
@@ -547,7 +567,7 @@ static int verify_ssl_host_name(X509 *server_cert, unsigned char *host)
 		v = X509_check_ip(server_cert, ipv4_address, 4, 0);
 	}
 #ifdef SUPPORT_IPV6
-	else if (!numeric_ipv6_address(host, ipv6_address, NULL)) {
+	else if (!is_numeric_ipv6_address(host, ipv6_address)) {
 		v = X509_check_ip(server_cert, ipv6_address, 16, 0);
 	}
 #endif
@@ -699,7 +719,7 @@ static void set_session_cache_entry(SSL_CTX *ctx, unsigned char *host, int port,
 	if (!s)
 		return;
 	sl = strlen(cast_const_char host);
-	if (sl > MAXINT - sizeof(sizeof(struct session_cache_entry))) return;
+	if (sl > MAXINT - sizeof(struct session_cache_entry)) return;
 	sce = mem_alloc(sizeof(struct session_cache_entry) + sl);
 	sce->absolute_time = get_absolute_time();
 	sce->ctx = ctx;

@@ -54,7 +54,7 @@ struct timer {
 static struct list_head timers = { &timers, &timers };
 
 
-#ifndef OPENVMS
+#if !defined(OS2) && !defined(OPENVMS)
 void portable_sleep(unsigned msec)
 {
 	struct timeval tv;
@@ -69,20 +69,26 @@ void portable_sleep(unsigned msec)
 
 static int can_do_io(int fd, int wr, int sec)
 {
-#if defined(USE_POLL)
-	struct pollfd p;
-	int rs;
-	p.fd = fd;
-	p.events = !wr ? POLLIN : POLLOUT;
-	EINTRLOOP(rs, poll(&p, 1, sec < 0 ? -1 : sec * 1000));
-	if (rs < 0) fatal_exit("ERROR: poll for %s (%d) failed: %s", !wr ? "read" : "write", fd, strerror(errno));
-	if (!rs) return 0;
-	if (p.revents & POLLNVAL) fatal_exit("ERROR: poll for %s (%d) failed: %s", !wr ? "read" : "write", fd, strerror(errno));
-	return 1;
-#else
 	fd_set fds;
 	struct timeval tv, *tvp;
 	int rs;
+
+	if (fd < 0)
+		internal("can_do_io: handle %d", fd);
+
+#if defined(USE_POLL)
+	{
+		struct pollfd p;
+		p.fd = fd;
+		p.events = !wr ? POLLIN : POLLOUT;
+		EINTRLOOP(rs, poll(&p, 1, sec < 0 ? -1 : sec * 1000));
+		if (rs < 0) fatal_exit("ERROR: poll for %s (%d) failed: %s", !wr ? "read" : "write", fd, strerror(errno));
+		if (!rs) return 0;
+		if (p.revents & POLLNVAL) goto fallback;
+		return 1;
+	}
+fallback:
+#endif
 	if (sec >= 0) {
 		tv.tv_sec = sec;
 		tv.tv_usec = 0;
@@ -91,8 +97,6 @@ static int can_do_io(int fd, int wr, int sec)
 		tvp = NULL;
 	}
 	FD_ZERO(&fds);
-	if (fd < 0)
-		internal("can_do_io: handle %d", fd);
 	if (fd >= (int)FD_SETSIZE) {
 		fatal_exit("too big handle %d", fd);
 	}
@@ -103,7 +107,6 @@ static int can_do_io(int fd, int wr, int sec)
 		EINTRLOOP(rs, select(fd + 1, NULL, &fds, NULL, tvp));
 	if (rs < 0) fatal_exit("ERROR: select for %s (%d) failed: %s", !wr ? "read" : "write", fd, strerror(errno));
 	return rs;
-#endif
 }
 
 int can_write(int fd)

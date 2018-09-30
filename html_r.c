@@ -109,11 +109,9 @@ static void clear_formatted(struct f_data *scr)
 
 	if (scr->search_chr) {
 		mem_free(scr->search_chr);
-		mem_freed_large(scr->nsearch_chr * sizeof(char_t));
 	}
 	if (scr->search_pos) {
 		mem_free(scr->search_pos);
-		mem_freed_large(scr->nsearch_pos * sizeof(struct search));
 	}
 	if (scr->slines1) mem_free(scr->slines1);
 	if (scr->slines2) mem_free(scr->slines2);

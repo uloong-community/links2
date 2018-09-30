@@ -78,6 +78,145 @@ static void exit_heap(void)
 #endif
 }
 
+#elif defined(OS2_ADVANCED_HEAP)
+
+#define SIZE_THRESHOLD		65536
+#define REALLOC_PART		32
+
+struct heap_entry {
+	void *ptr;
+	size_t len;
+};
+
+static struct heap_entry *heap_entries;
+unsigned long mem_bigalloc;
+unsigned long blocks_bigalloc;
+unsigned long blocks_bigalloc_allocated;
+static my_uintptr_t heap_mask;
+
+static void *big_calloc(size_t size, int re_al)
+{
+	void *ptr;
+	my_uintptr_t mask;
+	size_t padding;
+	if (blocks_bigalloc == blocks_bigalloc_allocated) {
+		struct heap_entry *he;
+		if (blocks_bigalloc_allocated > MAXINT / sizeof(struct heap_entry) - 1)
+			return NULL;
+		he = realloc(heap_entries, (blocks_bigalloc_allocated + 1) * sizeof(struct heap_entry));
+		if (!he)
+			return NULL;
+		heap_entries = he;
+		blocks_bigalloc_allocated++;
+	}
+	padding = 4096;
+	if (re_al) {
+		while (padding < size / REALLOC_PART && (size_t)(padding * 2))
+			padding *= 2;
+	}
+	size = (size + padding - 1) & ~(padding - 1);
+	if (!size)
+		return NULL;
+	ptr = os2_virtual_alloc(size);
+	if (!ptr)
+		return NULL;
+	heap_entries[blocks_bigalloc].ptr = ptr;
+	heap_entries[blocks_bigalloc].len = size;
+	blocks_bigalloc++;
+	mem_bigalloc += size;
+	mask = (my_uintptr_t)ptr;
+	mask ^= (mask - 1);
+	mask >>= 1;
+	heap_mask &= mask;
+	/*fprintf(stderr, "mask: %p -> %x -> %x\n", ptr, mask, heap_mask);*/
+	return ptr;
+}
+
+static void *heap_malloc(size_t size)
+{
+	if (size >= SIZE_THRESHOLD) {
+		void *ptr = big_calloc(size, 0);
+		if (ptr)
+			return ptr;
+	}
+	return malloc(size);
+}
+
+static void *heap_calloc(size_t size)
+{
+	if (size >= SIZE_THRESHOLD) {
+		void *ptr = big_calloc(size, 0);
+		if (ptr)
+			return ptr;
+	}
+	return calloc(1, size);
+}
+
+static void heap_free(void *ptr)
+{
+	unsigned i;
+	if (!((my_uintptr_t)ptr & heap_mask)) {
+		for (i = 0; i < blocks_bigalloc; i++) {
+			if (heap_entries[i].ptr == ptr) {
+				os2_virtual_free(ptr, heap_entries[i].len);
+				mem_bigalloc -= heap_entries[i].len;
+				blocks_bigalloc--;
+				heap_entries[i] = heap_entries[blocks_bigalloc];
+				return;
+			}
+		}
+	}
+	free(ptr);
+}
+
+static void *heap_realloc(void *ptr, size_t size)
+{
+	void *new_ptr;
+	if (!((my_uintptr_t)ptr & heap_mask)) {
+		unsigned i;
+		for (i = 0; i < blocks_bigalloc; i++) {
+			if (heap_entries[i].ptr == ptr) {
+				if (size <= heap_entries[i].len)
+					return ptr;
+				new_ptr = big_calloc(size, 1);
+				if (!new_ptr)
+					new_ptr = heap_malloc(size);
+				if (!new_ptr)
+					return NULL;
+				memcpy(new_ptr, ptr, heap_entries[i].len);
+				heap_free(ptr);
+				return new_ptr;
+			}
+		}
+	}
+	if (size >= SIZE_THRESHOLD) {
+		new_ptr = big_calloc(size, 1);
+		if (new_ptr) {
+			size_t to_copy = _msize(ptr);
+			if (to_copy > size) to_copy = size;
+			memcpy(new_ptr, ptr, to_copy);
+			free(ptr);
+			return new_ptr;
+		}
+	}
+	return realloc(ptr, size);
+}
+
+void init_heap(void)
+{
+	mem_bigalloc = 0;
+	blocks_bigalloc = 0;
+	blocks_bigalloc_allocated = 0;
+	heap_entries = NULL;
+	heap_mask = -1;
+}
+
+static void exit_heap(void)
+{
+	free(heap_entries);
+	heap_entries = NULL;
+}
+
 #else
 
 #define heap_malloc	malloc
@@ -359,7 +498,6 @@ void debug_mem_free(unsigned char *file, int line, void *p)
 	ah->magic = ALLOC_FREE_MAGIC;
 #ifdef LEAK_DEBUG_LIST
 	del_from_list(ah);
-	if (ah->comment) heap_free(ah->comment);
 #endif
 	mem_amount -= ah->size;
 	mem_blocks--;
@@ -374,6 +512,9 @@ void debug_mem_free(unsigned char *file, int line, void *p)
 #endif
 		return;
 	}
+#endif
+#ifdef LEAK_DEBUG_LIST
+	if (ah->comment) heap_free(ah->comment);
 #endif
 	heap_free(p);
 }

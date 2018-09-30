@@ -363,36 +363,48 @@ int get_pasv_socket_ipv6(struct connection *c, int cc, int *sock, unsigned char 
 static void ssl_setup_downgrade(struct connection *c)
 {
 #if !defined(HAVE_NSS)
+	int send_scsv = 0;
 	int dd = c->no_tls;
-	dd++;
-	dd--;
+	/* avoid warnings */
+	send_scsv++; send_scsv--;
+	dd++; dd--;
 	/*debug("no tls: %d", dd);*/
+#ifdef HAVE_SSL_SET_SECURITY_LEVEL
+	if (dd) {
+		SSL_set_security_level(c->ssl->ssl, 0);
+		dd--;
+	}
+#endif
 #ifdef SSL_OP_NO_TLSv1_3
 	if (dd) {
 		SSL_set_options(c->ssl->ssl, SSL_OP_NO_TLSv1_3);
+		send_scsv = 1;
 		dd--;
 	}
 #endif
 #ifdef SSL_OP_NO_TLSv1_2
 	if (dd) {
 		SSL_set_options(c->ssl->ssl, SSL_OP_NO_TLSv1_2);
+		send_scsv = 1;
 		dd--;
 	}
 #endif
 #ifdef SSL_OP_NO_TLSv1_1
 	if (dd) {
 		SSL_set_options(c->ssl->ssl, SSL_OP_NO_TLSv1_1);
+		send_scsv = 1;
 		dd--;
 	}
 #endif
-#ifdef SSL_OP_NO_TLSv1
+#if defined(SSL_OP_NO_TLSv1) && !defined(OPENSSL_NO_SSL3)
 	if (dd) {
 		SSL_set_options(c->ssl->ssl, SSL_OP_NO_TLSv1);
+		send_scsv = 1;
 		dd--;
 	}
 #endif
 #ifdef SSL_MODE_SEND_FALLBACK_SCSV
-	if (dd != c->no_tls) {
+	if (send_scsv) {
 		SSL_set_mode(c->ssl->ssl, SSL_MODE_SEND_FALLBACK_SCSV);
 	}
 #endif
@@ -416,6 +428,9 @@ static void ssl_downgrade_dance(struct connection *c)
 		retry_connect(c, S_SSL_ERROR, 1);
 		return;
 	}
+#ifdef HAVE_SSL_SET_SECURITY_LEVEL
+	downgrades++;
+#endif
 #ifdef SSL_OP_NO_TLSv1_3
 	downgrades++;
 #endif
@@ -425,7 +440,7 @@ static void ssl_downgrade_dance(struct connection *c)
 #ifdef SSL_OP_NO_TLSv1_1
 	downgrades++;
 #endif
-#ifdef SSL_OP_NO_TLSv1
+#if defined(SSL_OP_NO_TLSv1) && !defined(OPENSSL_NO_SSL3)
 	downgrades++;
 #endif
 	if (++c->no_tls <= downgrades) {
@@ -651,6 +666,9 @@ static void try_connect(struct connection *c)
 		sa.sin_family = AF_INET;
 		memcpy(&sa.sin_addr.s_addr, addr->addr, 4);
 		sa.sin_port = htons(p);
+#if defined(__aarch64__) && defined(__ILP32__)
+		errno = EINPROGRESS;	/* arm64 ilp32 bug */
+#endif
 		EINTRLOOP(rs, connect(s, (struct sockaddr *)(void *)&sa, sizeof sa));
 #ifdef SUPPORT_IPV6
 	} else if (addr->af == AF_INET6) {
@@ -662,6 +680,9 @@ static void try_connect(struct connection *c)
 		sa.sin6_scope_id = addr->scope_id;
 #endif
 		sa.sin6_port = htons(p);
+#if defined(__aarch64__) && defined(__ILP32__)
+		errno = EINPROGRESS;	/* arm64 ilp32 bug */
+#endif
 		EINTRLOOP(rs, connect(s, (struct sockaddr *)(void *)&sa, sizeof sa));
 #endif
 	} else {
@@ -719,7 +740,9 @@ static void connected(void *c_)
 	errno = 0;
 	EINTRLOOP(rs, getsockopt(*b->sock, SOL_SOCKET, SO_ERROR, (void *)&err, &len));
 	if (!rs) {
+#ifdef OS2
 		if (err >= 10000) err -= 10000;	/* Why does EMX return so large values? */
+#endif
 	} else {
 		if (!(err = errno)) {
 			retry_connect(c, S_STATE, 0);
@@ -856,6 +879,12 @@ static void connected_callback(struct connection *c)
 			ignore_cert:
 
 			if (c->no_tls) {
+#ifdef HAVE_SSL_SET_SECURITY_LEVEL
+				if (c->no_tls == 1) {
+					err = S_INSECURE_CIPHER;
+					goto weak_cipher;
+				}
+#endif
 				if (ssl_options.certificates == SSL_WARN_ON_INVALID_CERTIFICATE) {
 					int flags = get_blacklist_flags(h);
 					if (flags & BL_IGNORE_DOWNGRADE)
@@ -870,6 +899,9 @@ static void connected_callback(struct connection *c)
 
 			err = verify_ssl_cipher(c->ssl);
 			if (err) {
+#ifdef HAVE_SSL_SET_SECURITY_LEVEL
+				weak_cipher:
+#endif
 				if (ssl_options.certificates == SSL_WARN_ON_INVALID_CERTIFICATE) {
 					int flags = get_blacklist_flags(h);
 					if (flags & BL_IGNORE_CIPHER)

@@ -1,3 +1,12 @@
+links2 (2.17-1) unstable; urgency=medium
+
+  * Import upstream version 2.17.
+    + Refresh patches where necessary.
+  * Update lintian overrides for false positives due to translations.
+  * Declare compliance with Debian Policy 4.2.1. (No changes needed.)
+
+ -- Axel Beckert <abe@debian.org>  Sun, 30 Sep 2018 05:45:06 +0200
+
 links2 (2.16-1) unstable; urgency=low
 
   * Declare compliance with Debian Policy 4.1.5. (No changes needed.)

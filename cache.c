@@ -77,7 +77,7 @@ static struct cache_entry *cache_search_tree(unsigned char *url)
 {
 	void **p;
 
-	p = tfind(url, &cache_root, ce_compare);
+	p = tfind(url, (void *)&cache_root, ce_compare);
 	if (!p) return NULL;
 	return get_struct(*p, struct cache_entry, url);
 }
@@ -235,7 +235,6 @@ static void mem_free_fragment(struct fragment *f)
 	size_t s = (size_t)f->length;
 	mem_free(f);
 	s += sizeof(struct fragment);
-	mem_freed_large(s);
 }
 
 #define sf(x) e->data_size += (x), cache_size += (my_uintptr_t)(x)

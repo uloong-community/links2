@@ -18,7 +18,46 @@ int support_ipv6;
 #endif
 
 #ifdef OPENVMS_64BIT
-#define addrinfo        __addrinfo64
+/* 64-bit getaddrinfo with _SOCKADDR_LEN is broken and returns garbage */
+#undef addrinfo
+#undef getaddrinfo
+#undef freeaddrinfo
+#define addrinfo        __addrinfo32
+static int my_getaddrinfo(const char *host, const char *service, const struct addrinfo *hints, struct addrinfo **res)
+{
+	int r;
+#pragma __pointer_size	32
+	char *host_32;
+	struct addrinfo hints_32;
+	struct addrinfo *res_32;
+#pragma __pointer_size	64
+
+	host_32 = _malloc32(strlen(host) + 1);
+	if (!host_32) {
+		errno = ENOMEM;
+		return EAI_SYSTEM;
+	}
+	strcpy(host_32, host);
+	memcpy(&hints_32, hints, sizeof(struct addrinfo));
+
+	r = __getaddrinfo32(host_32, NULL, &hints_32, &res_32);
+
+	free(host_32);
+
+	if (!r)
+		*res = res_32;
+
+	return r;
+}
+static void my_freeaddrinfo(struct addrinfo *res)
+{
+#pragma __pointer_size	32
+	struct addrinfo *res_32 = (struct addrinfo *)res;
+#pragma __pointer_size	64
+	__freeaddrinfo32(res_32);
+}
+#define getaddrinfo	my_getaddrinfo
+#define freeaddrinfo	my_freeaddrinfo
 #endif
 
 struct dnsentry {
@@ -255,6 +294,14 @@ static int use_getaddrinfo(unsigned char *name, struct addrinfo *hints, int pref
 {
 	int gai_err;
 	struct addrinfo *res, *p;
+#ifdef OPENVMS
+	struct addrinfo default_hints;
+	if (!hints) {
+		memset(&default_hints, 0, sizeof default_hints);
+		default_hints.ai_flags = AI_V4MAPPED | AI_ADDRCONFIG;
+		hints = &default_hints;
+	}
+#endif
 	gai_err = getaddrinfo(cast_const_char name, NULL, hints, &res);
 	if (gai_err)
 		return gai_err;

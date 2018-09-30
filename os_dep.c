@@ -64,41 +64,64 @@
  * TCP/IP 4.0 returns EFAULT if we do I/O to/from high address - we test for
  * EFAULT and retry with a bounce buffer.  */
 
-#define BOUNCE_BUFFER_SIZE	256
+#define BOUNCE_BUFFER_SIZE	3584
 
 int bounced_read(int fd, void *buf, size_t size)
 {
 	unsigned char *bounce_buffer;
-	size_t xsiz;
 	int r;
-	if (fd < 3 && (unsigned long)buf + size > 0x20000000) goto bounce;
+
+	if (fd < 3 && (my_uintptr_t)buf + size >= 0x20000000UL) goto bounce;
 	r = _read(fd, buf, size);
 	if (r == -1 && errno == EFAULT) goto bounce;
 	return r;
-	bounce:
-	xsiz = size > BOUNCE_BUFFER_SIZE ? BOUNCE_BUFFER_SIZE : size;
-	bounce_buffer = alloca(xsiz);
-	r = _read(fd, bounce_buffer, xsiz);
+
+bounce:
+	bounce_buffer = NULL;
+	if (size > BOUNCE_BUFFER_SIZE) {
+		bounce_buffer = os2_orig_malloc(size);
+		if (!bounce_buffer)
+			size = BOUNCE_BUFFER_SIZE;
+	}
+	if (!bounce_buffer)
+		bounce_buffer = alloca(size);
+	r = _read(fd, bounce_buffer, size);
 	if (r > 0) memcpy(buf, bounce_buffer, r);
+	if (size > BOUNCE_BUFFER_SIZE)
+		free(bounce_buffer);
 	return r;
 }
 
 int bounced_write(int fd, const void *buf, size_t size)
 {
 	unsigned char *bounce_buffer;
-	size_t xsiz;
 	int r;
-	if (fd < 3 && (unsigned long)buf + size > 0x20000000) goto bounce;
+
+	if (fd < 3 && (my_uintptr_t)buf + size >= 0x20000000UL) goto bounce;
 	r = _write(fd, buf, size);
 	if (r == -1 && errno == EFAULT) goto bounce;
 	return r;
-	bounce:
-	xsiz = size > BOUNCE_BUFFER_SIZE ? BOUNCE_BUFFER_SIZE : size;
-	bounce_buffer = alloca(xsiz);
-	memcpy(bounce_buffer, buf, xsiz);
-	return _write(fd, bounce_buffer, xsiz);
+
+bounce:
+	bounce_buffer = NULL;
+	if (size > BOUNCE_BUFFER_SIZE) {
+		bounce_buffer = os2_orig_malloc(size);
+		if (!bounce_buffer)
+			size = BOUNCE_BUFFER_SIZE;
+	}
+	if (!bounce_buffer)
+		bounce_buffer = alloca(size);
+	memcpy(bounce_buffer, buf, size);
+	r = _write(fd, bounce_buffer, size);
+	if (size > BOUNCE_BUFFER_SIZE)
+		free(bounce_buffer);
+	return r;
 }
 
+void portable_sleep(unsigned msec)
+{
+	DosSleep(msec);
+}
 #endif
 
 #ifdef OS2_ADVANCED_HEAP
@@ -115,61 +138,75 @@ unsigned long blocks_requested = 0;
 static int dosallocmem_attrib = PAG_READ | PAG_WRITE | PAG_COMMIT;
 
 #define HEAP_ALIGN		0x10000
-#define HEAP_PAD		2
-#define HEAP_MAXPAD		0x1000000
-#define HEAP_IMMEDIATE_RELEASE	0x100000
+#define HEAP_MAX_ALIGN		0x20000
+
+void os2_virtual_free(void *ptr, size_t len)
+{
+	int rc;
+	rc = DosFreeMem(ptr);
+	/*fprintf(stderr, "heap free %p -> %d\n", ptr, rc);*/
+	if (rc)
+		fatal_exit("DosFreeMem failed: %d", rc);
+	if (len & 4095)
+		len = (len | 4095) + 1;
+	mem_requested -= len;
+	blocks_requested--;
+}
 
 static void heap_release(Heap_t h, void *ptr, size_t len)
 {
+	os2_virtual_free(ptr, len);
+}
+
+void *os2_virtual_alloc(size_t len)
+{
+	void *result;
 	int rc;
-	mem_requested -= ((len | 4095) + 1);
-	blocks_requested--;
-	rc = DosFreeMem(ptr);
-	/*fprintf(stderr, "heap free %p -> %d\n", ptr, rc);*/
-	if (rc) {
-		fatal_exit("DosFreeMem failed: %d", rc);
+	rc = DosAllocMem(&result, len, dosallocmem_attrib);
+	if (rc)
+		return NULL;
+	/*
+	 * Hitting the shared arena has a negative impact on the whole
+	 * system. Therefore, we fake failure (so that Links frees
+	 * some caches) and try allocating near the shared arena only
+	 * as a last resort.
+	 */
+	if ((unsigned long)result >= 0x12000000 &&
+	    (unsigned long)result < 0x20000000) {
+		if (!malloc_try_hard) {
+			heap_release(NULL, result, len);
+			return NULL;
+		}
 	}
+	if (len & 4095)
+		len = (len | 4095) + 1;
+	mem_requested += len;
+	blocks_requested++;
+	return result;
 }
 
 static void *heap_alloc(Heap_t h, size_t *size, int *pclean)
 {
 	void *result;
-	int rc;
 	/* If we rounded up to page size, EMX would join all allocations
 	 * to one segment and refuse to free memory. So round up to
 	 * page size - 1 */
 	size_t real_size = *size;
-	if (real_size < HEAP_MAXPAD / HEAP_PAD) {
-		real_size *= HEAP_PAD;
+	if (real_size < HEAP_MAX_ALIGN) {
 		real_size = real_size | (HEAP_ALIGN - 1);
 	} else {
 		real_size |= 1;
 	}
-	rc = DosAllocMem(&result, real_size, dosallocmem_attrib);
-	/*fprintf(stderr, "heap alloc %d -> %p, %d\n", *size, result, rc);*/
-	if (!rc) {
-		/*
-		 * Hitting the shared arena has a negative impact on the whole
-		 * system. Therefore, we fake failure (so that Links frees
-		 * some caches) and try allocating near the shared arena only
-		 * as a last resort.
-		 */
-		if ((unsigned long)result >= 0x12000000 &&
-		    (unsigned long)result < 0x20000000) {
-			if (!malloc_try_hard) {
-				heap_release(NULL, result, real_size);
-				return NULL;
-			}
-		}
+	result = os2_virtual_alloc(real_size);
+	/*fprintf(stderr, "heap alloc %d,%d -> %p\n", *size, real_size, result);*/
+	if (result) {
 		*size = real_size;
 		*pclean = _BLOCK_CLEAN;
-		mem_requested += ((real_size | 4095) + 1);
-		blocks_requested++;
-		return result;
-	} else {
-		return NULL;
 	}
+	return result;
 }
+
+static Heap_t original_heap = NULL;
 
 static void init_os2_heap(void)
 {
@@ -177,6 +214,7 @@ static void init_os2_heap(void)
 	size_t init_size = _HEAP_MIN_SIZE;
 	void *init_mem;
 	int init_clean;
+
 	dosallocmem_attrib |= OBJ_ANY;
 	init_mem = heap_alloc(NULL, &init_size, &init_clean);
 	if (!init_mem) {
@@ -199,15 +237,21 @@ static void init_os2_heap(void)
 #endif
 		return;
 	}
-	_udefault(new_heap);
+	if (dosallocmem_attrib & OBJ_ANY) {
+		/* call malloc to initialize the default heap */
+		void *p = malloc(1);
+		if (p) free(p);
+		original_heap = _udefault(new_heap);
+	} else {
+		_udefault(new_heap);
+	}
 }
 
-void mem_freed_large(size_t size)
+void *os2_orig_malloc(size_t len)
 {
-#if defined(HAVE__HEAPMIN)
-	if (size >= HEAP_IMMEDIATE_RELEASE)
-		_heapmin();
-#endif
+	if (original_heap)
+		return _umalloc(original_heap, len);
+	return malloc(len);
 }
 
 #endif
