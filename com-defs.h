@@ -29,6 +29,10 @@
 #define __vax	vax
 #endif
 
+#if defined(__VMS) && !defined(__VAX)
+#define _SOCKADDR_LEN
+#endif
+
 #ifdef __DJGPP
 unsigned long __ntohl(unsigned long);
 unsigned short __ntohs(unsigned short);

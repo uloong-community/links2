@@ -177,6 +177,14 @@ size_t strlen(const char *s)
 	return len;
 }
 #endif
+#ifndef HAVE_STRNLEN
+size_t strnlen(const char *s, size_t max)
+{
+	size_t len = 0;
+	while (len < max && s[len]) len++;
+	return len;
+}
+#endif
 #ifndef HAVE_STRCPY
 char *strcpy(char *dst, const char *src)
 {
@@ -295,6 +303,19 @@ void *memchr(const void *s, int c, size_t length)
 		sp++;
 	}
 	return NULL;
+}
+#endif
+#ifndef HAVE_MEMRCHR
+void *memrchr(const void *s, int c, size_t length)
+{
+	const char *sp = s;
+	char *ret = NULL;
+	while (length--) {
+		if (*sp == (char)c)
+			ret = (char *)s;
+		sp++;
+	}
+	return ret;
 }
 #endif
 #ifndef HAVE_MEMCMP

@@ -396,8 +396,7 @@ static void get_compiler_name(void)
 static void do_exit(int x)
 {
 	/* avoid compiler warnings about unreachable code */
-	static volatile int zero = 0;
-	if (!zero) exit(x);
+	if (value_1()) exit(x);
 }
 
 struct option {
@@ -478,19 +477,20 @@ static unsigned char *get_token(unsigned char **line)
 	return s;
 }
 
-static int get_token_num(unsigned char **line)
+static int get_token_num(unsigned char **line, int min, int max, int *result)
 {
 	long l;
 	unsigned char *end;
 	unsigned char *t = get_token(line);
 	if (!t) return -1;
 	l = strtolx(t, &end);
-	if (*end || end == t || l < 0 || l != (int)l) {
+	if (*end || end == t || l < min || l > max) {
 		mem_free(t);
-		return -1;
+		return -2;
 	}
 	mem_free(t);
-	return (int)l;
+	*result = (int)l;
+	return 0;
 }
 
 static void parse_config_file(unsigned char *name, unsigned char *file, struct option **opt)
@@ -528,7 +528,7 @@ static void parse_config_file(unsigned char *name, unsigned char *file, struct o
 		for (op = opt; (options = *op); op++)
 			for (i = 0; options[i].p; i++) if (options[i].cfg_name && (size_t)nl == strlen(cast_const_char options[i].cfg_name) && !casecmp(tok, cast_uchar options[i].cfg_name, nl)) {
 				unsigned char *o = memacpy(p, pl);
-				if ((e = options[i].rd_cfg(&options[i], o))) {
+				if (options[i].rd_cfg && (e = options[i].rd_cfg(&options[i], o))) {
 					if (e[0]) fprintf(stderr, "Error parsing config file %s, line %d: %s\n", name, line, e), err = 1;
 				}
 				mem_free(o);
@@ -1200,7 +1200,7 @@ static unsigned char *term_rd(struct option *o, unsigned char *c)
 {
 	struct term_spec *ts;
 	unsigned char *w;
-	int i, l;
+	int i, r;
 	if (!(w = get_token(&c))) goto err;
 	ts = new_term_spec(w);
 	mem_free(w);
@@ -1232,27 +1232,20 @@ static unsigned char *term_rd(struct option *o, unsigned char *c)
 #endif
 	ts->character_set = i;
 	mem_free(w);
-	l = get_token_num(&c);
-	if (l < 0) goto ret;
-	if (l > 999) goto err;
-	ts->left_margin = l;
-	l = get_token_num(&c);
-	if (l < 0) goto err;
-	if (l > 999) goto err;
-	ts->right_margin = l;
-	l = get_token_num(&c);
-	if (l < 0) goto err;
-	if (l > 999) goto err;
-	ts->top_margin = l;
-	l = get_token_num(&c);
-	if (l < 0) goto err;
-	if (l > 999) goto err;
-	ts->bottom_margin = l;
-	ret:
+	r = get_token_num(&c, 0, 999, &ts->left_margin);
+	if (r == -1) goto ret;
+	if (r < 0) goto err;
+	r = get_token_num(&c, 0, 999, &ts->right_margin);
+	if (r < 0) goto err;
+	r = get_token_num(&c, 0, 999, &ts->top_margin);
+	if (r < 0) goto err;
+	r = get_token_num(&c, 0, 999, &ts->bottom_margin);
+	if (r < 0) goto err;
+ret:
 	return NULL;
-	err_f:
+err_f:
 	mem_free(w);
-	err:
+err:
 	return cast_uchar "Error reading terminal specification";
 }
 
@@ -1340,9 +1333,9 @@ struct driver_param *get_driver_param(unsigned char *n)
 	sl = strlen(cast_const_char n);
 	if (sl > MAXINT - sizeof(struct driver_param)) overalloc();
 	dp = mem_calloc(sizeof(struct driver_param) + sl);
-	dp->kbd_codepage = -1;
 	strcpy(cast_char dp->name, cast_const_char n);
-	dp->shell = mem_calloc(1);
+	dp->kbd_codepage = -1;
+	dp->palette_mode = 0;
 	dp->nosave = 1;
 	add_to_list(driver_params, dp);
 	return dp;
@@ -1351,44 +1344,39 @@ struct driver_param *get_driver_param(unsigned char *n)
 static unsigned char *dp_rd(struct option *o, unsigned char *c)
 {
 	int cc;
-	unsigned char *n, *param, *cp, *shell;
+	unsigned char *n, *param, *cp;
 	struct driver_param *dp;
-	if (!(n = get_token(&c))) goto err;
+	if (!(n = get_token(&c))) {
+		goto err;
+	}
+	dp = get_driver_param(n);
+	mem_free(n);
 	if (!(param = get_token(&c))) {
-		mem_free(n);
 		goto err;
 	}
-	if (!(shell = get_token(&c))){
-		mem_free(n);
-		mem_free(param);
+	if (dp->param) mem_free(dp->param);
+	dp->param = param;
+	if (!(param = get_token(&c))){
 		goto err;
 	}
+	safe_strncpy(dp->shell_term, param, MAX_STR_LEN);
+	mem_free(param);
 	if (!(cp = get_token(&c))) {
-		mem_free(n);
-		mem_free(param);
-		mem_free(shell);
 		goto err;
 	}
 	if (!casestrcmp(cp, cast_uchar "default")) {
 		cc = -1;
 	} else if ((cc = get_cp_index(cp)) == -1) {
-		mem_free(n);
-		mem_free(param);
-		mem_free(shell);
 		mem_free(cp);
 		goto err;
 	}
-	dp = get_driver_param(n);
-	dp->kbd_codepage = cc;
-	if (dp->param) mem_free(dp->param);
-	dp->param = param;
-	if (dp->shell) mem_free(dp->shell);
-	dp->shell = shell;
-	dp->nosave = 0;
 	mem_free(cp);
-	mem_free(n);
+	dp->kbd_codepage = cc;
+	cc = get_token_num(&c, 0, 1, &dp->palette_mode);
+	if (cc == -2) goto err;
+	dp->nosave = 0;
 	return NULL;
-	err:
+err:
 	return cast_uchar "Error reading driver mode specification";
 }
 
@@ -1397,17 +1385,20 @@ static void dp_wr(struct option *o, unsigned char **s, int *l)
 	struct driver_param *dp;
 	struct list_head *ldp;
 	foreachback(struct driver_param, dp, ldp, driver_params) {
-		if ((!dp->param || !*dp->param) && dp->kbd_codepage == -1 && !*dp->shell) continue;
+		if ((!dp->param || !*dp->param) && !*dp->shell_term && dp->kbd_codepage == -1 && !dp->palette_mode) continue;
 		if (dp->nosave) continue;
 		add_nm(o, s, l);
 		add_quoted_to_str(s, l, dp->name);
 		add_to_str(s, l, cast_uchar " ");
 		add_quoted_to_str(s, l, dp->param ? dp->param : (unsigned char*)"");
 		add_to_str(s, l, cast_uchar " ");
-		add_quoted_to_str(s, l, dp->shell);
+		add_quoted_to_str(s, l, dp->shell_term);
 		add_to_str(s, l, cast_uchar " ");
 		if (dp->kbd_codepage == -1) add_to_str(s, l, cast_uchar "default");
 		else add_to_str(s, l, get_cp_mime_name(dp->kbd_codepage));
+		add_to_str(s, l, cast_uchar " ");
+		add_num_to_str(s, l, dp->palette_mode);
+		/* pokud se sem neco prida, opravit podminku na zacatku cyklu */
 	}
 }
 
@@ -1440,7 +1431,7 @@ static unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc
 	e = init_str();
 	l = 0;
 	add_quoted_to_str(&e, &l, **argv);
-	r = o->rd_cfg(o, e);
+	r = o->rd_cfg ? o->rd_cfg(o, e) : 0;
 	mem_free(e);
 	if (r) return r;
 	(*argv)++; (*argc)--;
@@ -1764,15 +1755,6 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  \"1\" defaults to using list of servers that have broken HTTP/1.1 support.\n"
 "     When links finds such server, it will retry the request with HTTP/1.0.\n"
 "\n"
-" -http-bugs.bug-302-redirect <0>/<1>\n"
-"    (default 1)\n"
-"  Process 302 redirect in a way that is incompatible with RFC1945 and RFC2068,\n"
-"    but the same as Netscape and MSIE. Many pages depend on it.\n"
-"\n"
-" -http-bugs.bug-post-no-keepalive <0>/<1>\n"
-"    (default 0)\n"
-"  No keepalive connection after post requests. For some buggy servers.\n"
-"\n"
 " -http-bugs.bug-no-accept-charset <0>/<1>\n"
 "    (default 0)\n"
 "  Do not send Accept-Charset field of HTTP header. Because it is too long\n"
@@ -1822,11 +1804,6 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -ftp.use-eprt-epsv <0>/<1>\n"
 "  Use EPRT and EPSV commands instead of PORT and PASV.\n"
-"\n"
-" -ftp.fast <0>/<1>\n"
-"  Send more ftp commands simultaneously. Faster response when\n"
-"    browsing ftp directories, but it is incompatible with RFC\n"
-"    and some servers don't like it.\n"
 "\n"
 " -ftp.set-iptos <0>/<1>\n"
 "  Set IP Type-of-service to high throughput on ftp connections.\n"
@@ -2060,7 +2037,6 @@ void end_config(void)
 	struct list_head *ldp;
 	foreach(struct driver_param, dp, ldp, driver_params) {
 		if (dp->param) mem_free(dp->param);
-		if (dp->shell) mem_free(dp->shell);
 	}
 	free_list(struct driver_param, driver_params);
 	if (links_home) mem_free(links_home);
@@ -2120,31 +2096,30 @@ struct ssl_options ssl_options = { SSL_WARN_ON_INVALID_CERTIFICATE,
 	0,
 #endif
 	"", "", "" };
-struct http_options http_options = { 0, 1, 1, 0, 0, 0, 0, { 0, 0, REFERER_REAL_SAME_SERVER, "", "", "" } };
-struct ftp_options ftp_options = { "somebody@host.domain", 0, 0, 0, 1 };
+struct http_options http_options = { 0, 1, 0, 0, 0, { 0, 0, REFERER_REAL_SAME_SERVER, "", "", "" } };
+struct ftp_options ftp_options = { "somebody@host.domain", 1, 0, 1 };
 struct smb_options smb_options = { 0 };
 
 unsigned char download_dir[MAX_STR_LEN] = "";
 
-static int sink;
-int js_enable=1;   /* 0=disable javascript */
-int js_verbose_errors=0;   /* 1=create dialog on every javascript error, 0=be quiet and continue */
-int js_verbose_warnings=0;   /* 1=create dialog on every javascript warning, 0=be quiet and continue */
-int js_all_conversions=1;
-int js_global_resolve=1;	/* resolvovani v globalnim adresnim prostoru, kdyz BFU vomitne document */
-int js_manual_confirmation=1; /* !0==annoying dialog on every goto url etc. */
-int js_fun_depth=100;
-int js_memory_limit=5*1024;  /* in kilobytes, should be in range 1M-20M (1MB=1024*1024B) */
+int js_enable = 1;   /* 0=disable javascript */
+int js_verbose_errors = 0;   /* 1=create dialog on every javascript error, 0=be quiet and continue */
+int js_verbose_warnings = 0;   /* 1=create dialog on every javascript warning, 0=be quiet and continue */
+int js_all_conversions = 1;
+int js_global_resolve = 1;	/* resolvovani v globalnim adresnim prostoru, kdyz BFU vomitne document */
+int js_manual_confirmation = 1; /* !0==annoying dialog on every goto url etc. */
+int js_fun_depth = 100;
+int js_memory_limit = 5 * 1024;  /* in kilobytes, should be in range 1M-20M (1MB=1024*1024B) */
 
-double display_red_gamma=2.2; /* Red gamma exponent of the display */
-double display_green_gamma=2.2; /* Green gamma exponent of the display */
-double display_blue_gamma=2.2; /* Blue gamma exponent of the display */
-double user_gamma=1.0; /* 1.0 for 64 lx. This is the number user directly changes in the menu */
-double bfu_aspect=1; /* 0.1 to 10.0, 1.0 default. >1 makes circle wider */
-int display_optimize=0;	/*0=CRT, 1=LCD RGB, 2=LCD BGR */
-int dither_letters=1;
-int dither_images=1;
-int gamma_bits=2;	/*0 --- 8, 1 --- 16, 2 --- auto */
+double display_red_gamma = 2.2; /* Red gamma exponent of the display */
+double display_green_gamma = 2.2; /* Green gamma exponent of the display */
+double display_blue_gamma = 2.2; /* Blue gamma exponent of the display */
+double user_gamma = 1.0; /* 1.0 for 64 lx. This is the number user directly changes in the menu */
+double bfu_aspect = 1; /* 0.1 to 10.0, 1.0 default. >1 makes circle wider */
+int display_optimize = 0;	/*0=CRT, 1=LCD RGB, 2=LCD BGR */
+int dither_letters = 1;
+int dither_images = 1;
+int gamma_bits = 2;	/*0 --- 8, 1 --- 16, 2 --- auto */
 int overwrite_instead_of_scroll = 1;
 
 
@@ -2179,7 +2154,7 @@ struct document_setup dds = {
 	0, /* porn enable */
 	0, /* target in new window */
 	7, /* t text color */
-	15, /* t link color */
+	3, /* t link color */
 	0, /* t background color */
 	0, /* t ignore document color */
 	0x000000, /* g text color */
@@ -2246,8 +2221,8 @@ static struct option links_options[] = {
 	{1, gen_cmd, str_rd, NULL, 0, MAX_STR_LEN, &ssl_options.client_cert_crt, "client_cert_crt", "http.client_cert_crt"}, /* backward compatibility with Debian patches */
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.http10, "http_bugs.http10", "http-bugs.http10"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.allow_blacklist, "http_bugs.allow_blacklist", "http-bugs.allow-blacklist"},
-	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.bug_302_redirect, "http_bugs.bug_302_redirect", "http-bugs.bug-302-redirect"},
-	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.bug_post_no_keepalive, "http_bugs.bug_post_no_keepalive", "http-bugs.bug-post-no-keepalive"},
+	{1, gen_cmd, NULL, NULL, 0, 1, NULL, "http_bugs.bug_302_redirect", NULL},
+	{1, gen_cmd, NULL, NULL, 0, 1, NULL, "http_bugs.bug_post_no_keepalive", NULL},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.no_accept_charset, "http_bugs.no_accept_charset", "http-bugs.bug-no-accept-charset"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.no_compression, "http_bugs.no_compression", "http-bugs.no-compression"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.retry_internal_errors, "http_bugs.retry_internal_errors", "http-bugs.retry-internal-errors"},
@@ -2260,7 +2235,7 @@ static struct option links_options[] = {
 	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, ftp_options.anon_pass, "ftp.anonymous_password", "ftp.anonymous-password"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.passive_ftp, "ftp.use_passive", "ftp.use-passive"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.eprt_epsv, "ftp.use_eprt_epsv", "ftp.use-eprt-epsv"},
-	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.fast_ftp, "ftp.fast", "ftp.fast"},
+	{1, gen_cmd, NULL, NULL, 0, 1, NULL, "ftp.fast", NULL},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.set_tos, "ftp.set_iptos", "ftp.set-iptos"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &smb_options.allow_hyperlinks_to_smb, "smb.allow_hyperlinks_to_smb", "smb.allow-hyperlinks-to-smb"},
 	{1, gen_cmd, num_rd, num_wr, 1, MAX_FONT_SIZE, &menu_font_size, "menu_font_size", "menu-font-size"},
@@ -2277,7 +2252,7 @@ static struct option links_options[] = {
 	{1, gen_cmd, dbl_rd, dbl_wr, 1, 10000, &display_blue_gamma, "display_blue_gamma", "display-blue-gamma"},
 	{1, gen_cmd, dbl_rd, dbl_wr, 1, 10000, &user_gamma, "user_gamma", "user-gamma"},
 	{1, gen_cmd, dbl_rd, dbl_wr, 25, 400, &bfu_aspect, "bfu_aspect", "bfu-aspect"},
-	{1, gen_cmd, num_rd, NULL, 0, 1, &sink, "aspect_on", NULL},
+	{1, gen_cmd, NULL, NULL, 0, 1, NULL, "aspect_on", NULL},
 	{1, gen_cmd, num_rd, num_wr, 0, 2, &display_optimize, "display_optimize", "display-optimize"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dither_letters, "dither_letters", "dither-letters"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dither_images, "dither_images", "dither-images"},

@@ -2,6 +2,10 @@
 set -e
 LC_ALL=C
 export LC_ALL
+if ! which idn2 >/dev/null; then
+	echo idn2 not installed
+	exit 1
+fi
 echo
 echo Generating suffix tables.
 for file in suffix suffix_x; do

@@ -69,9 +69,6 @@
 /* Define if you have the ASN1_STRING_to_UTF8 function.  */
 /* #undef HAVE_ASN1_STRING_TO_UTF8 */
 
-/* Define if you have the DirectFBInit function.  */
-/* #undef HAVE_DIRECTFBINIT */
-
 /* Define if you have the Gpm_GetLibVersion function.  */
 /* #undef HAVE_GPM_GETLIBVERSION */
 
@@ -107,6 +104,9 @@
 
 /* Define if you have the SSL_load_error_strings function.  */
 /* #undef HAVE_SSL_LOAD_ERROR_STRINGS */
+
+/* Define if you have the SSL_set_security_level function.  */
+/* #undef HAVE_SSL_SET_SECURITY_LEVEL */
 
 /* Define if you have the X509_check_host function.  */
 /* #undef HAVE_X509_CHECK_HOST */
@@ -146,6 +146,9 @@
 
 /* Define if you have the _heapmin function.  */
 /* #undef HAVE__HEAPMIN */
+
+/* Define if you have the _msize function.  */
+/* #undef HAVE__MSIZE */
 
 /* Define if you have the _read_kbd function.  */
 /* #undef HAVE__READ_KBD */
@@ -285,11 +288,17 @@
 /* Define if you have the memmove function.  */
 #define HAVE_MEMMOVE 1
 
+/* Define if you have the memrchr function.  */
+/* #undef HAVE_MEMRCHR */
+
 /* Define if you have the memset function.  */
 #define HAVE_MEMSET 1
 
 /* Define if you have the mktime function.  */
 #define HAVE_MKTIME 1
+
+/* Define if you have the mouse_getposition_6d function.  */
+/* #undef HAVE_MOUSE_GETPOSITION_6D */
 
 /* Define if you have the nl_langinfo function.  */
 #define HAVE_NL_LANGINFO 1
@@ -405,14 +414,14 @@
 /* Define if you have the strlen function.  */
 #define HAVE_STRLEN 1
 
-/* Define if you have the strmode function.  */
-/* #undef HAVE_STRMODE */
-
 /* Define if you have the strncmp function.  */
 #define HAVE_STRNCMP 1
 
 /* Define if you have the strncpy function.  */
 #define HAVE_STRNCPY 1
+
+/* Define if you have the strnlen function.  */
+#define HAVE_STRNLEN 1
 
 /* Define if you have the strptime function.  */
 #define HAVE_STRPTIME 1
@@ -471,6 +480,9 @@
 /* Define if you have the uwin_path function.  */
 /* #undef HAVE_UWIN_PATH */
 
+/* Define if you have the vga_runinbackground_version function.  */
+/* #undef HAVE_VGA_RUNINBACKGROUND_VERSION */
+
 /* Define if you have the winpath2unix function.  */
 /* #undef HAVE_WINPATH2UNIX */
 
@@ -518,9 +530,6 @@
 
 /* Define if you have the <cygwin/version.h> header file.  */
 /* #undef HAVE_CYGWIN_VERSION_H */
-
-/* Define if you have the <directfb.h> header file.  */
-/* #undef HAVE_DIRECTFB_H */
 
 /* Define if you have the <dirent.h> header file.  */
 #define HAVE_DIRENT_H 1
@@ -831,6 +840,9 @@
 /* Define if you have the xcb-xlib library (-lxcb-xlib).  */
 /* #undef HAVE_LIBXCB_XLIB */
 
+/* Define if you have the xnet library (-lxnet).  */
+/* #undef HAVE_LIBXNET */
+
 /* Define if you have the z library (-lz).  */
 /* #undef HAVE_LIBZ */
 
@@ -838,11 +850,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.16"
+#define VERSION "2.17"
 
 
 /* */
-#define VERSION "2.16"
+#define VERSION "2.17"
 
 /* */
 /* #undef HAVE_OPENMP */
@@ -917,6 +929,9 @@
 #define HAVE_MEMCHR 1
 
 /* */
+/* #undef HAVE_MEMRCHR */
+
+/* */
 #define HAVE_MEMCPY 1
 
 /* */
@@ -936,6 +951,9 @@
 
 /* */
 #define HAVE_SIGSETJMP 1
+
+/* */
+/* #undef HAVE_GCC_ASSEMBLER */
 
 /* */
 /* #undef HAVE___BUILTIN_ADD_OVERFLOW */

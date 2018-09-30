@@ -548,7 +548,6 @@ static void terminate_all_subsystems(void)
 	abort_all_connections();
 
 	free_all_caches();
-	free_format_text_cache();
 #ifdef HAVE_SSL
 	ssl_finish();
 #endif

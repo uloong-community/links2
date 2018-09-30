@@ -9,6 +9,12 @@ if which gmake 2>/dev/null >/dev/null && gmake --version | grep -i "GNU Make" >/
 	make=gmake
 fi
 
+N="`grep -c ^processor /proc/cpuinfo 2>/dev/null || true`"
+if ! test "$N" = 0 -o "$N" = ""; then
+	MAKEFLAGS=-j$N
+	export MAKEFLAGS
+fi
+
 if which automake-1.4 2>/dev/null >/dev/null; then
 	automake="automake-1.4"
 else

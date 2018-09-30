@@ -80,7 +80,6 @@ void smb_func(struct connection *c)
 		}
 		if (c->cache->redirect) mem_free(c->cache->redirect);
 		c->cache->redirect = stracpy(c->url);
-		c->cache->redirect_get = 1;
 		add_to_strn(&c->cache->redirect, cast_uchar "/");
 		c->cache->incomplete = 0;
 		mem_free(host);
@@ -485,7 +484,6 @@ static void end_smb_connection(struct connection *c)
 		     strstr(cast_const_char si->text, "ERRbadfile") || sdir)) {
 			if (c->cache->redirect) mem_free(c->cache->redirect);
 			c->cache->redirect = stracpy(c->url);
-			c->cache->redirect_get = 1;
 			add_to_strn(&c->cache->redirect, cast_uchar "/");
 			c->cache->incomplete = 0;
 		} else {

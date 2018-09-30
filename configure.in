@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.16)
+AM_INIT_AUTOMAKE(links, 2.17)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -71,6 +71,13 @@ if test "$ac_cv_have_djgpp" = yes; then
 	test -n "$DJDIR" && test -d "$DJDIR/net/watt/inc" && CPPFLAGS="-I$DJDIR/net/watt/inc $CPPFLAGS"
 	test -n "$DJDIR" && test -d "$DJDIR/net/watt/lib" && LDFLAGS="-L$DJDIR/net/watt/lib $LDFLAGS"
 fi
+
+AC_CACHE_CHECK([for ARM64 ILP32], ac_cv_have_arm64_ilp32,
+	AC_TRY_COMPILE(, [#if !(defined(__aarch64__) && defined(__ILP32__))
+	kill me!
+	#endif ], ac_cv_have_arm64_ilp32=yes, ac_cv_have_arm64_ilp32=no)
+)
+test "$ac_cv_have_arm64_ilp32" = yes && disable_openmp=yes
 
 AC_CACHE_CHECK([for volatile], ac_cv_have_volatile,
 	AC_TRY_COMPILE([], [
@@ -298,7 +305,7 @@ dnl Checks for library functions.
 AC_TYPE_SIGNAL
 AC_FUNC_STRFTIME
 AC_FUNC_VPRINTF
-AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate getcwd getgrgid getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strmode strptime strtod strtoimax strtol strtoll strtoq strtoul tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _ucreate _udefault _udestroy _uopen __strtoll)
+AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate getcwd getgrgid getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strptime strtod strtoimax strtol strtoll strtoq strtoul tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _msize _ucreate _udefault _udestroy _uopen __strtoll)
 
 
 AC_HAVE_FUNCS(strlen)
@@ -307,6 +314,14 @@ AC_CACHE_CHECK([for strlen], ac_cv_have_strlen,
 )
 if test "$ac_cv_have_strlen" = yes; then
 	AC_DEFINE(HAVE_STRLEN)
+fi
+
+AC_HAVE_FUNCS(strnlen)
+AC_CACHE_CHECK([for strnlen], ac_cv_have_strnlen,
+	AC_TRY_LINK([#include <string.h>], [strnlen("", 3); return 0;], ac_cv_have_strnlen=yes, ac_cv_have_strnlen=no)
+)
+if test "$ac_cv_have_strnlen" = yes; then
+	AC_DEFINE(HAVE_STRNLEN)
 fi
 
 AC_HAVE_FUNCS(strcpy)
@@ -389,6 +404,14 @@ if test "$ac_cv_have_memchr" = yes; then
 	AC_DEFINE(HAVE_MEMCHR)
 fi
 
+AC_HAVE_FUNCS(memrchr)
+AC_CACHE_CHECK([for memrchr], ac_cv_have_memrchr,
+	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memrchr(a, 0, 1); return 0;], ac_cv_have_memrchr=yes, ac_cv_have_memrchr=no)
+)
+if test "$ac_cv_have_memrchr" = yes; then
+	AC_DEFINE(HAVE_MEMRCHR)
+fi
+
 AC_HAVE_FUNCS(memcmp)
 AC_CACHE_CHECK([for memcmp], ac_cv_have_memcmp,
 	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memcmp(a, a, 1); return 0;], ac_cv_have_memcmp=yes, ac_cv_have_memcmp=no)
@@ -452,6 +475,36 @@ if test "$ac_cv_have_sigsetjmp" = yes; then
 	AC_DEFINE(HAVE_SIGSETJMP)
 fi
 
+AC_CACHE_CHECK([for gcc assembler], ac_cv_have_gcc_assembler,
+	AC_TRY_RUN([
+int main(void)
+{
+	void *o = (void *)0, *i = (void *)-1L;
+	__asm__ volatile ("" : "=r"(o) : "0"(i) : "memory");
+	if (o != (void *)-1L)
+		return 1;
+#if defined(__i386__) || defined(__x86_64__)
+	{
+		int x = (int)((unsigned)-1 >> 1);
+		int y = 1;
+		int result = 0;
+		unsigned char ovf = 0;
+		__asm__ ("addl %2, %0; seto %1":"=r"(result), "=q"(ovf):"g"(y),"0"(x));
+		if (result != ~x || ovf != 1)
+			return 1;
+	}
+#endif
+#if defined(__alpha__)
+	__asm__ volatile (".p2align 3; nop; .p2align 3" ::: "memory");
+#endif
+	return 0;
+}
+], ac_cv_have_gcc_assembler=yes, ac_cv_have_gcc_assembler=no, ac_cv_have_gcc_assembler="$ac_cv_have_emx")
+)
+if test "$ac_cv_have_gcc_assembler" = yes; then
+	AC_DEFINE(HAVE_GCC_ASSEMBLER)
+fi
+
 AC_CACHE_CHECK([for __builtin_add_overflow], ac_cv_have___builtin_add_overflow,
 	AC_TRY_LINK([], [volatile int a = 1, b = 2; int c; return __builtin_add_overflow(a, b, &c);], ac_cv_have___builtin_add_overflow=yes, ac_cv_have___builtin_add_overflow=no)
 )
@@ -471,9 +524,7 @@ if test "$ac_cv_func_select" != yes; then
 	AC_ERROR([select function not present])
 fi
 
-if test "$ac_cv_func_strmode" != yes; then
-	AC_CHECK_LIB(bsd, strmode)
-fi
+AC_CHECK_LIB(bsd, strmode)
 
 dnl User option
 
@@ -561,11 +612,14 @@ AC_CHECK_FUNC(socket, cf_result=yes, cf_result=no)
 if test "$cf_result" = no; then
 	AC_CHECK_LIB(socket, socket)
 	if test "$ac_cv_lib_socket_socket" = no; then
-		AC_CHECK_LIB(network, socket)
-		if test "$ac_cv_lib_network_socket" = no; then
-			AC_CHECK_LIB(watt, socket)
-			if test "$ac_cv_lib_watt_socket" = no; then
-				AC_ERROR([socket function not present])
+		AC_CHECK_LIB(xnet, socket)
+		if test "$ac_cv_lib_xnet_socket" = no; then
+			AC_CHECK_LIB(network, socket)
+			if test "$ac_cv_lib_network_socket" = no; then
+				AC_CHECK_LIB(watt, socket)
+				if test "$ac_cv_lib_watt_socket" = no; then
+					AC_ERROR([socket function not present])
+				fi
 			fi
 		fi
 	fi
@@ -699,7 +753,15 @@ if test "$disable_gpm" != yes -a "$ac_cv_have_djgpp" != yes; then
 	if test "$ac_cv_lib_gpm_Gpm_Open" = yes && test "$ac_cv_header_gpm_h" = yes; then
 		cf_have_gpm=yes
 		AC_CACHE_CHECK([for Gpm_Event wdx and wdy], ac_cv_have_wdx_wdy,
-			AC_TRY_COMPILE([#include <gpm.h>], [Gpm_Event e; e.wdx = 1; e.wdy = 2; return e.wdx + e.wdy], ac_cv_have_wdx_wdy=yes, ac_cv_have_wdx_wdy=no)
+			AC_TRY_COMPILE([
+#include <sys/time.h>
+#include <gpm.h>
+], [
+	Gpm_Event e;
+	e.wdx = 1;
+	e.wdy = 2;
+	return e.wdx + e.wdy
+], ac_cv_have_wdx_wdy=yes, ac_cv_have_wdx_wdy=no)
 		)
 		if test "$ac_cv_have_wdx_wdy" = yes; then
 			AC_DEFINE(HAVE_WDX_WDY)
@@ -838,7 +900,7 @@ if test -z "$disable_ssl"; then
 		if test "$cf_result" = nss; then
 			AC_DEFINE(HAVE_NSS)
 		fi
-		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get1_session SSL_load_error_strings X509_check_host X509_check_ip)
+		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip)
 		AC_CACHE_CHECK([for CRYPTO_set_mem_functions without file/line], ac_cv_have_crypto_set_mem_functions_1,
 			AC_TRY_LINK([#include <openssl/crypto.h>
 			static int csmf(void *(*m)(size_t), void *(*r)(void *, size_t), void (*f)(void *)) { return 0; }
@@ -978,6 +1040,7 @@ if test "$disable_svgalib" != yes; then
 	)
 
 	if test "$ac_cv_have_svgalib" = yes; then
+		AC_HAVE_FUNCS(vga_runinbackground_version mouse_getposition_6d)
 		AC_DEFINE(GRDRV_SVGALIB)
 		drivers="$drivers SVGALIB"
 	else
@@ -1022,10 +1085,11 @@ if test "$disable_directfb" != yes; then
 		CPPFLAGS="$CPPFLAGS $DIRECTFB_CFLAGS"
 		LIBS="$DIRECTFB_LIBS $LIBS"
 
-		AC_CHECK_HEADERS(directfb.h)
-		AC_HAVE_FUNCS(DirectFBInit)
+		AC_CACHE_CHECK([for DirectFBInit], ac_cv_have_directfbinit,
+			AC_TRY_LINK([#include <directfb.h>], [DirectFBInit(NULL, NULL)], ac_cv_have_directfbinit=yes, ac_cv_have_directfbinit=no)
+		)
 
-		if test "$ac_cv_header_directfb_h" = yes && test "$ac_cv_func_DirectFBInit" = yes; then
+		if test "$ac_cv_have_directfbinit" = yes; then
 			AC_DEFINE(GRDRV_DIRECTFB)
 			drivers="$drivers DIRECTFB"
 		else

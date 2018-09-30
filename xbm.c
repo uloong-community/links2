@@ -71,14 +71,14 @@ void xbm_start(struct cached_image *cimg)
 	deco->in_data_block=0;
 
 	round_color_sRGB_to_48(&r,&g,&b,cimg->background_color);
-	deco->barvicky[0]=ags_16_to_8(r,(float)display_red_gamma);
-	deco->barvicky[1]=ags_16_to_8(g,(float)display_green_gamma);
-	deco->barvicky[2]=ags_16_to_8(b,(float)display_blue_gamma);
+	deco->barvicky[0]=ags_16_to_8(r,(float)(display_red_gamma tcc_hack));
+	deco->barvicky[1]=ags_16_to_8(g,(float)(display_green_gamma tcc_hack));
+	deco->barvicky[2]=ags_16_to_8(b,(float)(display_blue_gamma tcc_hack));
 
 	round_color_sRGB_to_48(&r,&g,&b,get_foreground(cimg->background_color));
-	deco->barvicky[3]=ags_16_to_8(r,(float)display_red_gamma);
-	deco->barvicky[4]=ags_16_to_8(g,(float)display_green_gamma);
-	deco->barvicky[5]=ags_16_to_8(b,(float)display_blue_gamma);
+	deco->barvicky[3]=ags_16_to_8(r,(float)(display_red_gamma tcc_hack));
+	deco->barvicky[4]=ags_16_to_8(g,(float)(display_green_gamma tcc_hack));
+	deco->barvicky[5]=ags_16_to_8(b,(float)(display_blue_gamma tcc_hack));
 }
 
 /* vrati cislo, nebo -1, kdyz to neni cislo, a nastavi p a l na posledni necislici */
@@ -217,9 +217,9 @@ restart_again:
 			cimg->width=deco->width;
 			cimg->height=deco->height;
 			cimg->buffer_bytes_per_pixel=3;
-			cimg->red_gamma=(float)display_red_gamma;
-			cimg->green_gamma=(float)display_green_gamma;
-			cimg->blue_gamma=(float)display_blue_gamma;
+			cimg->red_gamma=(float)(display_red_gamma tcc_hack);
+			cimg->green_gamma=(float)(display_green_gamma tcc_hack);
+			cimg->blue_gamma=(float)(display_blue_gamma tcc_hack);
 			cimg->strip_optimized=0;
 			if (header_dimensions_known(cimg)) {img_end(cimg);return 1;}
 
@@ -297,4 +297,5 @@ cycle_again:
 		}
 	}
 }
+
 #endif /* G */

@@ -120,8 +120,8 @@ Rename links to links2
 +When links2 finds such server, it will retry the request with HTTP/1.0.
  
  .TP
- \f3-http-bugs.bug-302-redirect \f2<0>/<1>\f1
-@@ -408,7 +408,7 @@
+ \f3-http-bugs.bug-no-accept-charset \f2<0>/<1>\f1
+@@ -391,7 +391,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -130,7 +130,7 @@ Rename links to links2
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -573,7 +573,7 @@
+@@ -556,7 +556,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -139,7 +139,7 @@ Rename links to links2
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -708,13 +708,16 @@
+@@ -691,13 +691,16 @@
  jump at the end
  .TP
  .B ^X
@@ -158,7 +158,7 @@ Rename links to links2
  .TP
  .B ENTER
  enter line
-@@ -735,7 +738,7 @@
+@@ -718,7 +721,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -167,7 +167,7 @@ Rename links to links2
  .TP
  .B ^W
  auto complete line
-@@ -746,40 +749,48 @@
+@@ -729,40 +732,48 @@
  
  .SH FILES
  .TP

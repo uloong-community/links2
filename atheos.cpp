@@ -291,11 +291,6 @@ void LinksView::KeyDown(const char *s, const char *rs, uint32 q)
 	/*debug2("key: :%s: :%s: %d %d\n", s, rs, q, c);*/
 }
 
-unsigned char *ath_get_driver_param(void)
-{
-	return NULL;
-}
-
 uint32 ath_app_thread(void *p)
 {
 	ath_links_app->Run();
@@ -514,6 +509,7 @@ void ath_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int x, int
 	debug2("drawb\n");
 	Bitmap *b = (Bitmap *)bmp->flags;
 	if (!b) return;
+	CLIP_DRAW_BITMAP
 	lock_dev(dev);
 	lv(dev)->DrawBitmap(b, b->GetBounds(), Rect(x, y, x + bmp->x - 1, y + bmp->y - 1));
 	lv(dev)->d_flush();
@@ -531,7 +527,7 @@ long ath_get_color(int rgb)
 void ath_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, long color)
 {
 	debug2("fill\n");
-	if (x1 >= x2 || y1 >= y2) return;
+	CLIP_FILL_AREA
 	lock_dev(dev);
 	if (small_color)
 		lv(dev)->FillRect(Rect(x1, y1, x2 - 1, y2 - 1), *(Color32_s *)(void *)&color);
@@ -544,7 +540,7 @@ void ath_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, 
 void ath_draw_hline(struct graphics_device *dev, int x1, int y, int x2, long color)
 {
 	debug2("hline\n");
-	if (x1 >= x2) return;
+	CLIP_DRAW_HLINE
 	lock_dev(dev);
 	if (small_color)
 		lv(dev)->SetFgColor(*(Color32_s *)(void *)&color);
@@ -558,7 +554,7 @@ void ath_draw_hline(struct graphics_device *dev, int x1, int y, int x2, long col
 void ath_draw_vline(struct graphics_device *dev, int x, int y1, int y2, long color)
 {
 	debug2("vline\n");
-	if (y1 >= y2) return;
+	CLIP_DRAW_VLINE
 	lock_dev(dev);
 	if (small_color)
 		lv(dev)->SetFgColor(*(Color32_s *)(void *)&color);
@@ -569,38 +565,28 @@ void ath_draw_vline(struct graphics_device *dev, int x, int y1, int y2, long col
 	unlock_dev(dev);
 }
 
-int ath_hscroll(struct graphics_device *dev, struct rect_set **ignore, int sc)
+int ath_scroll(struct graphics_device *dev, struct rect_set **ignore, int scx, int scy)
 {
 	debug2("hscroll\n");
-	if (dev->clip.x1 >= dev->clip.x2 || dev->clip.y1 >= dev->clip.y2) return 0;
-	if (sc <= dev->clip.x1 - dev->clip.x2) return 1;
-	if (sc >= dev->clip.x2 - dev->clip.x1) return 1;
 	lock_dev0(dev);
-	if (sc > 0) lv(dev)->ScrollRect(Rect(dev->clip.x1, dev->clip.y1, dev->clip.x2 - sc - 1, dev->clip.y2 - 1), Rect(dev->clip.x1 + sc, dev->clip.y1, dev->clip.x2 - 1, dev->clip.y2 - 1));
-	else lv(dev)->ScrollRect(Rect(dev->clip.x1 - sc, dev->clip.y1, dev->clip.x2 - 1, dev->clip.y2 - 1), Rect(dev->clip.x1, dev->clip.y1, dev->clip.x2 + sc - 1, dev->clip.y2 - 1));
+	lv(dev)->ScrollRect(
+		Rect(	dev->clip.x1 - (scx < 0 ? scx : 0),
+			dev->clip.y1 - (scy < 0 ? scy : 0),
+			dev->clip.x2 - (scx >= 0 ? scx : 0) - 1,
+			dev->clip.y2 - (scy >= 0 ? scy : 0) - 1),
+		Rect(	dev->clip.x1 + (scx >= 0 ? scx : 0),
+			dev->clip.y1 + (scy >= 0 ? scy : 0),
+			dev->clip.x2 + (scx < 0 ? scx : 0) - 1,
+			dev->clip.y2 + (scy < 0 ? scy : 0) - 1)
+	);
 	lv(dev)->d_flush();
 	unlock_dev(dev);
 	return 1;
 }
 
-int ath_vscroll(struct graphics_device *dev, struct rect_set **ignore, int sc)
-{
-	debug2("vscroll\n");
-	if (!sc || dev->clip.x1 >= dev->clip.x2 || dev->clip.y1 >= dev->clip.y2) return 0;
-	if (sc <= dev->clip.y1 - dev->clip.y2) return 1;
-	if (sc >= dev->clip.y2 - dev->clip.y1) return 1;
-	lock_dev0(dev);
-	if (sc > 0) lv(dev)->ScrollRect(Rect(dev->clip.x1, dev->clip.y1, dev->clip.x2 - 1, dev->clip.y2 - sc - 1), Rect(dev->clip.x1, dev->clip.y1 + sc, dev->clip.x2 - 1, dev->clip.y2 - 1));
-	else lv(dev)->ScrollRect(Rect(dev->clip.x1, dev->clip.y1 - sc, dev->clip.x2 - 1, dev->clip.y2 - 1), Rect(dev->clip.x1, dev->clip.y1, dev->clip.x2 - 1, dev->clip.y2 + sc - 1));
-	lv(dev)->d_flush();
-	unlock_dev(dev);
-	return 1;
-}
-
-void ath_set_clip_area(struct graphics_device *dev, struct rect *r)
+void ath_set_clip_area(struct graphics_device *dev)
 {
 	debug2("setc\n");
-	generic_set_clip_area(dev, r);
 	lock_dev(dev);
 	lv(dev)->SetDrawingRegion(Region(IRect(dev->clip.x1, dev->clip.y1, dev->clip.x2 - 1, dev->clip.y2 - 1)));
 	unlock_dev(dev);
@@ -620,7 +606,7 @@ struct graphics_driver atheos_driver = {
 	ath_shutdown_driver,
 	NULL,
 	ath_after_fork,
-	ath_get_driver_param,
+	NULL,
 	NULL,
 	NULL,
 	NULL,
@@ -634,12 +620,12 @@ struct graphics_driver atheos_driver = {
 	ath_fill_area,
 	ath_draw_hline,
 	ath_draw_vline,
-	ath_hscroll,
-	ath_vscroll,
+	ath_scroll,
 	ath_set_clip_area,
 	ath_flush,
 	dummy_block,
 	dummy_unblock,
+	NULL,				/* set_palette */
 	ath_set_title,
 	NULL,				/* exec */
 	NULL,				/* set_clipboard_text */
@@ -647,8 +633,7 @@ struct graphics_driver atheos_driver = {
 	0,				/* depth */
 	0, 0,				/* size */
 	GD_UNICODE_KEYS | GD_NO_OS_SHELL | GD_NO_LIBEVENT,/* flags */
-	0,				/* codepage */
-	NULL,				/* shell */
+	NULL,				/* param */
 };
 
 #endif

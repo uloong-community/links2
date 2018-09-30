@@ -21,7 +21,7 @@ else
 fi
 CFLAGS="$ARCH_CFLAGS $LTO_ARGS -shared-libgcc -Wall -W -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wstrict-prototypes"
 export CFLAGS
-windres -O coff ../links-current/linkswin.rc linkswin.res
+windres --preprocessor cat -O coff ../links-current/linkswin.rc linkswin.res
 LIBS=../linkswin.res
 export LIBS
 
