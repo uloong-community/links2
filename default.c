@@ -559,24 +559,22 @@ static unsigned char *create_config_string(struct option *options)
 	return s;
 }
 
-#define FILE_BUF	1024
-
-static unsigned char cfg_buffer[FILE_BUF];
-
 unsigned char *read_config_file(unsigned char *name)
 {
 	int h, r;
 	int l = 0;
-	unsigned char *s;
+	unsigned char *cfg_buffer, *s;
 	int rs;
 	h = c_open(name, O_RDONLY | O_NOCTTY);
 	if (h == -1) return NULL;
 	s = init_str();
-	while ((r = hard_read(h, cfg_buffer, FILE_BUF)) > 0) {
+	cfg_buffer = mem_alloc(page_size);
+	while ((r = hard_read(h, cfg_buffer, page_size)) > 0) {
 		int i;
 		for (i = 0; i < r; i++) if (!cfg_buffer[i]) cfg_buffer[i] = ' ';
 		add_bytes_to_str(&s, &l, cfg_buffer, r);
 	}
+	mem_free(cfg_buffer);
 	if (r == -1) mem_free(s), s = NULL;
 	EINTRLOOP(rs, close(h));
 	return s;
@@ -627,6 +625,9 @@ try_new_count:
 			err = errno;
 			goto close_unlink_err;
 		}
+#ifdef DOS
+		_flush_disk_cache();
+#endif
 	}
 	EINTRLOOP(rs, close(h));
 	if (rs) {
@@ -648,8 +649,10 @@ try_new_count:
 		goto unlink_err;
 	}
 	mem_free(tmp_name);
-#if !defined(OS2) && !defined(OPENVMS)
 	if (do_sync) {
+#if defined(DOS)
+		_flush_disk_cache();
+#elif !defined(OS2) && !defined(OPENVMS)
 		unsigned char *e, *le;
 		tmp_name = stracpy(name);
 		le = tmp_name;
@@ -672,8 +675,8 @@ try_new_count:
 			EINTRLOOP(rs, close(h));
 		}
 		mem_free(tmp_name);
-	}
 #endif
+	}
 
 	return 0;
 
@@ -946,7 +949,7 @@ static void num_wr(struct option *o, unsigned char **s, int *l)
 static unsigned char *dbl_rd(struct option *o, unsigned char *c)
 {
 	unsigned char *tok = get_token(&c);
-	unsigned char *end;
+	char *end;
 	double d;
 
 	if (!tok) return cast_uchar "Missing argument";
@@ -956,7 +959,7 @@ static unsigned char *dbl_rd(struct option *o, unsigned char *c)
 		return cast_uchar "Number is too long";
 	}
 
-	d = strtod(cast_const_char tok, (char **)(void *)&end);
+	d = strtod(cast_const_char tok, &end);
 
 	if (*end) {
 		mem_free(tok);
@@ -984,7 +987,7 @@ static unsigned char *str_rd(struct option *o, unsigned char *c)
 {
 	unsigned char *tok = get_token(&c);
 	unsigned char *e = NULL;
-	if (!tok) return NULL;
+	if (!tok) tok = stracpy(cast_uchar "");
 	if (strlen(cast_const_char tok) + 1 > (size_t)o->max) e = cast_uchar "String too long";
 	else strcpy(cast_char o->ptr, cast_const_char tok);
 	mem_free(tok);
@@ -1049,8 +1052,8 @@ static void lang_wr(struct option *o, unsigned char **s, int *l)
 
 static int getnum(unsigned char *s, int *n, int r1, int r2)
 {
-	unsigned char *e;
-	long l = strtol(cast_const_char s, (char **)(void *)&e, 10);
+	char *e;
+	long l = strtol(cast_const_char s, &e, 10);
 	if (*e || !*s) return -1;
 	if (l < r1 || l >= r2) return -1;
 	*n = (int)l;
@@ -1957,16 +1960,16 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 " -html-user-font-size <size>\n"
 "  Size of font on pages in graphics mode.\n"
 "\n"
-" -html-t-text-color <0>-<15>\n"
+" -html-text-color <0>-<15>\n"
 "  Text color in text mode.\n"
 "\n"
-" -html-t-link-color <0>-<15>\n"
+" -html-link-color <0>-<15>\n"
 "  Link color in text mode.\n"
 "\n"
-" -html-t-background-color <0>-<7>\n"
+" -html-background-color <0>-<7>\n"
 "  Background color in text mode.\n"
 "\n"
-" -html-t-ignore-document-color <0>/<1>\n"
+" -html-ignore-document-color <0>/<1>\n"
 "  Ignore colors specified in html document in text mode.\n"
 "\n"
 " -html-g-text-color 0xRRGGBB\n"
@@ -2311,9 +2314,17 @@ static struct option html_options[] = {
 
 static struct option *all_options[] = { links_options, html_options, NULL, };
 
-unsigned char *parse_options(int argc, unsigned char *argv[])
+unsigned char *parse_options(int argc, char *argv[])
 {
-	return p_arse_options(argc, argv, all_options);
+	int i;
+	unsigned char **u_argv, *ret;
+	if ((unsigned)argc > MAXINT / sizeof(unsigned char *)) overalloc();
+	u_argv = mem_alloc(argc * sizeof(unsigned char *));
+	for (i = 0; i < argc; i++)
+		u_argv[i] = cast_uchar argv[i];
+	ret = p_arse_options(argc, u_argv, all_options);
+	mem_free(u_argv);
+	return ret;
 }
 
 static void load_config_file(unsigned char *prefix, unsigned char *name)

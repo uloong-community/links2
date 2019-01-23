@@ -16,6 +16,7 @@
 
 #undef read
 #undef write
+#undef pipe
 #undef close
 #undef select
 
@@ -42,18 +43,18 @@ static void sigbreak(int sig)
 static unsigned screen_x = 80;
 static unsigned screen_y = 25;
 
-int get_terminal_size(int fd, int *x, int *y)
+void get_terminal_size(int *x, int *y)
 {
 	*x = screen_x = ScreenCols();
 	*y = screen_y = ScreenRows();
-	return 0;
 }
 
-void handle_terminal_resize(int fd, void (*fn)(void))
+void handle_terminal_resize(void (*fn)(int, int), int *x, int *y)
 {
+	get_terminal_size(x, y);
 }
 
-void unhandle_terminal_resize(int fd)
+void unhandle_terminal_resize(void)
 {
 }
 
@@ -246,7 +247,7 @@ void *handle_mouse(int cons, void (*fn)(void *, unsigned char *, int), void *dat
 	txt_mouse_handler = fn;
 	txt_mouse_data = data;
 
-	return (void *)1;
+	return DUMMY;
 }
 
 void unhandle_mouse(void *data)
@@ -413,8 +414,8 @@ process_ansi:
 					case 'm':
 						while (buffer[0] >= '0' && buffer[0] < '9') {
 							unsigned long a;
-							unsigned char *e;
-							a = strtoul(cast_const_char buffer, (char **)(void *)&e, 10);
+							char *e;
+							a = strtoul(cast_const_char buffer, &e, 10);
 							if (*e == ';') e++;
 							memmove(buffer, e, strlen(cast_const_char e) + 1);
 							switch (a) {
@@ -517,17 +518,11 @@ static inline void pipe_wake(void)
 
 #include "vpipe.inc"
 
-int c_pipe(int *fd)
+int dos_pipe(int fd[2])
 {
 	int r = vpipe_create(fd);
-	/*printf("c_pipe: (%d) : %d,%d\n", r, fd[0], fd[1]);*/
+	/*printf("dos_pipe: (%d) : %d,%d\n", r, fd[0], fd[1]);*/
 	return r;
-}
-
-void set_nonblock(int fd)
-{
-	int rs;
-	EINTRLOOP(rs, fcntl(fd, F_SETFL, O_NONBLOCK));
 }
 
 int dos_read(int fd, void *buf, size_t size)
@@ -779,6 +774,16 @@ void init_os(void)
 {
 	int s, rs;
 	struct sigaction sa;
+
+#ifdef _STAT_INODE
+	_djstat_flags |= _STAT_INODE;
+#endif
+#ifdef _STAT_EXEC_EXT
+	_djstat_flags |= _STAT_EXEC_EXT;
+#endif
+#ifdef _STAT_EXEC_MAGIC
+	_djstat_flags |= _STAT_EXEC_MAGIC;
+#endif
 
 	init_seq_len = strlen(cast_const_char init_seq);
 

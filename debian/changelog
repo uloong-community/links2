@@ -1,3 +1,13 @@
+links2 (2.18-1) unstable; urgency=medium
+
+  * Import new upstream release 2.18.
+    + Refresh patches where necessary.
+  * Declare compliance with Debian Policy 4.3.0. (No changes needed.)
+  * Bump debhelper compatibility level to 12.
+    + Replace debian/compat with a versioned b-d on debhelper-compat.
+
+ -- Axel Beckert <abe@debian.org>  Wed, 23 Jan 2019 01:58:22 +0100
+
 links2 (2.17-1) unstable; urgency=medium
 
   * Import upstream version 2.17.

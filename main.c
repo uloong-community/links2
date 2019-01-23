@@ -327,7 +327,7 @@ static void end_dump(struct object_request *r, void *p)
 }
 
 int g_argc;
-unsigned char **g_argv;
+char **g_argv;
 
 unsigned char *path_to_exe;
 
@@ -577,7 +577,7 @@ static void terminate_all_subsystems(void)
 int main(int argc, char *argv[])
 {
 	g_argc = argc;
-	g_argv = (unsigned char **)argv;
+	g_argv = (char **)argv;		/* we fix this up in init_os in vms.c */
 
 #if 0
 	if (argc != 3)
@@ -585,11 +585,50 @@ int main(int argc, char *argv[])
 	printf("cookie %saccepted\n", allow_cookie_domain(cast_uchar argv[1], cast_uchar argv[2]) ? "" : "not ");
 	return 0;
 #endif
+#if 0
+	{
+		unsigned char a[216];
+		double dist[216];
+		int i;
+		memset(&a, 0, sizeof a);
+		for (i = 0; i < 216; i++) dist[i] = 1e30;
+		for (i = 0; i < 216; i++) {
+			int j, b = -1;
+			double maxdist = 0;
+			for (j = 0; j < 216; j++) {
+				if ((j / 36 == 0 || j / 36 == 5) &&
+				    (j / 6 % 6 == 0 || j / 6 % 6 == 5) &&
+				    (j % 6 == 0 || j % 6 == 5))
+					if (dist[j] && dist[j] > maxdist) {
+						maxdist = dist[j];
+						b = j;
+					}
+			}
+			if (b == -1) for (j = 0; j < 216; j++) {
+				if (dist[j] > maxdist) {
+					maxdist = dist[j];
+					b = j;
+				}
+			}
+			for (j = 0; j < 216; j++) {
+				double d;
+				unsigned rgb1[3];
+				unsigned rgb2[3];
+				q_palette(216, b, 65535, rgb1);
+				q_palette(216, j, 65535, rgb2);
+				d = rgb_distance(rgb1[0], rgb1[1], rgb1[2], rgb2[0], rgb2[1], rgb2[2]);
+				if (d < dist[j])
+					dist[j] = d;
+			}
+			fprintf(stderr, "%d: (%d, %d, %d)\n", b, b / 36, b / 6 % 6, b % 6);
+		}
+		return 0;
+	}
+#endif
 
+	init_page_size();
 	init_heap();
-
 	init_os();
-
 	get_path_to_exe();
 
 #if 0
@@ -641,7 +680,7 @@ int main(int argc, char *argv[])
 		unsigned char *puny_decode(unsigned char *s);
 		int i;
 		for (i = 1; i < g_argc; i++) {
-			unsigned char *str = puny_encode(g_argv[i]);
+			unsigned char *str = puny_encode(cast_uchar g_argv[i]);
 			if (str) {
 				fprintf(stderr, "'%s'\n", str);
 				unsigned char *d = puny_decode(str);

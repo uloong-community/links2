@@ -391,13 +391,13 @@ void jsint_run_queue(struct f_data_c *fd)
 	    0 - original source
 */
 
-int jsint_get_source(struct f_data_c *fd, unsigned char **start, unsigned char **end)
+int jsint_get_source(struct f_data_c *fd, unsigned char **start, size_t *len)
 {
 	struct js_state *js = fd->js;
 
 	if (!js || !js->src) return 0;
 	if (start) *start = js->src;
-	if (end) *end = js->src + js->srclen;
+	if (len) *len = (size_t)js->srclen;
 	return 1;
 }
 
@@ -458,16 +458,19 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 	int namelen;
 	unsigned char *val, *e, *ee;
 	unsigned char *s, *ss, *eof;
+	size_t len;
 	unsigned char *start, *end;
-	unsigned char *onload_code=NULL;
+	unsigned char *onload_code = NULL;
 	int uv;
 	int bs;
 
-	if (!js_enable)return;
+	if (!js_enable) return;
 	if (!fd->rq || !fd->rq->ce || !fd->f_data) return;
-	if (!jsint_get_source(fd, &ss, &eof)) {
-		if (get_file(fd->rq, &ss, &eof)) return;
+	if (!jsint_get_source(fd, &ss, &len)) {
+		if (get_file(fd->rq, &ss, &len)) return;
 	}
+	if (len > MAXINT) len = MAXINT;
+	eof = ss + len;
 
 	d_opt = &fd->f_data->opt;
 
@@ -483,7 +486,7 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 		fd->script_t = -1;
 		goto ret;
 	}
-	if (s + 2 <= eof && (s[1] == '!' || s[1] == '?')) {
+	if (eof - s >= 2 && (s[1] == '!' || s[1] == '?')) {
 		s = skip_comment(s, eof);
 		goto se;
 	}
@@ -505,6 +508,7 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 	if ((val = get_attr_val(attr, "src"))) {
 		unsigned char *url;
 		if (fd->f_data->script_href_base && ((url = join_urls(fd->f_data->script_href_base, val)))) {
+			size_t len;
 			int code, version;
 			struct additional_file *af = request_additional_file(fd->f_data, url);
 			mem_free(url);
@@ -515,8 +519,10 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 			if (!get_http_code(af->rq->ce->head, &code, &version)) {
 				if (code < 200 || code >= 300) goto se;
 			}
-			if (get_file(af->rq, &start, &end)) goto se;
-			if (start == end) goto se;
+			if (get_file(af->rq, &start, &len)) goto se;
+			if (!len) goto se;
+			if (len > MAXINT) len = MAXINT;
+			end = start + len;
 		} else {
 			mem_free(val);
 			goto se;
@@ -533,7 +539,7 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 		else bs = 0;
 		e++;
 	}
-	if (e + 8 <= eof) {
+	if (eof - e >= 8) {
 		if (/*uv ||*/ casecmp(e, "</SCRIPT", 8)) goto es;
 	} else e = eof;
 	ee = e;
@@ -932,10 +938,12 @@ void js_upcall_document_write(void *p, unsigned char *str, int len)
 	if (js->active->write_pos == -1) return;
 	if (js->active->write_pos < 0) internal("js_upcall_document_write: js->active trashed");
 	if (!js->src) {
-		unsigned char *s, *eof;
-		if (get_file(fd->rq, &s, &eof)) return;
-		js->src = memacpy(s, eof - s);
-		js->srclen = eof - s;
+		size_t len;
+		unsigned char *s;
+		if (get_file(fd->rq, &s, &len)) return;
+		if (len > MAXINT) return;
+		js->src = memacpy(s, len);
+		js->srclen = len;
 	}
 	if ((unsigned)js->srclen + (unsigned)len > MAXINT) overalloc();
 	if ((unsigned)js->srclen + (unsigned)len < (unsigned)len) overalloc();
@@ -2368,7 +2376,7 @@ unsigned char *js_upcall_get_form_element_value(void *bidak, long document_id, l
 	hopla=jsint_find_object(fd,ksunt_id);
 	if (!hopla)return NULL;
 
-	hele_ho_bidaka=convert(fd->f_data->opt.cp, fd->f_data->cp, hopla->fs->value, NULL);
+	hele_ho_bidaka=convert(fd->f_data->opt.cp, fd->f_data->cp, hopla->fs->string, NULL);
 
 	mem_free(hopla);
 	return hele_ho_bidaka;
@@ -2406,14 +2414,15 @@ void js_upcall_set_form_element_value(void *bidak, long document_id, long ksunt_
 	hopla=jsint_find_object(fd,ksunt_id);
 	if (!hopla){if (name)mem_free(name);return;}
 
-	mem_free(hopla->fs->value);
-	hopla->fs->value=convert(fd->f_data->cp, fd->f_data->opt.cp, name, NULL);
+	free_format_text_cache_entry(hopla->fs);
+	mem_free(hopla->fs->string);
+	hopla->fs->string=convert(fd->f_data->cp, fd->f_data->opt.cp, name, NULL);
 
-	if ((size_t)hopla->fs->state > strlen(cast_const_char hopla->fs->value))
-		hopla->fs->state = strlen(cast_const_char hopla->fs->value);
+	if ((size_t)hopla->fs->state > strlen(cast_const_char hopla->fs->string))
+		hopla->fs->state = strlen(cast_const_char hopla->fs->string);
 	if ((ksunt_id&JS_OBJ_MASK) != JS_OBJ_T_TEXTAREA) {
-		if ((size_t)hopla->fs->vpos > strlen(cast_const_char hopla->fs->value))
-			hopla->fs->vpos = strlen(cast_const_char hopla->fs->value);
+		if ((size_t)hopla->fs->vpos > strlen(cast_const_char hopla->fs->string))
+			hopla->fs->vpos = strlen(cast_const_char hopla->fs->string);
 	}
 	mem_free(hopla);
 	if (name)mem_free(name);
@@ -3907,7 +3916,7 @@ void jsint_scan_script_tags(struct f_data_c *fd)
 {
 }
 
-int jsint_get_source(struct f_data_c *fd, unsigned char **start, unsigned char **end)
+int jsint_get_source(struct f_data_c *fd, unsigned char **start, size_t *len)
 {
 	return 0;
 }

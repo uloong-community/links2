@@ -60,8 +60,6 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #define SHARED_CONFIG_DIR "/etc/"
 #ifdef HAVE_SYS_UN_H
 #define USE_AF_UNIX
-#else
-#define DONT_USE_AF_UNIX
 #endif
 #define ASSOC_BLOCK
 #define ASSOC_CONS_XWIN
@@ -81,6 +79,7 @@ static inline int dir_sep(unsigned char x) { return x == '/' || x == '\\'; }
 #define DOS_FS_8_3
 #define NO_FILE_SECURITY
 #define NO_FORK_ON_EXIT
+#define USE_AF_UNIX
 #define ASSOC_CONS_XWIN
 #define DISABLE_SMB
 
@@ -107,8 +106,6 @@ static inline int dir_sep(unsigned char x) { return x == '/' || x == '\\'; }
 #endif
 #if defined(HAVE_SYS_UN_H) && !defined(_UWIN)
 #define USE_AF_UNIX
-#else
-#define DONT_USE_AF_UNIX
 #endif
 #if defined(_UWIN)
 #define USE_WIN32_HEAP
@@ -135,8 +132,6 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #define SHARED_CONFIG_DIR "/etc/"
 #ifdef HAVE_SYS_UN_H
 #define USE_AF_UNIX
-#else
-#define DONT_USE_AF_UNIX
 #endif
 #define ASSOC_BLOCK
 #define ASSOC_CONS_XWIN
@@ -157,6 +152,7 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #define NO_CTRL_Z
 #define SHARED_CONFIG_DIR "/etc/"
 #define NO_FORK_ON_EXIT
+#define USE_AF_UNIX
 #define ASSOC_BLOCK
 #define OS_NO_SYSTEM_CHARSET
 #define OS_NO_SYSTEM_LANGUAGE
@@ -182,6 +178,7 @@ static inline int dir_sep(unsigned char x) { return x == '/' || x == '\\'; }
 #define NO_CTRL_Z
 #define NO_FILE_SECURITY
 #define NO_FORK_ON_EXIT
+#define USE_AF_UNIX
 #define DISABLE_SMB
 #define OS_NO_SYSTEM_CHARSET
 #define OS_NO_SYSTEM_LANGUAGE
@@ -199,7 +196,6 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #define DEFAULT_SHELL "/bin/sh"
 #define GETSHELL getenv("SHELL")
 #define SHARED_CONFIG_DIR "/etc/"
-#define DONT_USE_AF_UNIX
 #define NO_FORK_ON_EXIT
 #define ASSOC_BLOCK
 
@@ -213,11 +209,6 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #define GETSHELL "LIB.:/SHELL.EXE"
 #define NO_CTRL_Z
 #define SHARED_CONFIG_DIR "ETC.:/"
-#ifdef HAVE_SYS_UN_H
-#define USE_AF_UNIX
-#else
-#define DONT_USE_AF_UNIX
-#endif
 #define NO_FORK_ON_EXIT
 #define ASSOC_BLOCK
 #define ASSOC_CONS_XWIN
@@ -237,7 +228,6 @@ static inline int dir_sep(unsigned char x) { return x == '/'; }
 #ifndef HAVE_PTHREADS
 #define HAVE_PTHREADS
 #endif
-#define DONT_USE_AF_UNIX
 #define NO_CTRL_Z
 #define NO_FORK_ON_EXIT
 #define ASSOC_BLOCK
@@ -260,7 +250,6 @@ static inline int dir_sep(unsigned char x) { return x == '/' || x == '\\'; }
 #define DOS_FS
 #define DOS_FS_8_3
 #define NO_FILE_SECURITY
-#define DONT_USE_AF_UNIX
 #define NO_FORK_ON_EXIT
 #define DISABLE_SMB
 

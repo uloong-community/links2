@@ -2,7 +2,8 @@
 set -e
 WARPIN="d:\prg\WarpIN"
 DLLPATH="d:\prg\emx\dll"
-DLLS="bz2.dll cryptssl.dll jpeg.dll lzma.dll png.dll open_ssl.dll z.dll"
+#DLLS="bz2.dll cryptssl.dll jpeg.dll lzma.dll png.dll open_ssl.dll z.dll"
+DLLS=""
 FILES="AUTHORS BRAILLE COPYING KEYS README links.crt links.exe linksos2.ico"
 CC="gcc.exe"
 export CC
@@ -13,8 +14,20 @@ LIBS=linksos2.res
 export LIBS
 if [ ! -f Makefile -o ! -f config.h ]; then
 	bash ./configure --enable-graphics --without-x --disable-utf8 --disable-debuglevel
+	cat config.status			|
+		sed 's/-lcrypto\>/-lcrypto_s/'	|
+		sed 's/-lssl\>/-lssl_s/'	|
+		sed 's/-lz\>/-lz_s/'		|
+		sed 's/-lbz2\>/-lbz2_s/'	|
+		sed 's/-llzma\>/-llzma_s/'	|
+		sed 's/-lpng\>/-lpng_s/'	|
+		sed 's/-ljpeg\>/-ljpeg_s/'	|
+		cat >config.status.new
+	mv config.status.new config.status
+	./config.status
 fi
 make
+emxbind -s links.exe
 emxbind -a links.exe -h192
 #cp links.exe links-g.exe
 #emxbind -ep links-g.exe

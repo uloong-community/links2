@@ -78,7 +78,7 @@ static void exit_heap(void)
 #endif
 }
 
-#elif defined(OS2_ADVANCED_HEAP)
+#elif defined(OS2_ADVANCED_HEAP) || defined(VMS_ADVANCED_HEAP)
 
 #define SIZE_THRESHOLD		65536
 #define REALLOC_PART		32
@@ -101,7 +101,7 @@ static void *big_calloc(size_t size, int re_al)
 	size_t padding;
 	if (blocks_bigalloc == blocks_bigalloc_allocated) {
 		struct heap_entry *he;
-		if (blocks_bigalloc_allocated > MAXINT / sizeof(struct heap_entry) - 1)
+		if (blocks_bigalloc_allocated > MAXINT / 2 / sizeof(struct heap_entry) - 1)
 			return NULL;
 		he = realloc(heap_entries, (blocks_bigalloc_allocated + 1) * sizeof(struct heap_entry));
 		if (!he)
@@ -109,15 +109,15 @@ static void *big_calloc(size_t size, int re_al)
 		heap_entries = he;
 		blocks_bigalloc_allocated++;
 	}
-	padding = 4096;
+	padding = page_size;
 	if (re_al) {
-		while (padding < size / REALLOC_PART && (size_t)(padding * 2))
+		while (padding < size / REALLOC_PART && (size_t)(padding * 2) != 0)
 			padding *= 2;
 	}
 	size = (size + padding - 1) & ~(padding - 1);
 	if (!size)
 		return NULL;
-	ptr = os2_virtual_alloc(size);
+	ptr = virtual_alloc(size);
 	if (!ptr)
 		return NULL;
 	heap_entries[blocks_bigalloc].ptr = ptr;
@@ -139,6 +139,10 @@ static void *heap_malloc(size_t size)
 		if (ptr)
 			return ptr;
 	}
+#ifdef OPENVMS_64BIT
+	if (size > 0x77fffff0)
+		return NULL;
+#endif
 	return malloc(size);
 }
 
@@ -149,6 +153,10 @@ static void *heap_calloc(size_t size)
 		if (ptr)
 			return ptr;
 	}
+#ifdef OPENVMS_64BIT
+	if (size > 0x77fffff0)
+		return NULL;
+#endif
 	return calloc(1, size);
 }
 
@@ -158,7 +166,7 @@ static void heap_free(void *ptr)
 	if (!((my_uintptr_t)ptr & heap_mask)) {
 		for (i = 0; i < blocks_bigalloc; i++) {
 			if (heap_entries[i].ptr == ptr) {
-				os2_virtual_free(ptr, heap_entries[i].len);
+				virtual_free(ptr, heap_entries[i].len);
 				mem_bigalloc -= heap_entries[i].len;
 				blocks_bigalloc--;
 				heap_entries[i] = heap_entries[blocks_bigalloc];
@@ -189,12 +197,25 @@ static void *heap_realloc(void *ptr, size_t size)
 			}
 		}
 	}
+#ifdef OPENVMS_64BIT
+	if (size > 0x77fffff0)
+		return NULL;
+#endif
 	if (size >= SIZE_THRESHOLD) {
 		new_ptr = big_calloc(size, 1);
 		if (new_ptr) {
+#ifdef HAVE__MSIZE
 			size_t to_copy = _msize(ptr);
 			if (to_copy > size) to_copy = size;
 			memcpy(new_ptr, ptr, to_copy);
+#else
+			ptr = realloc(ptr, size);
+			if (!ptr) {
+				heap_free(new_ptr);
+				return NULL;
+			}
+			memcpy(new_ptr, ptr, size);
+#endif
 			free(ptr);
 			return new_ptr;
 		}
@@ -618,6 +639,10 @@ void *mem_alloc_(size_t size, int mayfail)
 	dos_poll_break();
 	debug_test_free(NULL, 0);
 	if (!size) return DUMMY;
+	if (size > MAX_SIZE_T) {
+		if (mayfail) return NULL;
+		overalloc();
+	}
 	retry:
 	if (!(p = heap_malloc(size))) {
 		if (out_of_memory_fl(0, !mayfail ? cast_uchar "malloc" : NULL, size, NULL, 0)) goto retry;
@@ -632,6 +657,10 @@ void *mem_calloc_(size_t size, int mayfail)
 	dos_poll_break();
 	debug_test_free(NULL, 0);
 	if (!size) return DUMMY;
+	if (size > MAX_SIZE_T) {
+		if (mayfail) return NULL;
+		overalloc();
+	}
 	retry:
 	if (!(p = heap_calloc(size))) {
 		if (out_of_memory_fl(0, !mayfail ? cast_uchar "calloc" : NULL, size, NULL, 0)) goto retry;
@@ -664,6 +693,10 @@ void *mem_realloc_(void *p, size_t size, int mayfail)
 	if (!size) {
 		mem_free(p);
 		return DUMMY;
+	}
+	if (size > MAX_SIZE_T) {
+		if (mayfail) return NULL;
+		overalloc();
 	}
 	retry:
 	if (!(np = heap_realloc(p, size))) {

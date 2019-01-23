@@ -453,6 +453,9 @@
 /* Define if you have the strtoul function.  */
 #define HAVE_STRTOUL 1
 
+/* Define if you have the sysconf function.  */
+#define HAVE_SYSCONF 1
+
 /* Define if you have the tdelete function.  */
 /* #undef HAVE_TDELETE */
 
@@ -850,11 +853,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.17"
+#define VERSION "2.18"
 
 
 /* */
-#define VERSION "2.17"
+#define VERSION "2.18"
 
 /* */
 /* #undef HAVE_OPENMP */

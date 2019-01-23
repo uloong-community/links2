@@ -6,6 +6,9 @@
 #include "links.h"
 
 
+static struct history file_history = { 0, { &file_history.items, &file_history.items } };
+
+
 static unsigned char * const version_texts[] = {
 	TEXT_(T_LINKS_VERSION),
 	TEXT_(T_OPERATING_SYSTEM_TYPE),
@@ -789,6 +792,94 @@ static void menu_head_info(struct terminal *term, void *ddd, void *ses_)
 	head_msg(ses);
 }
 
+static unsigned char *get_clipboard_test_empty(struct terminal *term)
+{
+	unsigned char *clip = get_clipboard_text(term);
+	if (clip && !*clip) {
+		mem_free(clip);
+		clip = NULL;
+	}
+	if (!clip) {
+		msg_box(
+			term,
+			NULL,
+			TEXT_(T_SAVE_CLIPBOARD_TO_A_FILE),
+			AL_CENTER,
+			TEXT_(T_THE_CLIPBOARD_IS_EMPTY), MSG_BOX_END,
+			NULL,
+			1,
+			TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC
+		);
+		return NULL;
+	}
+	return clip;
+}
+
+static void save_clipboard(struct session *ses, unsigned char *file, int mode)
+{
+	unsigned char *clip;
+	int h, rs, l;
+	int download_mode = mode == DOWNLOAD_DEFAULT ? CDF_EXCL : 0;
+	clip = get_clipboard_test_empty(ses->term);
+	if (!clip)
+		return;
+	if ((h = create_download_file(ses, ses->term->cwd, file, download_mode, 0)) < 0) goto ret;
+	l = (int)strlen(cast_const_char clip);
+	if (hard_write(h, clip, l) != l) {
+		msg_box(ses->term, NULL, TEXT_(T_SAVE_ERROR), AL_CENTER, TEXT_(T_ERROR_WRITING_TO_FILE), MSG_BOX_END, NULL, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
+	}
+	EINTRLOOP(rs, close(h));
+ret:
+	mem_free(clip);
+}
+
+static void menu_save_clipboard(struct terminal *term, void *ddd, void *ses_)
+{
+	struct session *ses = (struct session *)ses_;
+	unsigned char *clip;
+	clip = get_clipboard_test_empty(term);
+	if (!clip)
+		return;
+	mem_free(clip);
+	query_file(ses, cast_uchar "", NULL, save_clipboard, NULL, DOWNLOAD_OVERWRITE);
+}
+
+static void load_clipboard(void *ses_, unsigned char *file)
+{
+	struct session *ses = (struct session *)ses_;
+	unsigned char *wd, *f, *c;
+	if (!*file)
+		return;
+	wd = get_cwd();
+	set_cwd(ses->term->cwd);
+	f = translate_download_file(file);
+	c = read_config_file(f);
+	if (!c) {
+		unsigned char *emsg = stracpy(cast_uchar strerror(errno));
+		if (wd) set_cwd(wd), mem_free(wd);
+		msg_box(
+			ses->term,
+			getml(emsg, f, NULL),
+			TEXT_(T_LOAD_CLIPBOARD_FROM_A_FILE),
+			AL_CENTER,
+			TEXT_(T_ERROR_READING_THE_FILE), cast_uchar " ", f, cast_uchar ": ", emsg, MSG_BOX_END,
+			NULL,
+			1,
+			TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC
+		);
+		return;
+	}
+	if (wd) set_cwd(wd), mem_free(wd);
+	set_clipboard_text(ses->term, c);
+	mem_free(f);
+	mem_free(c);
+}
+
+static void menu_load_clipboard(struct terminal *term, void *ddd, void *ses_)
+{
+	input_field(term, NULL, TEXT_(T_LOAD_CLIPBOARD_FROM_A_FILE), TEXT_(T_FILE), ses_, &file_history, MAX_INPUT_URL_LEN, cast_uchar "", 0, 0, NULL, 2, TEXT_(T_OK), load_clipboard, TEXT_(T_CANCEL), input_field_null);
+}
+
 static void menu_toggle(struct terminal *term, void *ddd, void *ses_)
 {
 	struct session *ses = (struct session *)ses_;
@@ -1488,7 +1579,7 @@ static void refresh_connections(void *xxx)
 	max_tries = atoi(cast_const_char max_t_str);
 	receive_timeout = atoi(cast_const_char time_str);
 	unrestartable_receive_timeout = atoi(cast_const_char unrtime_str);
-	unrestartable_receive_timeout = atoi(cast_const_char addrtime_str);
+	timeout_multiple_addresses = atoi(cast_const_char addrtime_str);
 	refresh_network(xxx);
 }
 
@@ -1568,10 +1659,12 @@ static void dlg_net_options(struct terminal *term, void *xxx, void *yyy)
 		d->items[a++].fn = check_local_ipv6_address;
 	}
 #endif
+#ifndef NO_ASYNC_LOOKUP
 	net_msg[a] = TEXT_(T_ASYNC_DNS_LOOKUP);
 	d->items[a].type = D_CHECKBOX;
 	d->items[a].data = (unsigned char *)&async_lookup;
 	d->items[a++].dlen = sizeof(int);
+#endif
 	net_msg[a] = TEXT_(T_SET_TIME_OF_DOWNLOADED_FILES);
 	d->items[a].type = D_CHECKBOX;
 	d->items[a].data = (unsigned char *)&download_utime;
@@ -1898,7 +1991,8 @@ static int check_noproxy_list(struct dialog_data *dlg, struct dialog_item_data *
 
 static int proxy_ok_dialog(struct dialog_data *dlg, struct dialog_item_data *di)
 {
-	int charset = term_charset(dlg->win->term);
+	struct terminal *term = dlg->win->term;
+	int charset = term_charset(term);
 	int op = proxies.only_proxies;
 	int r = ok_dialog(dlg, di);
 	if (r) return r;
@@ -1907,6 +2001,25 @@ static int proxy_ok_dialog(struct dialog_data *dlg, struct dialog_item_data *di)
 	save_proxy(charset, proxies.https_proxy, https_proxy);
 	save_proxy(charset, proxies.socks_proxy, socks_proxy);
 	save_noproxy_list(charset, proxies.no_proxy, no_proxy);
+
+	if (!proxies.only_proxies) {
+		/* parsing duplicated in make_connection */
+		long lp;
+		char *end;
+		unsigned char *p = cast_uchar strchr(cast_const_char proxies.socks_proxy, '@');
+		if (!p) p = proxies.socks_proxy;
+		else p++;
+		p = cast_uchar strchr(cast_const_char p, ':');
+		if (p) {
+			p++;
+			lp = strtol(cast_const_char p, &end, 10);
+			if (!*end && lp == 9050) {
+				proxies.only_proxies = 1;
+				msg_box(term, NULL, TEXT_(T_PROXIES), AL_LEFT, TEXT_(T_TOR_MODE_ENABLED), MSG_BOX_END, NULL, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
+			}
+		}
+	}
+
 	if (op != proxies.only_proxies) {
 		data_cleanup();
 	}
@@ -3591,6 +3704,9 @@ static_const struct menu_item view_menu[] = {
 	{ TEXT_(T_HEADER_INFO), cast_uchar "|", TEXT_(T_HK_HEADER_INFO), menu_head_info, NULL, 0, 0 },
 	{ TEXT_(T_FRAME_AT_FULL_SCREEN), cast_uchar "f", TEXT_(T_HK_FRAME_AT_FULL_SCREEN), menu_for_frame, (void *)&set_frame_ptr, 0, 0 },
 	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 0 },
+	{ TEXT_(T_SAVE_CLIPBOARD_TO_A_FILE), cast_uchar "", TEXT_(T_HK_SAVE_CLIPBOARD_TO_A_FILE), menu_save_clipboard, NULL, 0, 0 },
+	{ TEXT_(T_LOAD_CLIPBOARD_FROM_A_FILE), cast_uchar "", TEXT_(T_HK_LOAD_CLIPBOARD_FROM_A_FILE), menu_load_clipboard, NULL, 0, 0 },
+	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 0 },
 	{ TEXT_(T_HTML_OPTIONS), cast_uchar "", TEXT_(T_HK_HTML_OPTIONS), menu_html_options, NULL, 0, 0 },
 	{ TEXT_(T_SAVE_HTML_OPTIONS), cast_uchar "", TEXT_(T_HK_SAVE_HTML_OPTIONS), menu_save_html_options, NULL, 0, 0 },
 	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
@@ -3620,6 +3736,9 @@ static_const struct menu_item view_menu_color[] = {
 	{ TEXT_(T_DOCUMENT_INFO), cast_uchar "=", TEXT_(T_HK_DOCUMENT_INFO), menu_doc_info, NULL, 0, 0 },
 	{ TEXT_(T_HEADER_INFO), cast_uchar "|", TEXT_(T_HK_HEADER_INFO), menu_head_info, NULL, 0, 0 },
 	{ TEXT_(T_FRAME_AT_FULL_SCREEN), cast_uchar "f", TEXT_(T_HK_FRAME_AT_FULL_SCREEN), menu_for_frame, (void *)&set_frame_ptr, 0, 0 },
+	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 0 },
+	{ TEXT_(T_SAVE_CLIPBOARD_TO_A_FILE), cast_uchar "", TEXT_(T_HK_SAVE_CLIPBOARD_TO_A_FILE), menu_save_clipboard, NULL, 0, 0 },
+	{ TEXT_(T_LOAD_CLIPBOARD_FROM_A_FILE), cast_uchar "", TEXT_(T_HK_LOAD_CLIPBOARD_FROM_A_FILE), menu_load_clipboard, NULL, 0, 0 },
 	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 0 },
 	{ TEXT_(T_HTML_OPTIONS), cast_uchar "", TEXT_(T_HK_HTML_OPTIONS), menu_html_options, NULL, 0, 0 },
 	{ TEXT_(T_COLOR), cast_uchar "", TEXT_(T_HK_COLOR), menu_color, NULL, 0, 0 },
@@ -3727,7 +3846,7 @@ static_const struct menu_item setup_menu_1[] = {
 };
 
 static_const struct menu_item setup_menu_2[] = {
-	{ TEXT_(T_CHARACTER_SET), cast_uchar ">", TEXT_(T_HK_CHARACTER_SET), charset_list, (void *)1, 1, 1 },
+	{ TEXT_(T_CHARACTER_SET), cast_uchar ">", TEXT_(T_HK_CHARACTER_SET), charset_list, NULL, 1, 1 },
 	{ TEXT_(T_TERMINAL_OPTIONS), cast_uchar "", TEXT_(T_HK_TERMINAL_OPTIONS), terminal_options, NULL, 0, 1 },
 };
 
@@ -4030,9 +4149,6 @@ free_h_ret:
 		);
 	}
 }
-
-
-static struct history file_history = { 0, { &file_history.items, &file_history.items } };
 
 
 static void query_file_cancel(void *d_, unsigned char *s_)

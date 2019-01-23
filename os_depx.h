@@ -7,23 +7,6 @@
 #include <values.h>
 #endif
 
-#ifndef MAXINT
-#ifdef INT_MAX
-#define MAXINT INT_MAX
-#else
-#define MAXINT ((int)((unsigned int)-1 >> 1))
-#endif
-#endif
-
-#define MAX_SIZE_T	((size_t)-1)
-
-#ifdef HAVE_MAXINT_CONVERSION_BUG
-#undef MAXINT
-#define MAXINT		0x7FFFF000
-#undef MAX_SIZE_T
-#define MAX_SIZE_T	((size_t)-0x1000)
-#endif
-
 #if !defined(HAVE_ERRNO) && !defined(errno)
 extern int errno;
 #endif
@@ -183,10 +166,12 @@ int bounced_write(int fd, const void *buf, size_t size);
 #define OS_SETRAW
 int vms_read(int fd, void *buf, size_t size);
 int vms_write(int fd, const void *buf, size_t size);
-#define read vms_read
-#define write vms_write
+int vms_pipe(int fd[2]);
 int vms_close(int fd);
 int vms_select(int n, fd_set *rs, fd_set *ws, fd_set *es, struct timeval *t);
+#define read vms_read
+#define write vms_write
+#define pipe vms_pipe
 #define close vms_close
 #define select vms_select
 #endif
@@ -198,10 +183,12 @@ int vms_select(int n, fd_set *rs, fd_set *ws, fd_set *es, struct timeval *t);
 #endif
 int dos_read(int fd, void *buf, size_t size);
 int dos_write(int fd, const void *buf, size_t size);
+int dos_pipe(int fd[2]);
 int dos_close(int fd);
 int dos_select(int n, fd_set *rs, fd_set *ws, fd_set *es, struct timeval *t, int from_main_loop);
 #define read dos_read
 #define write dos_write
+#define pipe dos_pipe
 #define close dos_close
 #define select(a, b, c, d, e) dos_select(a, b, c, d, e, 0)
 #endif
@@ -253,6 +240,23 @@ int dos_select(int n, fd_set *rs, fd_set *ws, fd_set *es, struct timeval *t, int
 #define getpeername hp_getpeername
 #define getsockname hp_getsockname
 #define getsockopt hp_getsockopt
+#endif
+
+#ifndef MAXINT
+#ifdef INT_MAX
+#define MAXINT INT_MAX
+#else
+#define MAXINT ((int)((unsigned int)-1 >> 1))
+#endif
+#endif
+
+#define MAX_SIZE_T	((size_t)-1)
+
+#ifdef HAVE_MAXINT_CONVERSION_BUG
+#undef MAXINT
+#define MAXINT		0x7FFFF000
+#undef MAX_SIZE_T
+#define MAX_SIZE_T	((size_t)-0x1000)
 #endif
 
 #if defined(OPENVMS_64BIT)

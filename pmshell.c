@@ -63,14 +63,29 @@ static HPAL hpal;
 #define pm_use_palette	(hpal != NULLHANDLE && pmshell_driver.param->palette_mode)
 
 static _fmutex pm_mutex;
+static HEV pm_sem;
+static ULONG pm_event_dummy;
 
 static int pm_lock_init(void)
 {
-	return _fmutex_create(&pm_mutex, 0);
+	if (_fmutex_create(&pm_mutex, 0))
+		goto r0;
+	if (DosCreateEventSem(NULL, &pm_sem, 0, 0))
+		goto r1;
+	return 0;
+
+r1:
+	_fmutex_checked_close(&pm_mutex);
+r0:
+	return -1;
 }
 
 static void pm_lock_close(void)
 {
+	APIRET r;
+	r = DosCloseEventSem(pm_sem);
+	if (r && r != ERROR_SEM_BUSY)
+		fatal_exit("DoscloseEventSem failed: %ld", (long)r);
 	_fmutex_checked_close(&pm_mutex);
 }
 
@@ -82,22 +97,6 @@ static inline void pm_lock(void)
 static inline void pm_unlock(void)
 {
 	_fmutex_release(&pm_mutex);
-}
-
-static HEV pm_sem;
-static ULONG pm_event_dummy;
-
-static int pm_event_init(void)
-{
-	return DosCreateEventSem(NULL, &pm_sem, 0, 0);
-}
-
-static void pm_event_close(void)
-{
-	APIRET r;
-	r = DosCloseEventSem(pm_sem);
-	if (r && r != ERROR_SEM_BUSY)
-		fatal_exit("DoscloseEventSem failed: %ld", (long)r);
 }
 
 static inline void pm_event_wait(void)
@@ -129,6 +128,9 @@ static inline void ReleaseCapture(void)
 {
 	WinSetCapture(HWND_DESKTOP, NULLHANDLE);
 }
+
+#define PM_START_DRAW()	do { } while (0)
+#define PM_UNFLUSH()	do { } while (0)
 
 #endif
 
@@ -193,15 +195,34 @@ static HICON icon_small;
 #endif
 
 static HANDLE winapi_semaphore;
+static HANDLE winapi_event;
+static CRITICAL_SECTION winapi_draw_lock;
+static tcount winapi_draw_progress;
 
 static int pm_lock_init(void)
 {
 	winapi_semaphore = CreateSemaphoreA(NULL, 1, 1, NULL);
-	return !winapi_semaphore;
+	if (!winapi_semaphore)
+		goto r0;
+	winapi_event = CreateEventA(NULL, FALSE, FALSE, NULL);
+	if (!winapi_event)
+		goto r1;
+	InitializeCriticalSection(&winapi_draw_lock);
+	winapi_draw_progress = 0;
+	return 0;
+
+r1:
+	if (!CloseHandle(winapi_semaphore))
+		fatal_exit("CloseHandle failed");
+r0:
+	return -1;
 }
 
 static void pm_lock_close(void)
 {
+	DeleteCriticalSection(&winapi_draw_lock);
+	if (!CloseHandle(winapi_event))
+		fatal_exit("CloseHandle failed");
 	if (!CloseHandle(winapi_semaphore))
 		fatal_exit("CloseHandle failed");
 }
@@ -218,20 +239,6 @@ static inline void pm_unlock(void)
 		fatal_exit("ReleaseSemaphore failed");
 }
 
-static HANDLE winapi_event;
-
-static int pm_event_init(void)
-{
-	winapi_event = CreateEventA(NULL, FALSE, FALSE, NULL);
-	return !winapi_event;
-}
-
-static void pm_event_close(void)
-{
-	if (!CloseHandle(winapi_event))
-		fatal_exit("CloseHandle failed");
-}
-
 static inline void pm_event_wait(void)
 {
 	if (WaitForSingleObject(winapi_event, INFINITE) == WAIT_FAILED)
@@ -243,6 +250,33 @@ static inline void pm_event_signal(void)
 	if (!SetEvent(winapi_event))
 		fatal_exit("SetEvent failed");
 }
+
+static void pm_do_flush(void *ignore)
+{
+	if (winapi_draw_progress & 1) {
+		if (!GdiFlush())
+			{/*error("GdiFlush failed: %u", (unsigned)GetLastError());*/}
+		EnterCriticalSection(&winapi_draw_lock);
+		winapi_draw_progress++;
+		LeaveCriticalSection(&winapi_draw_lock);
+	}
+}
+
+ATTR_NOINLINE static void pm_start_draw_slow(void)
+{
+	register_bottom_half(pm_do_flush, NULL);
+	EnterCriticalSection(&winapi_draw_lock);
+	winapi_draw_progress++;
+	LeaveCriticalSection(&winapi_draw_lock);
+}
+
+static inline void PM_START_DRAW(void)
+{
+	if (!(winapi_draw_progress & 1))
+		pm_start_draw_slow();
+}
+
+#define PM_UNFLUSH()	unregister_bottom_half(pm_do_flush, NULL)
 
 #endif
 
@@ -276,16 +310,17 @@ static void pm_free(void *ptr)
 
 static void *pm_alloc(size_t size, int flags)
 {
-	if (!(flags & PM_ALLOC_MAYFAIL))
+	if (!(flags & PM_ALLOC_MAYFAIL)) {
 		if (!(flags & PM_ALLOC_ZERO))
 			return mem_alloc(size);
 		else
 			return mem_calloc(size);
-	else
+	} else {
 		if (!(flags & PM_ALLOC_ZERO))
 			return mem_alloc_mayfail(size);
 		else
 			return mem_calloc_mayfail(size);
+	}
 }
 
 #define pm_free	mem_free
@@ -324,11 +359,15 @@ struct pm_window {
 #endif
 #ifdef WIN
 	HDC dc;
+	HDC new_dc;
+	HDC old_dc;
 	HPEN pen_orig;
 	HPEN pen_cache;
 	HBRUSH brush_cache;
 	int pen_cache_color;
 	int brush_cache_color;
+	tcount drawing_cookie;
+	int timer_active;
 #endif
 	HWND hc;
 	HRGN rgn;
@@ -610,6 +649,10 @@ static LRESULT CALLBACK pm_window_proc(HWND hwnd, UINT msg, WPARAM mp1, LPARAM m
 				}
 #endif
 				debug_call(("T: WM_PAINT: pm_resize"));
+#ifdef WIN
+				KillTimer(win->hc, 0);
+				KillTimer(win->hc, 1);
+#endif
 				pm_resize(win, &wr);
 			} else {
 				debug_call(("T: WM_PAINT: pm_redraw"));
@@ -1008,6 +1051,61 @@ static LRESULT CALLBACK pm_window_proc(HWND hwnd, UINT msg, WPARAM mp1, LPARAM m
 			pm_unlock();
 			break;
 #endif
+#ifdef WIN
+		case WM_TIMER:
+			if (!GetClientRect(hwnd, &wr)) {
+				break;
+			}
+			wr.yTop = wr.yBottom;
+			wr.yBottom = 0;
+			pm_lock();
+			if ((win = pm_lookup_window(hwnd))) {
+				KillTimer(win->hc, 0);
+				KillTimer(win->hc, 1);
+				win->timer_active = 0;
+				pm_redraw(win, &wr);
+			}
+			pm_unlock();
+			break;
+		case WM_WINDOWPOSCHANGING:
+			if (!is_winnt())
+				break;
+			pm_lock();
+			if ((win = pm_lookup_window(hwnd)) && win->dc) {
+				EnterCriticalSection(&winapi_draw_lock);
+				win->drawing_cookie = winapi_draw_progress;
+				LeaveCriticalSection(&winapi_draw_lock);
+			}
+			pm_unlock();
+			break;
+		case WM_WINDOWPOSCHANGED:
+			if (!is_winnt())
+				break;
+			pm_lock();
+			if ((win = pm_lookup_window(hwnd)) && win->dc) {
+				int not_racing;
+				EnterCriticalSection(&winapi_draw_lock);
+				not_racing = win->drawing_cookie == winapi_draw_progress && !(winapi_draw_progress & 1);
+				LeaveCriticalSection(&winapi_draw_lock);
+				if (not_racing)
+					goto skip_windowposchanged;
+				if (!win->new_dc)
+					win->new_dc = GetDC(win->hc);
+				if (win->old_dc) {
+					if (!ReleaseDC(win->hc, win->old_dc))
+						error("ReleaseDC failed %u", (unsigned)GetLastError());
+					win->old_dc = NULL;
+				}
+				SetTimer(win->hc, 0, WIN32_REPAINT_IDLE_TIME, NULL);
+				if (!win->timer_active) {
+					SetTimer(win->hc, 1, WIN32_REPAINT_BUSY_TIME, NULL);
+					win->timer_active = 1;
+				}
+			}
+			skip_windowposchanged:
+			pm_unlock();
+			break;
+#endif
 	}
 #ifdef OS2
 	debug_call(("T: WinDefWindowProc: %lx %lx %p %p", hwnd, msg, mp1, mp2));
@@ -1056,18 +1154,20 @@ static void pm_user_msg(unsigned long msg, void *mp1, void *mp2)
 			} else {
 				win->hc = CreateWindowExA(WS_EX_APPWINDOW | WS_EX_LEFT, (void *)(unsigned long)window_class_atom, "Links", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, NULL, NULL, module_handle, NULL);
 			}
-			if (win->hc != NULL) {
-				if (unicode_supported) {
-					if (icon_big != NULL) SendMessageW(win->hc, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
-					if (icon_small != NULL) SendMessageW(win->hc, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
-				} else {
-					if (icon_big != NULL) SendMessageA(win->hc, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
-					if (icon_small != NULL) SendMessageA(win->hc, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
-				}
-				ShowWindow(win->hc, SW_SHOW);
-				/*SetWindowPos(win->hc, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);*/
-				SetForegroundWindow(win->hc);
+			if (!win->hc)
+				goto fail_createwindowex;
+			if ((win->dc = GetDC(win->hc)) == NULL)
+				goto fail_getdc;
+			if (unicode_supported) {
+				if (icon_big != NULL) SendMessageW(win->hc, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
+				if (icon_small != NULL) SendMessageW(win->hc, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
+			} else {
+				if (icon_big != NULL) SendMessageA(win->hc, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
+				if (icon_small != NULL) SendMessageA(win->hc, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
 			}
+			ShowWindow(win->hc, SW_SHOW);
+			/*SetWindowPos(win->hc, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);*/
+			SetForegroundWindow(win->hc);
 #endif
 			debug_call(("T: pm_lock"));
 			pm_lock();
@@ -1083,8 +1183,26 @@ static void pm_user_msg(unsigned long msg, void *mp1, void *mp2)
 				fatal_exit("WinDestroyWindow failed");
 #endif
 #ifdef WIN
+			if (win->dc) {
+				if (!ReleaseDC(win->hc, win->dc))
+					error("ReleaseDC failed %u", (unsigned)GetLastError());
+				win->dc = NULL;
+			}
+			if (win->old_dc) {
+				if (!ReleaseDC(win->hc, win->old_dc))
+					error("ReleaseDC failed %u", (unsigned)GetLastError());
+				win->old_dc = NULL;
+			}
+			if (win->new_dc) {
+				if (!ReleaseDC(win->hc, win->new_dc))
+					error("ReleaseDC failed %u", (unsigned)GetLastError());
+				win->new_dc = NULL;
+			}
+fail_getdc:
 			if (!DestroyWindow(win->hc))
 				fatal_exit("DestroyWindow failed");
+fail_createwindowex:
+			win->hc = NULL;
 #endif
 			debug_call(("T: pm_lock"));
 			pm_lock();
@@ -1334,6 +1452,31 @@ static void *pm_dispatcher_win32(void *p)
 }
 #endif
 
+#ifdef WIN
+static void pm_release_cached_objects(struct pm_window *win)
+{
+	if (win->pen_orig) {
+		if (!SelectObject(win->dc, win->pen_orig))
+			error("SelectObject failed for original pen %u", (unsigned)GetLastError());
+		win->pen_orig = NULL;
+	}
+	if (win->pen_cache) {
+		if (!DeleteObject(win->pen_cache))
+			error("DeleteObject failed for pen cache %u", (unsigned)GetLastError());
+		win->pen_cache = NULL;
+		win->pen_cache_color = -1;
+	}
+	if (win->brush_cache) {
+		if (!DeleteObject(win->brush_cache))
+			error("DeleteObject failed for brush cache %u", (unsigned)GetLastError());
+		win->brush_cache = NULL;
+		win->brush_cache_color = -1;
+	}
+	if (!GdiFlush())
+		{/*error("GdiFlush failed %u", (unsigned)GetLastError());*/}
+}
+#endif
+
 static void pm_handler(void *p)
 {
 	unsigned char flush_font;
@@ -1368,10 +1511,19 @@ static void pm_handler(void *p)
 	debug_call(("M: pm_handler: pm_unlock"));
 	flush_font = pm_flush_font_cache;
 	pm_flush_font_cache = 0;
+#ifdef WIN
+	if (win) {
+		if (win->new_dc && !win->old_dc) {
+			pm_release_cached_objects(win);
+			win->old_dc = win->dc;
+			win->dc = win->new_dc;
+			win->new_dc = NULL;
+		}
+	}
+#endif
 	pm_unlock();
 
-	if (flush_font)
-		update_aspect();
+	flush_bitmaps(flush_font, 0, 0);
 
 	debug_call(("M: pm_handler: pm_unlocked: %p", ev));
 	if (!ev) return;
@@ -1404,36 +1556,6 @@ static void pm_handler(void *p)
 	free(ev);
 	debug_call(("M: pm_handler: done"));
 }
-
-#ifdef OS2
-
-#define PM_FLUSH()	do { } while (0)
-#define PM_UNFLUSH()	do { } while (0)
-
-#endif
-
-#ifdef WIN
-
-static unsigned char flush_in_progress = 0;
-
-static void pm_do_flush(void *ignore)
-{
-	flush_in_progress = 0;
-	if (!GdiFlush())
-		{/*error("GdiFlush failed: %u", (unsigned)GetLastError());*/}
-}
-
-static inline void PM_FLUSH(void)
-{
-	if (!flush_in_progress) {
-		register_bottom_half(pm_do_flush, NULL);
-		flush_in_progress = 1;
-	}
-}
-
-#define PM_UNFLUSH()	unregister_bottom_half(pm_do_flush, NULL)
-
-#endif
 
 static int pm_bitmap_count = 0;
 
@@ -1559,18 +1681,18 @@ static void pm_sigcld(void *p)
 
 static unsigned char *pm_spawn_subproc(void)
 {
-	unsigned char **arg;
+	char **arg;
 	int rs;
 	pid_t pm_child_pid;
 
-	if ((unsigned)g_argc > MAXINT / sizeof(unsigned char *) - 1) overalloc();
-	arg = mem_alloc((g_argc + 1) * sizeof(unsigned char *));
-	memcpy(arg, g_argv, g_argc * sizeof(unsigned char *));
+	if ((unsigned)g_argc > MAXINT / sizeof(char *) - 1) overalloc();
+	arg = mem_alloc((g_argc + 1) * sizeof(char *));
+	memcpy(arg, g_argv, g_argc * sizeof(char *));
 	arg[g_argc] = NULL;
 	pm_child_pid = -1;
 	install_signal_handler(SIGCHLD, pm_sigcld, NULL, 1);
 	pm_setup_console(0);
-	pm_child_pid = spawnvp(P_PM, path_to_exe, (char **)arg);
+	pm_child_pid = spawnvp(P_PM, path_to_exe, arg);
 	mem_free(arg);
 	if (pm_child_pid < 0) {
 		set_sigcld();
@@ -1659,37 +1781,33 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 		goto r0;
 	}
 #endif
-	if (pm_event_init()) {
-		s = cast_uchar "Could not create event semaphore.\n";
-		goto r1;
-	}
 	if (c_pipe(pm_pipe)) {
 		s = cast_uchar "Could not create pipe.\n";
-		goto r2;
+		goto r1;
 	}
 	set_nonblock(pm_pipe[1]);
 	memset(pm_windows, 0, sizeof(struct pm_window *) * WIN_HASH);
 	if (pm_lock_init()) {
 		s = cast_uchar "Could not create mutext.\n";
-		goto r3;
+		goto r2;
 	}
 	pm_thread_shutdown = 0;
 #ifdef OS2
 	if (_beginthread(pm_dispatcher, NULL, 65536, NULL) == -1) {
 		s = cast_uchar "Could not start thread.\n";
-		goto r4;
+		goto r3;
 	}
 #endif
 #ifdef WIN
 	if (pthread_create(&pthread_handle, NULL, pm_dispatcher_win32, NULL)) {
 		s = cast_uchar "Could not start thread.\n";
-		goto r4;
+		goto r3;
 	}
 #endif
 	pm_event_wait();
 	if (pm_status) {
 		s = pm_status;
-		goto r4;
+		goto r3;
 	}
 #ifdef OS2
 	pmshell_driver.flags &= ~GD_SWITCH_PALETTE;
@@ -1700,7 +1818,7 @@ static unsigned char *pm_init_driver(unsigned char *param, unsigned char *displa
 		LONG formats[16];
 		memset(formats, 0, sizeof formats);
 		if (GpiQueryDeviceBitmapFormats(hps_hidden, array_elements(formats), formats) == FALSE) goto db;
-		for (i = 0; i + 1 < array_elements(formats); i += 2) {
+		for (i = 0; array_elements(formats) - i > 1; i += 2) {
 			/*if (formats[i] || formats[i + 1]) fprintf(stderr, "format[%d]: %ld, %ld\n", i, formats[i], formats[i + 1]);*/
 			if (formats[i] == 1) switch (formats[i+1]) {
 				case 4:
@@ -1797,12 +1915,12 @@ skip_palette:
 		hdc_mem = DevOpenDC(hab, OD_MEMORY, "*", 4L, (PDEVOPENDATA)data, NULLHANDLE);
 		if (!hdc_mem) {
 			s = cast_uchar "Unable to create memory device context.\n";
-			goto r5;
+			goto r4;
 		}
 		hps_mem = GpiCreatePS(hab, hdc_mem, &sizl, GPIA_ASSOC | PU_PELS | GPIT_MICRO);
 		if (!hps_mem) {
 			s = cast_uchar "Unable to create memory presentation space.\n";
-			goto r6;
+			goto r5;
 		}
 	}
 
@@ -1815,7 +1933,7 @@ skip_palette:
 		screen_dc = GetDC(NULL);
 		if (!screen_dc) {
 			s = cast_uchar "Unable to get screen device context.\n";
-			goto r5;
+			goto r4;
 		}
 		bpp = GetDeviceCaps(screen_dc, BITSPIXEL);
 
@@ -1842,22 +1960,20 @@ skip_palette:
 	return NULL;
 
 #ifdef OS2
-	r6:
+	r5:
 	if (DevCloseDC(hdc_mem) == DEV_ERROR)
 		error("DevCloseDC failed: %lx", WinGetLastError(hab));
 #endif
-	r5:
+	r4:
 	pm_free(pm_bitmapinfo);
 	pm_send_msg(MSG_SHUTDOWN_THREAD, NULL, NULL);
-	r4:
-	pm_lock_close();
 	r3:
+	PM_UNFLUSH();
+	pm_lock_close();
+	r2:
 	EINTRLOOP(rs, close(pm_pipe[0]));
 	EINTRLOOP(rs, close(pm_pipe[1]));
-	r2:
-	pm_event_close();
 	r1:
-	PM_UNFLUSH();
 #ifdef OS2
 	if (!WinTerminate(hab))
 		error("WinTerminate failed: %lx", WinGetLastError(hab));
@@ -1894,11 +2010,10 @@ static void pm_shutdown_driver(void)
 		error("ReleaseDC failed: %u", (unsigned)GetLastError());
 #endif
 	pm_free(pm_bitmapinfo);
+	PM_UNFLUSH();
 	pm_lock_close();
 	close_socket(&pm_pipe[0]);
 	EINTRLOOP(rs, close(pm_pipe[1]));
-	pm_event_close();
-	PM_UNFLUSH();
 #ifdef OS2
 	if (!WinTerminate(hab))
 		error("WinTerminate failed: %lx", WinGetLastError(hab));
@@ -1924,7 +2039,7 @@ static HPOINTER pmshell_create_icon(void)
 	icon_data_2 = pm_alloc(size * 2, 0);
 	for (i = 0; i < icon_h; i++)
 		memcpy(icon_data_2 + i * icon_skip, icon_data + (icon_h - 1 - i) * icon_skip, icon_skip);
-	free(icon_data);
+	mem_free(icon_data);
 	for (i = 0; i < size; i++) {
 		icon_data_2[i + size] = 0;
 	}
@@ -1974,7 +2089,7 @@ static HICON win32_create_icon(int x, int y)
 	get_links_icon(&icon_data, &icon_w, &icon_h, &icon_skip, 4);
 	zero_data = pm_alloc(icon_h * icon_skip, 0);
 	memcpy(zero_data, icon_data, icon_h * icon_skip);
-	free(icon_data);
+	mem_free(icon_data);
 	icon_data = zero_data;
 
 	zero_data = pm_alloc(icon_h * icon_skip, PM_ALLOC_ZERO);
@@ -2087,6 +2202,18 @@ static struct graphics_device *pm_init_device(void)
 	init_list(win->queue);
 	win->in = 0;
 	win->minimized = 0;
+#ifdef WIN
+	win->dc = NULL;
+	win->old_dc = NULL;
+	win->new_dc = NULL;
+	win->pen_orig = NULL;
+	win->pen_cache = NULL;
+	win->pen_cache_color = -1;
+	win->brush_cache = NULL;
+	win->brush_cache_color = -1;
+	win->drawing_cookie = (tcount)-1;
+	win->timer_active = 0;
+#endif
 	debug_call(("M: pm_init_device: pm_send_msg"));
 	pm_send_msg(MSG_CREATE_WINDOW, win, NULL);
 	debug_call(("M: pm_init_device: pm_send_msg done"));
@@ -2103,16 +2230,8 @@ static struct graphics_device *pm_init_device(void)
 	}
 #endif
 #ifdef WIN
-	win->pen_orig = NULL;
-	win->pen_cache = NULL;
-	win->pen_cache_color = -1;
-	win->brush_cache = NULL;
-	win->brush_cache_color = -1;
 	if (win->hc == NULL) {
 		goto r1;
-	}
-	if ((win->dc = GetDC(win->hc)) == NULL) {
-		goto r2;
 	}
 	if ((win->rgn = CreateRectRgn(0, 0, 0, 0)) == NULL) {
 		goto r3;
@@ -2152,12 +2271,8 @@ r3:
 #ifdef OS2
 	if (!WinReleasePS(win->ps))
 		error("WinReleasePS failed: %lx", WinGetLastError(hab));
-#endif
-#ifdef WIN
-	if (!ReleaseDC(win->hc, win->dc))
-		error("ReleaseDC failed %u", (unsigned)GetLastError());
-#endif
 r2:
+#endif
 	pm_unlock();
 	pm_send_msg(MSG_DELETE_WINDOW, win, NULL);
 r1:
@@ -2178,26 +2293,12 @@ static void pm_shutdown_device(struct graphics_device *dev)
 		error("WinReleasePS failed: %lx", WinGetLastError(hab));
 #endif
 #ifdef WIN
-	if (win->pen_orig)
-		if (!SelectObject(win->dc, win->pen_orig))
-			error("SelectObject failed for original pen %u", (unsigned)GetLastError());
-	if (!GdiFlush())
-		{/*error("GdiFlush failed %u", (unsigned)GetLastError());*/}
 	if (!DeleteObject(win->rgn))
 		error("DeleteObject failed for region %u", (unsigned)GetLastError());
-	if (!ReleaseDC(win->hc, win->dc))
-		error("ReleaseDC failed %u", (unsigned)GetLastError());
+	pm_release_cached_objects(win);
 #endif
 	debug_call(("M: pm_shutdown_device: pm_send_msg"));
 	pm_send_msg(MSG_DELETE_WINDOW, win, NULL);
-#ifdef WIN
-	if (win->pen_cache)
-		if (!DeleteObject(win->pen_cache))
-			error("DeleteObject failed for pen cache %u", (unsigned)GetLastError());
-	if (win->brush_cache)
-		if (!DeleteObject(win->brush_cache))
-			error("DeleteObject failed for brush cache %u", (unsigned)GetLastError());
-#endif
 	debug_call(("M: pm_shutdown_device: pm_unhash_window"));
 	pm_unhash_window(win);
 	if (win->in) del_from_list(win);
@@ -2392,6 +2493,8 @@ static void pm_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int 
 
 	CLIP_DRAW_BITMAP
 
+	PM_START_DRAW();
+
 	r.xLeft = x < dev->clip.x1 ? dev->clip.x1 - x : 0;
 	r.xRight = x + bmp->x > dev->clip.x2 ? dev->clip.x2 - x : bmp->x;
 	r.yTop = bmp->y - (y < dev->clip.y1 ? dev->clip.y1 - y : 0);
@@ -2444,7 +2547,6 @@ static void pm_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int 
 	pm_bitmapinfo->bmiHeader.biHeight = r.yTop - r.yBottom;
 	SetDIBitsToDevice(pm_win(dev)->dc, p.x, pm_win(dev)->y - p.y - (r.yTop - r.yBottom), r.xRight - r.xLeft, r.yTop - r.yBottom, r.xLeft, 0, 0, r.yTop - r.yBottom, (unsigned char *)bmp->data + bmp->skip * (bmp->y - 1 - r.yBottom), pm_bitmapinfo, DIB_RGB_COLORS);
 #endif
-	PM_FLUSH();
 	debug_call(("M: draw_bitmap done"));
 }
 
@@ -2523,6 +2625,8 @@ static void pm_fill_area(struct graphics_device *dev, int x1, int y1, int x2, in
 
 	CLIP_FILL_AREA
 
+	PM_START_DRAW();
+
 	r.xLeft = x1;
 	r.yBottom = y2;
 	r.xRight = x2;
@@ -2538,7 +2642,6 @@ static void pm_fill_area(struct graphics_device *dev, int x1, int y1, int x2, in
 	if (!FillRect(pm_win(dev)->dc, &r, pm_win(dev)->brush_cache))
 		error("FillRect failed %u", (unsigned)GetLastError());
 #endif
-	PM_FLUSH();
 	debug_call(("M: fill_area done"));
 }
 
@@ -2551,6 +2654,8 @@ static void pm_draw_hline(struct graphics_device *dev, int x1, int y, int x2, lo
 	debug_call(("M: draw_hline (%d,%d)->(%d)", x1, y, x2));
 
 	CLIP_DRAW_HLINE
+
+	PM_START_DRAW();
 
 #ifdef OS2
 	GpiSetColor(ps, color);
@@ -2569,7 +2674,6 @@ static void pm_draw_hline(struct graphics_device *dev, int x1, int y, int x2, lo
 		error("LineTo failed %u", (unsigned)GetLastError());
 	}
 #endif
-	PM_FLUSH();
 	debug_call(("M: draw_hline done"));
 }
 
@@ -2582,6 +2686,8 @@ static void pm_draw_vline(struct graphics_device *dev, int x, int y1, int y2, lo
 	debug_call(("M: draw_vline (%d,%d)->(%d)", x, y1, y2));
 
 	CLIP_DRAW_VLINE
+
+	PM_START_DRAW();
 
 #ifdef OS2
 	GpiSetColor(ps, color);
@@ -2600,7 +2706,6 @@ static void pm_draw_vline(struct graphics_device *dev, int x, int y1, int y2, lo
 		error("LineTo failed %u", (unsigned)GetLastError());
 	}
 #endif
-	PM_FLUSH();
 	debug_call(("M: draw_vline done"));
 }
 
@@ -2646,6 +2751,8 @@ static int pm_scroll(struct graphics_device *dev, struct rect_set **set, int scx
 	RECTL *rects;
 	size_t i;
 	RECTL r;
+
+	PM_START_DRAW();
 
 	debug_call(("M: scroll (%d,%d)", scx, scy));
 	pm_lock();
@@ -2725,7 +2832,6 @@ end_rgndata:
 end:
 	pm_scroll_redraws(win, &dev->clip, scx, scy);
 	pm_unlock();
-	PM_FLUSH();
 	debug_call(("M: scroll done"));
 	return 0;
 }
@@ -2774,6 +2880,7 @@ struct graphics_driver pmshell_driver = {
 	dummy_block,
 	dummy_unblock,
 	pm_set_palette,
+	NULL, /* get_real_colors */
 	pm_set_window_title,
 	NULL, /* exec */
 	NULL, /* set_clipboard_text */
@@ -2792,9 +2899,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInst, LPSTR lpCmdLine, in
 {
 	int i, neednew, quote, clen;
 	int argc = 1;
-	unsigned char **argv;
-	if (!(argv = malloc(2 * sizeof(unsigned char *)))) alloc_err: fatal_exit("can't allocate commandline");
-	if (!(argv[0] = cast_uchar strdup("links"))) goto alloc_err;
+	char **argv;
+	if (!(argv = malloc(2 * sizeof(char *)))) alloc_err: fatal_exit("can't allocate commandline");
+	if (!(argv[0] = cast_char strdup("links"))) goto alloc_err;
 	argv[1] = NULL;
 	neednew = 1;
 	quote = 0;
@@ -2813,7 +2920,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInst, LPSTR lpCmdLine, in
 			c = lpCmdLine[++i];
 		}
 		if (neednew) {
-			if (!(argv = realloc(argv, (argc + 2) * sizeof(unsigned char *)))) goto alloc_err;
+			if (!(argv = realloc(argv, (argc + 2) * sizeof(char *)))) goto alloc_err;
 			if (!(argv[argc] = malloc(1))) goto alloc_err;
 			argv[argc + 1] = NULL;
 			argc++;
@@ -2826,7 +2933,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInst, LPSTR lpCmdLine, in
 		clen++;
 	}
 	/*debug("cmdline: -%s-", lpCmdLine);*/
-	return main(argc, (char **)argv);
+	return main(argc, argv);
 }
 
 #endif

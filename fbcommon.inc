@@ -250,9 +250,14 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 		testw	$3, %%di	\n\
 		jz	1f		\n\
 		testw	$1, %%di	\n\
-		jz	2f		\n\
-		jecxz	9f		\n\
-		movsb			\n\
+		jz	2f		\n"
+#ifdef __TINYC__
+"		testl	%%ecx, %%ecx	\n\
+		je	9f		\n"
+#else
+"		jecxz	9f		\n"
+#endif
+"		movsb			\n\
 		decl	%%ecx		\n\
 		testw	$2, %%di	\n\
 		jz	1f		\n\
@@ -275,7 +280,7 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 	9: " : "=q"(tmp), "=D"(dest), "=S"(src), "=c"(len) : "D"(dest), "S"(src), "c"(len) : "cc", "memory");
 	return;
 #endif
-#if defined(__aarch64__) && 0
+#if defined(__aarch64__)
 #define memcpy_to_fb_implemented
 	/*
 	 * This is not faster than the glibc memcpy, but there's some problem

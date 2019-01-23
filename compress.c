@@ -27,18 +27,18 @@ static int decoder_memory_expand(unsigned char **p, size_t size, size_t *addsize
 {
 	unsigned char *pp;
 	size_t add = size / 4 + 1;
-	if (size + add < size) {
+	if (add > MAXINT) add = MAXINT;
+	while (size + add < size || !(pp = mem_realloc_mayfail(*p, size + add))) {
 		if (add > 1) add >>= 1;
-		else overalloc();
-	}
-	pp = mem_realloc_mayfail(*p, size + add);
-	if (!pp) {
-		*addsize = 0;
-		return -1;
+		else goto ovf;
 	}
 	*addsize = add;
 	*p = pp;
 	return 0;
+
+ovf:
+	*addsize = 0;
+	return -1;
 }
 
 static void decompress_error(struct terminal *term, struct cache_entry *ce, unsigned char *lib, unsigned char *msg, int *errp)
@@ -695,20 +695,21 @@ after_inflateend:
 }
 #endif
 
-int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned char **start, unsigned char **end, int *errp)
+int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned char **start, size_t *len, int *errp)
 {
 	unsigned char *enc;
 	struct fragment *fr;
 	int e;
 	if (errp) *errp = 0;
-	*start = *end = NULL;
+	*start = NULL;
+	*len = 0;
 	if (!ce) return 1;
 	if (ce->decompressed) {
 #if defined(HAVE_ANY_COMPRESSION)
 		return_decompressed:
 #endif
 		*start = ce->decompressed;
-		*end = ce->decompressed + ce->decompressed_len;
+		*len = ce->decompressed_len;
 		return 0;
 	}
 	enc = get_content_encoding(ce->head, ce->url, 0);
@@ -763,17 +764,19 @@ int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned cha
 	if (list_empty(ce->frag)) return 1;
 	fr = list_struct(ce->frag.next, struct fragment);
 	if (fr->offset || !fr->length) return 1;
-	*start = fr->data, *end = fr->data + fr->length;
+	*start = fr->data;
+	*len = fr->length;
 	return 0;
 }
 
-int get_file(struct object_request *o, unsigned char **start, unsigned char **end)
+int get_file(struct object_request *o, unsigned char **start, size_t *len)
 {
 	struct terminal *term;
-	*start = *end = NULL;
+	*start = NULL;
+	*len = 0;
 	if (!o) return 1;
 	term = find_terminal(o->term);
-	return get_file_by_term(term, o->ce, start, end, NULL);
+	return get_file_by_term(term, o->ce, start, len, NULL);
 }
 
 void free_decompressed_data(struct cache_entry *e)
