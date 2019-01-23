@@ -239,8 +239,6 @@ static void mem_free_fragment(struct fragment *f)
 
 #define sf(x) e->data_size += (x), cache_size += (my_uintptr_t)(x)
 
-int page_size = 4096;
-
 #define C_ALIGN(x) ((((x) + sizeof(struct fragment) + alloc_overhead) | (page_size - 1)) - sizeof(struct fragment) - alloc_overhead)
 
 int add_fragment(struct cache_entry *e, off_t offset, const unsigned char *data, off_t length)
@@ -546,10 +544,5 @@ ret:
 
 void init_cache(void)
 {
-#ifdef HAVE_GETPAGESIZE
-	int getpg;
-	EINTRLOOP(getpg, getpagesize());
-	if (getpg > 0 && getpg < 0x10000 && !(getpg & (getpg - 1))) page_size = getpg;
-#endif
 	register_cache_upcall(shrink_file_cache, 0, cast_uchar "file");
 }

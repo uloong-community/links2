@@ -209,6 +209,9 @@ static int last_mouse_buttons;
 	int xs, ys;\
 	unsigned char *data=bmp->data;\
 \
+	if (!data)\
+		return;\
+\
 	TEST_INACTIVITY\
 	CLIP_DRAW_BITMAP\
 	xs = bmp->x;\
@@ -1098,6 +1101,7 @@ static void fb_pan_display(void)
 
 static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 {
+	char *se;
 	unsigned char *e;
 	struct stat st;
 	int rs;
@@ -1171,7 +1175,8 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 			e = stracpy(cast_uchar "-mode syntax is left_border[,top_border[,right_border[,bottom_border]]]\n");
 			goto fail1;
 		}
-		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		ul = strtoul(cast_const_char param, &se, 10);
+		param = cast_uchar se;
 		if (ul > MAXINT / 10) goto bad_p;
 		border_left = (int)ul;
 		if (*param == ',') param++;
@@ -1180,7 +1185,8 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		ul = strtoul(cast_const_char param, &se, 10);
+		param = cast_uchar se;
 		if (ul > MAXINT / 10) goto bad_p;
 		border_top = (int)ul;
 		if (*param == ',') param++;
@@ -1189,7 +1195,8 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		ul = strtoul(cast_const_char param, &se, 10);
+		param = cast_uchar se;
 		if (ul > MAXINT / 10) goto bad_p;
 		border_right = (int)ul;
 		if (*param == ',') param++;
@@ -1198,7 +1205,8 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		ul = strtoul(cast_const_char param, (char **)(void *)&param, 10);
+		ul = strtoul(cast_const_char param, &se, 10);
+		param = cast_uchar se;
 		if (ul > MAXINT / 10) goto bad_p;
 		border_bottom = (int)ul;
 		if (*param == ',') param++;
@@ -1593,9 +1601,14 @@ static int fb_set_margin(int left, int right, int top, int bottom)
  */
 static int fb_get_empty_bitmap(struct bitmap *dest)
 {
-	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y) overalloc();
-	if ((unsigned)dest->x * (unsigned)dest->y > (unsigned)MAXINT / fb_pixelsize) overalloc();
-	dest->data = mem_alloc(dest->x * dest->y * fb_pixelsize);
+	dest->data = NULL;
+	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y)
+		return -1;
+	if ((unsigned)dest->x * (unsigned)dest->y > (unsigned)MAXINT / fb_pixelsize)
+		return -1;
+	dest->data = mem_alloc_mayfail(dest->x * dest->y * fb_pixelsize);
+	if (!dest->data)
+		return -1;
 	dest->skip = dest->x * fb_pixelsize;
 	dest->flags = 0;
 	return 0;
@@ -1607,11 +1620,14 @@ static void fb_register_bitmap(struct bitmap *bmp)
 
 static void fb_unregister_bitmap(struct bitmap *bmp)
 {
-	mem_free(bmp->data);
+	if (bmp->data)
+		mem_free(bmp->data);
 }
 
 static void *fb_prepare_strip(struct bitmap *bmp, int top, int lines)
 {
+	if (!bmp->data)
+		return NULL;
 	return ((unsigned char *)bmp->data) + bmp->skip * top;
 }
 
@@ -1982,6 +1998,7 @@ struct graphics_driver fb_driver = {
 	fb_block,
 	fb_unblock,
 	fb_update_palette,						/* set_palette */
+	NULL,								/* get_real_colors */
 	(void (*)(struct graphics_device *, unsigned char *))NULL,	/* set_title */
 	(int (*)(unsigned char *, int))NULL,				/* exec */
 	(void (*)(struct graphics_device *, unsigned char *))NULL,	/* set_clipboard_text */

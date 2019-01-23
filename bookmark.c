@@ -572,7 +572,7 @@ static void load_bookmarks(struct session *ses)
 		while (p < end && *p != '<') p++;  /* find start of html tag */
 		if (p >= end) break;   /* parse end */
 		s = p;
-		if (p + 2 <= end && (p[1] == '!' || p[1]== '?')) { p = skip_comment(p,end); continue; }
+		if (end - p >= 2 && (p[1] == '!' || p[1]== '?')) { p = skip_comment(p, end); continue; }
 		if (parse_element(p, end, &name, &namelen, &attr, &p)) { p++; continue; }
 
 		switch (status) {

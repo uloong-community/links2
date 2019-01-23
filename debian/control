@@ -2,7 +2,7 @@ Source: links2
 Section: web
 Priority: optional
 Maintainer: Axel Beckert <abe@debian.org>
-Build-Depends: debhelper (>= 11~),
+Build-Depends: debhelper-compat (= 12),
                dh-exec,
                libbrotli-dev,
                libbz2-dev,
@@ -22,7 +22,7 @@ Build-Depends: debhelper (>= 11~),
                libxdmcp-dev,
                libxt-dev,
                publicsuffix
-Standards-Version: 4.2.1
+Standards-Version: 4.3.0
 Homepage: http://links.twibright.com/
 Vcs-Browser: https://salsa.debian.org/debian/links2
 Vcs-Git: https://salsa.debian.org/debian/links2.git

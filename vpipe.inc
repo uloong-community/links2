@@ -133,7 +133,7 @@ static int vpipe_close(int fd)
 	return close(fd);
 }
 
-static int vpipe_create(int *fd)
+static int vpipe_create(int fd[2])
 {
 	int rs;
 	struct virtual_pipe *desc;

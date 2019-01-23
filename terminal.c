@@ -595,7 +595,7 @@ struct terminal *init_gfx_term(void (*root_window)(struct window *, struct links
 		ptr = mem_alloc(sizeof(int) + len);
 		*ptr = len;
 		memcpy(ptr + 1, info, len);
-		ev.b = (long)ptr;
+		ev.b = (my_intptr_t)ptr;
 		root_window(win, &ev, 0);
 		mem_free(ptr);
 	}
@@ -904,7 +904,7 @@ static inline char_t utf8_hack(char_t c)
 			r = u2cp(c, 0, 1);				\
 			if (!(r && r[0] >= 32 && r[0] < 127 && !r[1])) r = cast_uchar "*";\
 			add_chr_to_str(&a, &l, r[0]);			\
-			if (cx + 1 < term->x)				\
+			if (term->x - cx > 1)				\
 				add_chr_to_str(&a, &l, 8);		\
 			else						\
 				SETPOS(cx, y);				\

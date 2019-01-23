@@ -498,7 +498,7 @@ skip_omp:
  * Automatically mem_frees the "in" and allocates "out". */
 /* We assume unsigned holds at least 32 bits */
 static void scale_gray_horizontal(unsigned char *in, int ix, int y,
-	unsigned char ** out, int ox)
+	unsigned char **out, int ox)
 {
 	unsigned *col_buf;
 	int total=ix*ox;
@@ -795,7 +795,7 @@ skip_omp:
  * Automatically allocates output and frees input.
  * We assume unsigned holds at least 32 bits */
 static void scale_gray_vertical(unsigned char *in, int x, int iy,
-	unsigned char ** out ,int oy)
+	unsigned char **out, int oy)
 {
 	unsigned *row_buf;
 	int total=iy*oy;
@@ -1332,7 +1332,7 @@ void agx_48_to_48(unsigned short *my_restrict dest,
 
 	for (;lenght;lenght--,src+=3,dest+=3)
 	{
-		a=*src;
+		a=src[0];
 		a*=inv_65535;
 		a=fd_pow(a,red_gamma);
 		dest[0]=(unsigned short)((a*65535)+(float_double)0.5);
@@ -1638,8 +1638,7 @@ static void dip_set_gamma(png_structp png_ptr, png_infop info_ptr)
  * is 34/255ink+(255-34)paper. No gamma is involved in this formula, as you can see.
  * The multiplications and additions take place in photon space.
  */
-static void load_char(unsigned char **dest, int *x, int *y,
-const unsigned char *png_data, int png_length)
+static void load_char(unsigned char **dest, int *x, int *y, const unsigned char *png_data, int png_length)
 {
 	png_structp png_ptr;
 	png_infop info_ptr;
@@ -1737,60 +1736,59 @@ const unsigned char *png_data, int png_length)
 
 /* Like load_char, but we dictate the y.
  */
-static void load_scaled_char(void **dest, int *x, int y,
-const unsigned char *png_data, int png_length, struct style *style)
+static void load_scaled_char(unsigned char **dest, int *x, int y, const unsigned char *png_data, int png_length, struct style *style)
 {
 	unsigned char *interm;
 	unsigned char *interm2;
-	unsigned char *i2ptr,*dptr;
+	unsigned char *i2ptr, *dptr;
 	int ix, iy, y0, x0, c;
-	float conv0, conv1,sharpness,contrast;
+	float conv0, conv1, sharpness,contrast;
 
-	load_char(&interm, &ix,&iy,png_data, png_length);
-	if (style->mono_space>=0)
-		*x=compute_width(style->mono_space, style->mono_height, y);
+	load_char(&interm, &ix, &iy, png_data, png_length);
+	if (style->mono_space >= 0)
+		*x = compute_width(style->mono_space, style->mono_height, y);
 	else
-		*x=compute_width(ix,iy,y);
-	if (display_optimize) *x*=3;
-	scale_gray(interm, ix,iy, (unsigned char **)dest, *x, y);
-	if (y>32||y<=0) return ; /* No convolution */
-	ix=*x+2; /* There is one-pixel border around */
-	iy=y+2;
+		*x = compute_width(ix, iy, y);
+	if (display_optimize) *x *= 3;
+	scale_gray(interm, ix, iy, dest, *x, y);
+	if (y > 32 || y <= 0) return; /* No convolution */
+	ix = *x + 2; /* There is one-pixel border around */
+	iy = y + 2;
 	if (ix && (unsigned)ix * (unsigned)iy / (unsigned)ix != (unsigned)iy) overalloc();
 	if ((unsigned)ix * (unsigned)iy > MAXINT) overalloc();
-	interm2=mem_alloc(ix*iy);
-	i2ptr=interm2+ix+1;
-	dptr=*dest;
-	memset(interm2,0,ix);
-	memset(interm2+(iy-1)*ix,0,ix);
-	for (y0=y;y0;y0--){
-		i2ptr[-1]=0;
-		memcpy(i2ptr,dptr,*x);
-		i2ptr[*x]=0;
-		i2ptr+=ix;
-		dptr+=*x;
+	interm2 = mem_alloc(ix * iy);
+	i2ptr = interm2 + ix + 1;
+	dptr = *dest;
+	memset(interm2, 0, ix);
+	memset(interm2 + (iy - 1) * ix, 0, ix);
+	for (y0 = y; y0; y0--) {
+		i2ptr[-1] = 0;
+		memcpy(i2ptr, dptr, *x);
+		i2ptr[*x] = 0;
+		i2ptr += ix;
+		dptr += *x;
 	}
-	i2ptr=interm2+ix+1;
-	dptr=*dest;
+	i2ptr = interm2 + ix + 1;
+	dptr = *dest;
 
 	/* Determine the sharpness and contrast */
-	sharpness=fancy_constants[2*y-2];
-	contrast=fancy_constants[2*y-1];
+	sharpness = fancy_constants[2 * y - 2];
+	contrast = fancy_constants[2 * y - 1];
 
 	/* Compute the matrix constants from contrast and sharpness */
-	conv0=(1+sharpness)*contrast;
-	conv1=(float)(-sharpness*(float)0.25*contrast);
+	conv0 = (1 + sharpness) * contrast;
+	conv1 = (float)(-sharpness * (float)0.25 * contrast);
 
-	for (y0=y;y0;y0--){
-		for (x0=*x;x0;x0--){
+	for (y0 = y; y0; y0--) {
+		for (x0 = *x; x0; x0--) {
 			/* Convolution */
-			c=(int)(((*i2ptr)*conv0)+i2ptr[-ix]*conv1+i2ptr[-1]*conv1+i2ptr[1]*conv1+i2ptr[ix]*conv1+(float)0.5);
-			if (c & ~255) c=c<0?0:255;
-			*dptr=(unsigned char)c;
+			c=(int)((*i2ptr * conv0) + i2ptr[-ix] * conv1 + i2ptr[-1] * conv1 + i2ptr[1] * conv1 + i2ptr[ix] * conv1 + (float)0.5);
+			if (c & ~255) c = c < 0 ? 0 : 255;
+			*dptr = (unsigned char)c;
 			dptr++;
 			i2ptr++;
 		}
-		i2ptr+=2;
+		i2ptr += 2;
 	}
 	mem_free(interm2);
 }
@@ -1801,69 +1799,65 @@ static struct font_cache_entry *locked_color_entry = NULL;
  */
 ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct style *style, struct letter *letter)
 {
-	struct font_cache_entry *found, *neww;
+	int found_x, found_y;
+	unsigned char *found_data;
+	struct font_cache_entry *neww;
 	unsigned short *primary_data;
 	unsigned short red, green, blue;
 	unsigned bytes_consumed;
 
-	found=mem_alloc(sizeof(*found));
-	found->bitmap.y=style->height;
-	load_scaled_char(&(found->bitmap.data),&(found->bitmap.x),
-		found->bitmap.y, letter->begin,
-		letter->length, style);
+	found_y = style->height;
+	load_scaled_char(&found_data, &found_x, found_y, letter->begin, letter->length, style);
 
-	neww=mem_alloc(sizeof(*neww));
+	neww = mem_alloc(sizeof(*neww));
 	locked_color_entry = neww;
-	neww->bitmap=found->bitmap;
-	neww->r0=style->r0;
-	neww->g0=style->g0;
-	neww->b0=style->b0;
-	neww->r1=style->r1;
-	neww->g1=style->g1;
-	neww->b1=style->b1;
-	neww->mono_space=style->mono_space;
-	neww->mono_height=style->mono_height;
+	neww->bitmap.x = found_x;
+	neww->bitmap.y = found_y;
+	neww->r0 = style->r0;
+	neww->g0 = style->g0;
+	neww->b0 = style->b0;
+	neww->r1 = style->r1;
+	neww->g1 = style->g1;
+	neww->b1 = style->b1;
+	neww->mono_space = style->mono_space;
+	neww->mono_height = style->mono_height;
 
 	if (neww->bitmap.x && (unsigned)neww->bitmap.x * (unsigned)neww->bitmap.y / (unsigned)neww->bitmap.x != (unsigned)neww->bitmap.y) overalloc();
 	if ((unsigned)neww->bitmap.x * (unsigned)neww->bitmap.y > MAXINT / 3 / sizeof(*primary_data)) overalloc();
-	primary_data=mem_alloc(3
-			*neww->bitmap.x*neww->bitmap.y*sizeof(*primary_data));
+	primary_data = mem_alloc(3 * neww->bitmap.x * neww->bitmap.y * sizeof(*primary_data));
 
 	/* We assume the gamma of HTML styles is in sRGB space */
-	round_color_sRGB_to_48(&red, &green, &blue,
-		((style->r0)<<16)|((style->g0)<<8)|(style->b0));
-	mix_two_colors(primary_data, found->bitmap.data,
-		found->bitmap.x*found->bitmap.y,
-		red,green,blue,
+	round_color_sRGB_to_48(&red, &green, &blue, (style->r0 << 16) | (style->g0 << 8) | style->b0);
+	mix_two_colors(primary_data, found_data,
+		found_x * found_y,
+		red, green, blue,
 		ags_8_to_16(style->r1, (float)((float)(user_gamma tcc_hack) / (float)sRGB_gamma)),
 		ags_8_to_16(style->g1, (float)((float)(user_gamma tcc_hack) / (float)sRGB_gamma)),
 		ags_8_to_16(style->b1, (float)((float)(user_gamma tcc_hack) / (float)sRGB_gamma))
 	);
-	if (display_optimize){
+	if (display_optimize) {
 		/* A correction for LCD */
-		neww->bitmap.x/=3;
-		decimate_3(&primary_data,neww->bitmap.x,neww->bitmap.y);
+		neww->bitmap.x /= 3;
+		decimate_3(&primary_data, neww->bitmap.x, neww->bitmap.y);
 	}
 	/* We have a buffer with photons */
-	if (drv->get_empty_bitmap(&(neww->bitmap)))
+	if (drv->get_empty_bitmap(&neww->bitmap))
 		goto skip_dither;
 	if (dither_letters)
-		dither(primary_data, &(neww->bitmap));
+		dither(primary_data, &neww->bitmap);
 	else
-		(*round_fn)(primary_data,&(neww->bitmap));
+		(*round_fn)(primary_data, &neww->bitmap);
 	skip_dither:
 	mem_free(primary_data);
-	drv->register_bitmap(&(neww->bitmap));
+	drv->register_bitmap(&neww->bitmap);
 
-	mem_free(found->bitmap.data);
-	mem_free(found);
+	mem_free(found_data);
 
-	bytes_consumed=neww->bitmap.x*neww->bitmap.y*(drv->depth&7);
+	bytes_consumed = neww->bitmap.x * neww->bitmap.y * (drv->depth&7);
 	/* Number of bytes per pixel in passed bitmaps */
-	bytes_consumed+=(int)sizeof(*neww);
-	bytes_consumed+=(int)sizeof(struct lru_entry);
-	lru_insert(&font_cache, neww, &(letter->color_list),
-		bytes_consumed);
+	bytes_consumed += (int)sizeof(*neww);
+	bytes_consumed += (int)sizeof(struct lru_entry);
+	lru_insert(&font_cache, neww, &letter->color_list, bytes_consumed);
 	return neww;
 }
 
@@ -1873,7 +1867,7 @@ static int destroy_font_cache_bottom(void)
 	bottom=lru_get_bottom(&font_cache);
 	if (!bottom) return 0;
 	if (bottom == locked_color_entry) return 0;
-	drv->unregister_bitmap(&(bottom->bitmap));
+	drv->unregister_bitmap(&bottom->bitmap);
 	mem_free(bottom);
 	lru_destroy_bottom(&font_cache);
 	return 1;
@@ -1922,6 +1916,11 @@ static inline int print_letter(struct graphics_device *device, int x, int y, str
 	found = lru_lookup(&font_cache, &templat, &letter->color_list);
 	if (!found) found = supply_color_cache_entry(style, letter);
 	else locked_color_entry = found;
+#if 0
+	drv->fill_area(device, x, y, x + found->bitmap.x, y + found->bitmap.y, drv->get_color(0xff0000));
+	if (drv->flush) drv->flush(device);
+	portable_sleep(1);
+#endif
 	drv->draw_bitmap(device, &found->bitmap, x, y);
 	xw = found->bitmap.x;
 	if (locked_color_entry != found) internal("bad letter lock");
@@ -1950,49 +1949,41 @@ static void get_underline_pos(int height, int *top, int *bottom)
 /* *width will be advanced by the width of the text */
 void g_print_text(struct graphics_device *device, int x, int y, struct style *style, unsigned char *text, int *width)
 {
-	int original_flags, top_underline, bottom_underline, original_width,
-		my_width;
+	int original_flags, top_underline, bottom_underline, original_width, my_width;
 	struct rect saved_clip;
 
-	if (y+style->height<=device->clip.y1||y>=device->clip.y2) goto o;
-	if (style->flags){
+	if (y + style->height <= device->clip.y1 || y >= device->clip.y2)
+		goto o;
+	if (style->flags) {
 		/* Underline */
-		if (!width){
-		       width=&my_width;
-		       *width=0;
+		if (!width) {
+		       width = &my_width;
+		       *width = 0;
 		}
-		original_flags=style->flags;
-		original_width=*width;
-		style->flags=0;
+		original_flags = style->flags;
+		original_width = *width;
+		style->flags = 0;
 		get_underline_pos(style->height, &top_underline, &bottom_underline);
-		restrict_clip_area(device, &saved_clip, 0, 0, device->size.x2, y+
-			top_underline);
+		restrict_clip_area(device, &saved_clip, 0, 0, device->size.x2, y + top_underline);
 		g_print_text(device, x, y, style, text, width);
 		set_clip_area(device, &saved_clip);
-		if (bottom_underline-top_underline==1){
+		if (bottom_underline - top_underline == 1) {
 			/* Line */
-			drv->draw_hline(device, x, y+top_underline,
-				safe_add(x,*width)-original_width,
-				style->underline_color);
-		}else{
+			drv->draw_hline(device, x, y + top_underline, safe_add(x, *width) - original_width, style->underline_color);
+		} else {
 			/* Area */
-			drv->fill_area(device, x, y+top_underline,
-					safe_add(x,*width)-original_width,
-					y+bottom_underline,
-					style->underline_color);
+			drv->fill_area(device, x, y + top_underline, safe_add(x, *width) - original_width, y + bottom_underline, style->underline_color);
 		}
-		if (bottom_underline<style->height){
+		if (bottom_underline < style->height) {
 			/* Do the bottom half only if the underline is above
 			 * the bottom of the letters.
 			 */
-			*width=original_width;
-			restrict_clip_area(device, &saved_clip, 0,
-				y+bottom_underline, device->size.x2,
-				device->size.y2);
+			*width = original_width;
+			restrict_clip_area(device, &saved_clip, 0, y + bottom_underline, device->size.x2, device->size.y2);
 			g_print_text(device, x, y, style, text, width);
 			set_clip_area(device, &saved_clip);
 		}
-		style->flags=original_flags;
+		style->flags = original_flags;
 		return;
 	}
 	while (*text) {
@@ -2018,18 +2009,20 @@ void g_print_text(struct graphics_device *device, int x, int y, struct style *st
 		if (u==0x82)u=' ';
 #endif
 		/* stare Mikulasovo patchovani, musim to opravit    -- Brain */
-		if (!u || u == 0xad) continue;
+		if (!u || u == 0xad)
+			continue;
 		if (u == 0x01 || u == 0xa0) u = ' ';
-		p=print_letter(device,x,y,style, u);
+		p = print_letter(device, x, y, style, u);
 		x += p;
 		if (width) {
 			*width = safe_add(*width, p);
 			continue;
 		}
-		if (x>=device->clip.x2) return;
+		if (x >= device->clip.x2)
+			return;
 	}
 	return;
-	o:
+o:
 	if (width) {
 		int qw = g_text_width(style, text);
 		*width = safe_add(*width, qw);
@@ -2147,6 +2140,16 @@ void update_aspect(void)
 {
 	aspect = (int)(65536 * bfu_aspect + 0.5);
 	destroy_font_cache();
+}
+
+void flush_bitmaps(int flush_font, int flush_images, int redraw_all)
+{
+	if (flush_font)
+		destroy_font_cache();
+	if (flush_images)
+		gamma_stamp++;
+	if (redraw_all)
+		cls_redraw_all_terminals();
 }
 
 my_uintptr_t fontcache_info(int type)
@@ -2355,7 +2358,7 @@ struct style *g_get_style(int fg, int bg, int size, unsigned char *font, int fla
 	if ((unsigned)n_fonts > MAXINT / sizeof(*st->table)) overalloc();
 	st->table=mem_alloc(sizeof(*st->table)*(n_fonts-1));
 	if(fill_style_table(st->table, font))
-		load_metric(&(st->mono_space), &(st->mono_height),' ',st->table);
+		load_metric(&st->mono_space, &st->mono_height, ' ', st->table);
 	else
 		st->mono_space=-1;
 	return st;
@@ -2376,8 +2379,10 @@ void g_free_style(struct style *st)
 
 tcount gamma_stamp = 1; /* stamp counter for gamma changes */
 
-long gamma_cache_color;
-int gamma_cache_rgb = -2;
+long gamma_cache_color_1;
+int gamma_cache_rgb_1;
+long gamma_cache_color_2;
+int gamma_cache_rgb_2;
 
 /* IEC 61966-2-1
  * Input gamma: sRGB space (directly from HTML, i. e. unrounded)
@@ -2386,45 +2391,43 @@ int gamma_cache_rgb = -2;
  * We assume unsigned short holds at least 16 bits. */
 long real_dip_get_color_sRGB(int rgb)
 {
-	unsigned short r,g,b;
-	int new_rgb;
+	unsigned short r, g, b;
+	int hacked_rgb, new_rgb;
 
-	rgb = hack_rgb(rgb);
+	hacked_rgb = hack_rgb(rgb);
 
-	round_color_sRGB_to_48(&r,&g,&b,rgb);
-	r=ags_16_to_8(r, (float)(1 / (float)(display_red_gamma tcc_hack)));
-	g=ags_16_to_8(g, (float)(1 / (float)(display_green_gamma tcc_hack)));
-	b=ags_16_to_8(b, (float)(1 / (float)(display_blue_gamma tcc_hack)));
-	new_rgb=b|(g<<8)|(r<<16);
-	gamma_cache_rgb = rgb;
+	round_color_sRGB_to_48(&r, &g, &b, hacked_rgb);
+	r = ags_16_to_8(r, (float)(1 / (float)(display_red_gamma tcc_hack)));
+	g = ags_16_to_8(g, (float)(1 / (float)(display_green_gamma tcc_hack)));
+	b = ags_16_to_8(b, (float)(1 / (float)(display_blue_gamma tcc_hack)));
+	new_rgb = b | (g << 8) | (r << 16);
+
+	gamma_cache_rgb_2 = gamma_cache_rgb_1;
+	gamma_cache_color_2 = gamma_cache_color_1;
+
+	gamma_cache_rgb_1 = rgb;
 	/* The get_color takes values with gamma of display_*_gamma */
-	return gamma_cache_color = drv->get_color(new_rgb);
+	return gamma_cache_color_1 = drv->get_color(new_rgb);
 }
 
 #include "links_ic.inc"
 
-/* ATTENTION!!! allocates using malloc. Due to braindead Xlib, which
- * frees it using free and thus it is not possible to use mem_alloc. */
 void get_links_icon(unsigned char **data, int *width, int *height, int *skip, int pad)
 {
 	struct bitmap b;
 	unsigned short *tmp1;
-	float g=(float)((float)(user_gamma tcc_hack) / (float)sRGB_gamma);
+	float g = (float)((float)(user_gamma tcc_hack) / (float)sRGB_gamma);
 
-	b.x=48;
-	b.y=48;
-	*width=b.x;
-	*height=b.y;
-	b.skip=b.x*(drv->depth&7);
+	b.x = 48;
+	b.y = 48;
+	*width = b.x;
+	*height = b.y;
+	b.skip = b.x * (drv->depth & 7);
 	while (b.skip % pad) b.skip++;
-	*skip=b.skip;
-	retry:
-	if (!(b.data=*data=malloc(b.skip*b.y))) {
-		out_of_memory(0, cast_uchar "icon malloc", b.skip*b.y);
-		goto retry;
-	}
-	tmp1=mem_alloc(6*b.y*b.x);
-	agx_24_to_48(tmp1,links_icon,b.x*b.y,g,g,g);
+	*skip = b.skip;
+	b.data = *data = mem_alloc(b.skip * b.y);
+	tmp1 = mem_alloc(6 * b.y * b.x);
+	agx_24_to_48(tmp1, links_icon, b.x * b.y, g, g, g);
 	(*round_fn)(tmp1, &b);
 	mem_free(tmp1);
 }

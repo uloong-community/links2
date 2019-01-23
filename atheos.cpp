@@ -626,6 +626,7 @@ struct graphics_driver atheos_driver = {
 	dummy_block,
 	dummy_unblock,
 	NULL,				/* set_palette */
+	NULL,				/* get_real_colors */
 	ath_set_title,
 	NULL,				/* exec */
 	NULL,				/* set_clipboard_text */

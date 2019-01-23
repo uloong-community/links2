@@ -934,14 +934,16 @@ typedef unsigned long uttime;
 typedef unsigned long tcount;
 #endif
 
+extern int page_size;
+
 #if defined(HAVE_GPM_H) && defined(HAVE_LIBGPM)
 #define USE_GPM
 #endif
 
 #if defined(OS2) && defined(HAVE_UMALLOC_H) && defined(HAVE__MSIZE) && defined(HAVE__UCREATE) && defined(HAVE__UOPEN) && defined(HAVE__UDEFAULT) && defined(HAVE_BEGINTHREAD)
 #define OS2_ADVANCED_HEAP
-void os2_virtual_free(void *ptr, size_t len);
-void *os2_virtual_alloc(size_t len);
+void *virtual_alloc(size_t len);
+void virtual_free(void *ptr, size_t len);
 void *os2_orig_malloc(size_t len);
 #define MEMORY_BIGALLOC
 extern unsigned long mem_bigalloc;
@@ -949,6 +951,15 @@ extern unsigned long blocks_bigalloc;
 #define MEMORY_REQUESTED
 extern unsigned long mem_requested;
 extern unsigned long blocks_requested;
+#endif
+
+#ifdef OPENVMS
+#define VMS_ADVANCED_HEAP
+void *virtual_alloc(size_t len);
+void virtual_free(void *ptr, size_t len);
+#define MEMORY_BIGALLOC
+extern unsigned long mem_bigalloc;
+extern unsigned long blocks_bigalloc;
 #endif
 
 struct terminal;
@@ -964,11 +975,11 @@ int get_system_env(void);
 int is_twterm(void);
 int is_screen(void);
 int is_xterm(void);
-int get_terminal_size(int, int *, int *);
-void handle_terminal_resize(int, void (*)(void));
-void unhandle_terminal_resize(int);
+void get_terminal_size(int *, int *);
+void handle_terminal_resize(void (*)(int, int), int *x, int *y);
+void unhandle_terminal_resize(void);
 void set_nonblock(int);
-int c_pipe(int *);
+int c_pipe(int [2]);
 int c_dup(int oh);
 int c_socket(int, int, int);
 int c_accept(int, struct sockaddr *, socklen_t *);
@@ -1015,6 +1026,7 @@ uttime get_absolute_time(void);
 void ignore_signals(void);
 void block_stdin(void);
 void unblock_stdin(void);
+void init_page_size(void);
 void init_os(void);
 void init_os_terminal(void);
 void get_path_to_exe(void);
@@ -1226,8 +1238,6 @@ struct fragment {
 	list_entry_last
 	unsigned char data[1];
 };
-
-extern int page_size;
 
 struct connection;
 
@@ -1455,7 +1465,7 @@ void load_url(unsigned char *, unsigned char *, struct status *, int, int, int, 
 void change_connection(struct status *, struct status *, int);
 void detach_connection(struct status *, off_t, int, int);
 void abort_all_connections(void);
-void abort_background_connections(void);
+int abort_background_connections(void);
 int is_entry_used(struct cache_entry *);
 void clear_connection_timeout(struct connection *);
 void set_connection_timeout(struct connection *);
@@ -1473,6 +1483,7 @@ void free_blacklist(void);
 #define BL_IGNORE_CERTIFICATE	0x040
 #define BL_IGNORE_DOWNGRADE	0x080
 #define BL_IGNORE_CIPHER	0x100
+#define BL_AVOID_INSECURE	0x200
 
 /* suffix.c */
 
@@ -1723,6 +1734,7 @@ void mms_func(struct session *, unsigned char *);
 #define KBD_FORWARD	-0x14b
 #define KBD_RELOAD	-0x14c
 #define KBD_BOOKMARKS	-0x14d
+#define KBD_SELECT	-0x14e
 
 #define KBD_ESCAPE_MENU(x)	((x) <= KBD_F1 && (x) > KBD_CTRL_C)
 
@@ -1744,7 +1756,9 @@ struct os2_key {
 	int x, y;
 };
 
+#if defined(OS2) || defined(DOS)
 extern struct os2_key os2xtd[256];
+#endif
 
 struct itrm;
 
@@ -1898,6 +1912,7 @@ struct graphics_driver {
 	int (*unblock)(struct graphics_device *dev);	/* reenable the terminal (return -1 if failed) */
 
 	void (*set_palette)(void);
+	unsigned short *(*get_real_colors)(void);
 
 	void (*set_title)(struct graphics_device *dev, unsigned char *title);
 		/* set window title. title is in utf-8 encoding -- you should recode it to device charset */
@@ -2111,7 +2126,7 @@ struct style {
 };
 
 struct font_cache_entry {
-	unsigned char r0,g0,b0,r1,g1,b1;
+	unsigned char r0, g0, b0, r1, g1, b1;
 	struct bitmap bitmap;
 	int mono_space, mono_height; /* if the letter was rendered for a
 	monospace font, then size of the space. Otherwise, mono_space
@@ -2160,6 +2175,7 @@ void mix_one_color_24(unsigned char *my_restrict dest, int length,
 void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
 	int ox, int oy);
 void update_aspect(void);
+void flush_bitmaps(int flush_font, int flush_images, int redraw_all);
 
 struct g_object;
 
@@ -2187,15 +2203,18 @@ struct style *g_clone_style(struct style *);
 
 extern tcount gamma_stamp;
 
-extern long gamma_cache_color;
-extern int gamma_cache_rgb;
+extern long gamma_cache_color_1;
+extern int gamma_cache_rgb_1;
+extern long gamma_cache_color_2;
+extern int gamma_cache_rgb_2;
 
-extern long real_dip_get_color_sRGB(int rgb);
+long real_dip_get_color_sRGB(int rgb);
 
 static inline long dip_get_color_sRGB(int rgb)
 {
-	if (rgb == gamma_cache_rgb) return gamma_cache_color;
-	else return real_dip_get_color_sRGB(rgb);
+	if (rgb == gamma_cache_rgb_1) return gamma_cache_color_1;
+	if (rgb == gamma_cache_rgb_2) return gamma_cache_color_2;
+	return real_dip_get_color_sRGB(rgb);
 }
 
 void init_dip(void);
@@ -2211,7 +2230,7 @@ void my_png_free(png_structp png_ptr, void *ptr);
 extern int slow_fpu;	/* -1 --- don't know, 0 --- no, 1 --- yes */
 
 /* Dithering functions (for blocks of pixels being dithered into bitmaps) */
-void dither (unsigned short *in, struct bitmap *out);
+void dither(unsigned short *in, struct bitmap *out);
 int *dither_start(unsigned short *in, struct bitmap *out);
 void dither_restart(unsigned short *in, struct bitmap *out, int *dregs);
 extern void (*round_fn)(unsigned short *my_restrict in, struct bitmap *out);
@@ -2507,7 +2526,7 @@ extern int terminal_pipe[2];
 extern int retval;
 
 extern unsigned char *path_to_exe;
-extern unsigned char **g_argv;
+extern char **g_argv;
 extern int g_argc;
 
 void sig_tstp(void *t);
@@ -2572,8 +2591,8 @@ void detach_object_connection(struct object_request *, off_t);
 
 extern my_uintptr_t decompressed_cache_size;
 
-int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned char **start, unsigned char **end, int *errp);
-int get_file(struct object_request *o, unsigned char **start, unsigned char **end);
+int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned char **start, size_t *len, int *errp);
+int get_file(struct object_request *o, unsigned char **start, size_t *len);
 void free_decompressed_data(struct cache_entry *e);
 void add_compress_methods(unsigned char **s, int *l);
 
@@ -3452,8 +3471,6 @@ struct session {
 
 struct dialog_data;
 
-int get_file(struct object_request *o, unsigned char **start, unsigned char **end);
-
 int f_is_finished(struct f_data *f);
 unsigned long formatted_info(int);
 void init_fcache(void);
@@ -3468,6 +3485,7 @@ unsigned char *decode_url(unsigned char *);
 struct session *get_download_ses(struct download *);
 unsigned char *subst_file(unsigned char *, unsigned char *, int);
 int are_there_downloads(void);
+unsigned char get_session_attribute(struct session *, int);
 unsigned char *translate_download_file(unsigned char *);
 void free_strerror_buf(void);
 int get_error_from_errno(int errn);
@@ -3707,7 +3725,7 @@ void js_downcall_vezmi_string(void *context, unsigned char *string);
 void jsint_execute_code(struct f_data_c *, unsigned char *, int, int, int, int, struct links_event *);
 void jsint_destroy(struct f_data_c *);
 void jsint_scan_script_tags(struct f_data_c *);
-int jsint_get_source(struct f_data_c *, unsigned char **, unsigned char **);
+int jsint_get_source(struct f_data_c *, unsigned char **, size_t *);
 
 /* bfu.c */
 
@@ -3986,6 +4004,7 @@ struct conv_table {
 };
 
 struct conv_table *get_translation_table(int, int);
+static inline int is_entity_terminator(unsigned char c) { return c <= ' ' || c == ';' || c == '&' || c == '/' || c == '?'; }
 int get_entity_number(unsigned char *st, int l);
 unsigned char *get_entity_string(unsigned char *, int, int);
 unsigned char *convert_string(struct conv_table *, unsigned char *, int, struct document_options *);
@@ -4081,6 +4100,7 @@ void open_in_new_window(struct terminal *, void *fn_, void *ses_);
 extern void (* const send_open_new_xterm_ptr)(struct terminal *, void *fn_, void *ses_);
 void destroy_fc(struct form_control *);
 void sort_links(struct f_data *);
+void free_format_text_cache_entry(struct form_state *fs);
 struct view_state *create_vs(void);
 void destroy_vs(struct view_state *);
 int dump_to_file(struct f_data *, int);
@@ -4218,7 +4238,7 @@ extern struct cached_image *global_cimg;
 /* Below are internal functions shared with imgcache.c, gif.c, and xbm.c */
 int header_dimensions_known(struct cached_image *cimg);
 void img_end(struct cached_image *cimg);
-void compute_background_8(unsigned char *rgb, struct cached_image *cimg);
+void compute_background_8(struct cached_image *cimg, unsigned char rgb[3]);
 void buffer_to_bitmap_incremental(struct cached_image *cimg
 	,unsigned char *buffer, int height, int yoff, int *dregs, int use_strip);
 
@@ -4672,7 +4692,7 @@ extern unsigned char ggr_display[MAX_STR_LEN];
 
 extern unsigned char default_target[MAX_STR_LEN];
 
-unsigned char *parse_options(int, unsigned char *[]);
+unsigned char *parse_options(int, char *[]);
 void init_home(void);
 unsigned char *read_config_file(unsigned char *);
 int write_to_config_file(unsigned char *, unsigned char *, int);

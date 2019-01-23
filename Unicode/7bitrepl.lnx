@@ -59,40 +59,40 @@ U+00bd: 1/2
 U+00be: 3/4
 U+00bf:?
 0x41	U+00c0-U+00c3
-U+00c4:A:
+U+00c4:A
 U+00c5:AA
 U+00c6:AE
-U+00c7:C,
+U+00c7:C
 0x45	U+00c8-U+00cb
 0x49	U+00cc-U+00cf
 U+00d0:D-
 0x4e	U+00d1
 0x4f	U+00d2-U+00d5
-U+00d6:O:
+U+00d6:O
 U+00d7:*
 U+00d8:O/
 0x55	U+00d9-U+00db
-U+00dc:U:
+U+00dc:U
 0x59	U+00dd
 U+00de:TH
 U+00df:ss
-U+00e0:`a
+U+00e0:a
 0x61	U+00e1-U+00e3
-U+00e4:a:
+U+00e4:a
 U+00e5:aa
 U+00e6:ae
-U+00e7:c,
+U+00e7:c
 0x65	U+00e8-U+00eb
-U+00ec:`i
+U+00ec:i
 0x69	U+00ed-U+00ef
 U+00f0:d-
 0x6e	U+00f1
 0x6f	U+00f2-U+00f5
-U+00f6:o:
+U+00f6:o
 U+00f7:-:
 U+00f8:o/
 0x75	U+00f9-U+00fb
-U+00fc:u:
+U+00fc:u
 0x79	U+00fd
 U+00fe:th
 0x79	U+00ff
@@ -243,6 +243,10 @@ U+0214:U!!
 U+0215:u!!
 U+0216:U)
 U+0217:u)
+U+0218:S
+U+0219:s
+U+021a:T
+U+021b:t
 
 # IPA symbols, from
 #   Linkname: FAQ: Representing IPA Phonetics in ASCII
@@ -1174,6 +1178,7 @@ U+1e96:h_
 U+1e97:t:
 U+1e98:w0
 U+1e99:y0
+U+1e9e:SS
 U+1ea0:A-.
 U+1ea1:a-.
 U+1ea2:A2
@@ -1774,6 +1779,8 @@ U+266f:#
 0x58	U+2713	U+2717	# check marks -> x
 U+2714:+
 U+2720:-X
+U+27e8:<
+U+27e9:>
 #  CJK area: 
 0x20	U+3000	# ideographic space
 U+3001:,_

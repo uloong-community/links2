@@ -3,7 +3,7 @@ Reviewed-By: Axel Beckert <abe@debian.org>
 
 --- a/os_dep.c
 +++ b/os_dep.c
-@@ -2940,7 +2940,7 @@
+@@ -2951,7 +2951,7 @@
  #ifdef OPENVMS
  		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
  #else

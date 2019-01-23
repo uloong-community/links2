@@ -2384,6 +2384,7 @@ struct graphics_driver svga_driver = {
 	vga_block, /* block */
 	vga_unblock, /* unblock */
 	vga_update_palette, /* set_palette */
+	NULL, /* get_real_colors */
 	NULL, /* set_title */
 	NULL, /* exec */
 	NULL, /* set_clipboard_text */

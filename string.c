@@ -153,10 +153,11 @@ void add_knum_to_str(unsigned char **s, int *l, off_t n)
 
 long strtolx(unsigned char *c, unsigned char **end)
 {
+	char *end_c;
 	long l;
-	if (c[0] == '0' && upcase(c[1]) == 'X' && c[2]) l = strtol(cast_const_char(c + 2), (char **)(void *)end, 16);
-	else l = strtol(cast_const_char c, (char **)(void *)end, 10);
-	if (!*end) return l;
+	if (c[0] == '0' && upcase(c[1]) == 'X' && c[2]) l = strtol(cast_const_char(c + 2), &end_c, 16);
+	else l = strtol(cast_const_char c, &end_c, 10);
+	*end = cast_uchar end_c;
 	if (upcase(**end) == 'K') {
 		(*end)++;
 		if (l < -MAXINT / 1024) return -MAXINT;
@@ -174,17 +175,20 @@ long strtolx(unsigned char *c, unsigned char **end)
 
 my_strtoll_t my_strtoll(unsigned char *string, unsigned char **end)
 {
+	char *end_c;
 	my_strtoll_t f;
 	errno = 0;
 #if defined(HAVE_STRTOLL)
-	f = strtoll(cast_const_char string, (char **)(void *)end, 10);
+	f = strtoll(cast_const_char string, &end_c, 10);
 #elif defined(HAVE_STRTOQ)
-	f = strtoq(cast_const_char string, (char **)(void *)end, 10);
+	f = strtoq(cast_const_char string, &end_c, 10);
 #elif defined(HAVE_STRTOIMAX)
-	f = strtoimax(cast_const_char string, (char **)(void *)end, 10);
+	f = strtoimax(cast_const_char string, &end_c, 10);
 #else
-	f = strtol(cast_const_char string, (char **)(void *)end, 10);
+	f = strtol(cast_const_char string, &end_c, 10);
 #endif
+	if (end)
+		*end = cast_uchar end_c;
 	if (f < 0 || errno) return -1;
 	return f;
 }

@@ -100,7 +100,7 @@ int be_bind(int s, struct sockaddr *sa, int sal)
 
 #define PIPE_RETRIES	10
 
-int be_pipe(int *fd)
+int be_pipe(int fd[2])
 {
 	int s1, s2, s3, l;
 	struct sockaddr_in sa1, sa2;
