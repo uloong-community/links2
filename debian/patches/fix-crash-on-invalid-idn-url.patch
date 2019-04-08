@@ -1,0 +1,20 @@
+Description: Fix a crash on invalid IDN URL
+ Example: http://test,ï.com/
+ .
+ Found by lsxvdqe@gmail.com.
+Origin: commit 9dc711da9b61431f83f863920583d4c9d3bea26d
+Author: Mikulas Patocka <mikulas@twibright.com>
+Date: Sat Mar 30 22:36:43 2019 +0100
+Bug-Debian: https://bugs.debian.org/926674
+
+--- a/url.c
++++ b/url.c
+@@ -1153,6 +1153,8 @@
+ 		url_enc = idn_encode_url(url_conv2, 0);
+ 	else
+ 		url_enc = idn_encode_host(url_conv2, (int)strlen(cast_const_char url_conv2), separator, 0);
++	if (!url_enc)
++		url_enc = stracpy(url_conv2), is_idn = 1;
+ 	mem_free(url_conv2);
+ 	if (!strcmp(cast_const_char url_enc, cast_const_char url)) {
+ 		if (is_idn && warn_idn) {
