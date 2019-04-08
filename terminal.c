@@ -841,9 +841,9 @@ static inline char_t utf8_hack(char_t c)
 {									\
 	add_to_str(&a, &l, cast_uchar "\033[");				\
 	add_num_to_str(&a, &l, (y) + 1 + term->top_margin);		\
-	add_to_str(&a, &l, cast_uchar ";");				\
+	add_chr_to_str(&a, &l, ';');					\
 	add_num_to_str(&a, &l, (x) + 1 + term->left_margin);		\
-	add_to_str(&a, &l, cast_uchar "H");				\
+	add_chr_to_str(&a, &l, 'H');					\
 	n_chars = 0;							\
 }
 
@@ -886,7 +886,7 @@ static inline char_t utf8_hack(char_t c)
 		} else if (getcompcode(attrib & 7) < getcompcode(attrib >> 3 & 7))\
 			add_to_str(&a, &l, cast_uchar ";7");		\
 		if (attrib & 0100) add_to_str(&a, &l, cast_uchar ";1");	\
-		add_to_str(&a, &l, cast_uchar "m");			\
+		add_chr_to_str(&a, &l, 'm');				\
 	}								\
 	if (c >= ' ' && c != 127 && (c != 155 ||			\
 	    (term_charset(term) != utf8_table && cp2u(155, term_charset(term)) != -1))) {\
@@ -992,9 +992,9 @@ static void redraw_screen(struct terminal *term)
 		term->lcy = term->cy;
 		add_to_str(&a, &l, cast_uchar "\033[");
 		add_num_to_str(&a, &l, term->cy + 1 + term->top_margin);
-		add_to_str(&a, &l, cast_uchar ";");
+		add_chr_to_str(&a, &l, ';');
 		add_num_to_str(&a, &l, term->cx + 1 + term->left_margin);
-		add_to_str(&a, &l, cast_uchar "H");
+		add_chr_to_str(&a, &l, 'H');
 	}
 	if (l && term->master) want_draw();
 #ifdef OPENVMS
@@ -1273,7 +1273,7 @@ static void unblock_terminal(void *term_)
 		term->dirty = 0;
 		/*redraw_terminal_cls(term);*/
 #ifdef G
-	} else {
+	} else if (drv->unblock) {
 		drv->unblock(term->dev);
 #endif
 	}
@@ -1325,7 +1325,7 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 			if (fg == 1) {
 				if (!F) block_itrm(term->fdin);
 #ifdef G
-				else if (drv->block(term->dev)) {
+				else if (drv->block && drv->block(term->dev)) {
 					mem_free(param);
 					if (*delet)
 						EINTRLOOP(rs, unlink(cast_const_char delet));
@@ -1338,7 +1338,7 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 				if (fg == 1) {
 					if (!F) unblock_itrm(term->fdin);
 #ifdef G
-					else drv->unblock(term->dev);
+					else if (drv->unblock) drv->unblock(term->dev);
 #endif
 				}
 				mem_free(param);

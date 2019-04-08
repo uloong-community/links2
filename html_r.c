@@ -169,7 +169,7 @@ static void clear_formatted(struct f_data *scr)
 void destroy_formatted(struct f_data *scr)
 {
 	if (scr->fd) {
-		internal("trying to free locked formatted data");
+		internal_error("trying to free locked formatted data");
 		return;
 	}
 	clear_formatted(scr);
@@ -220,7 +220,7 @@ int find_nearest_color(struct rgb *r, int l)
 	static int cache_init = 0;
 	int h;
 	if ((size_t)l > array_elements(palette_16_colors))
-		internal("invalid length %d", l);
+		internal_error("invalid length %d", l);
 	if (!cache_init) goto initialize;
 	back:
 	h = HASH_RGB(r, l);
@@ -293,7 +293,7 @@ static void xpand_line(struct part *p, int y, int x)
 	y = safe_add(y, p->yp);
 #ifdef DEBUG
 	if (y >= p->data->y) {
-		internal("line does not exist");
+		internal_error("line does not exist");
 		return;
 	}
 #endif
@@ -525,7 +525,7 @@ static int split_line(struct part *p)
 	if (safe_add(i, par_format.rightmargin) > p->x) p->x = i + par_format.rightmargin;
 	if (p->data) {
 #ifdef DEBUG
-		if (POS(i, p->cy).ch != ' ') internal("bad split: %c", (unsigned char)POS(i, p->cy).ch);
+		if (POS(i, p->cy).ch != ' ') internal_error("bad split: %c", (unsigned char)POS(i, p->cy).ch);
 #endif
 		move_chars(p, safe_add(i,1), p->cy, par_format.leftmargin, safe_add(p->cy,1));
 		del_chars(p, i, p->cy);
@@ -729,7 +729,7 @@ static void put_chars(void *p_, unsigned char *c, int l)
 		if (!p->data) goto x;
 		link = &p->data->links[p->data->nlinks - 1];
 		if (!p->data->nlinks) {
-			internal("no link");
+			internal_error("no link");
 			goto no_l;
 		}
 		goto set_link;
@@ -756,7 +756,7 @@ static void put_chars(void *p_, unsigned char *c, int l)
 				snzprint(s + 1, 62, p->link_num);
 				strcat(cast_char s, "]");
 			} else {
-				if (ff && (ff->type == FC_TEXT || ff->type == FC_PASSWORD || ff->type == FC_FILE || ff->type == FC_TEXTAREA)) {
+				if (ff && (ff->type == FC_TEXT || ff->type == FC_PASSWORD || ff->type == FC_FILE_UPLOAD || ff->type == FC_TEXTAREA)) {
 					strcpy(cast_char s, ">");
 				} else if (ff && (ff->type == FC_CHECKBOX || ff->type == FC_RADIO || ff->type == FC_SELECT)) {
 					strcpy(cast_char s, "");
@@ -787,7 +787,7 @@ static void put_chars(void *p_, unsigned char *c, int l)
 			link->where = stracpy(last_link);
 			link->target = stracpy(last_target);
 		} else {
-			link->type = last_form->type == FC_TEXT || last_form->type == FC_PASSWORD || last_form->type == FC_FILE ? L_FIELD : last_form->type == FC_TEXTAREA ? L_AREA : last_form->type == FC_CHECKBOX || last_form->type == FC_RADIO ? L_CHECKBOX : last_form->type == FC_SELECT ? L_SELECT : L_BUTTON;
+			link->type = last_form->type == FC_TEXT || last_form->type == FC_PASSWORD || last_form->type == FC_FILE_UPLOAD ? L_FIELD : last_form->type == FC_TEXTAREA ? L_AREA : last_form->type == FC_CHECKBOX || last_form->type == FC_RADIO ? L_CHECKBOX : last_form->type == FC_SELECT ? L_SELECT : L_BUTTON;
 			link->form = last_form;
 			link->target = stracpy(last_form->target);
 		}
@@ -899,7 +899,7 @@ struct frameset_desc *create_frameset(struct f_data *fda, struct frameset_param 
 	int i;
 	struct frameset_desc *fd;
 	if (!fp->x || !fp->y) {
-		internal("zero size of frameset");
+		internal_error("zero size of frameset");
 		return NULL;
 	}
 	if (fp->x && (unsigned)fp->x * (unsigned)fp->y / (unsigned)fp->x != (unsigned)fp->y) overalloc();
@@ -1013,7 +1013,7 @@ static void *html_special(void *p_, int c, ...)
 			break;
 		default:
 			va_end(l);
-			internal("html_special: unknown code %d", c);
+			internal_error("html_special: unknown code %d", c);
 	}
 	return NULL;
 }
@@ -1048,7 +1048,7 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 		if (p) return p;
 	}
 	if (ys < 0) {
-		internal("format_html_part: ys == %d", ys);
+		internal_error("format_html_part: ys == %d", ys);
 		return NULL;
 	}
 	if (data) {
@@ -1113,7 +1113,7 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	while (&html_top != e) {
 		kill_html_stack_item(&html_top);
 		if (!&html_top || (void *)&html_top == (void *)&html_stack) {
-			internal("html stack trashed");
+			internal_error("html stack trashed");
 			break;
 		}
 	}
@@ -1149,7 +1149,7 @@ static void push_base_format(unsigned char *url, struct document_options *opt, i
 {
 	struct html_element *e;
 	if (!list_empty(html_stack)) {
-		internal("something on html stack");
+		internal_error("something on html stack");
 		init_list(html_stack);
 	}
 	e = mem_calloc(sizeof(struct html_element));
@@ -1300,7 +1300,7 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 	screen->bg = get_attribute(fg_col, bg_col);
 	kill_html_stack_item(&html_top);
 	if (!list_empty(html_stack)) {
-		internal("html stack not empty after operation");
+		internal_error("html stack not empty after operation");
 		init_list(html_stack);
 	}
 	sort_links(screen);
@@ -1310,10 +1310,6 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 
 int compare_opt(struct document_options *o1, struct document_options *o2)
 {
-#ifdef G
-	double kdo_si_hraje_nezlobi____a_nebo_to_je_PerM=o1->bfu_aspect-o2->bfu_aspect;
-#endif
-
 	if (o1->xw == o2->xw &&
 	    o1->yw == o2->yw &&
 	    o1->xp == o2->xp &&
@@ -1339,13 +1335,10 @@ int compare_opt(struct document_options *o1, struct document_options *o2)
 	    o1->display_images == o2->display_images &&
 	    o1->image_scale == o2->image_scale &&
 	    o1->porn_enable == o2->porn_enable &&
+	    o1->gamma_stamp == o2->gamma_stamp &&
 	    !memcmp(&o1->default_fg, &o2->default_fg, sizeof(struct rgb)) &&
 	    !memcmp(&o1->default_bg, &o2->default_bg, sizeof(struct rgb)) &&
 	    !memcmp(&o1->default_link, &o2->default_link, sizeof(struct rgb)) &&
-#ifdef G
-	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM<=0.000001 &&
-	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM>=-0.000001 &&
-#endif
 	    ((o1->framename && o2->framename && !casestrcmp(o1->framename, o2->framename)) || (!o1->framename && !o2->framename))) return 0;
 	return 1;
 }
@@ -1522,7 +1515,7 @@ int get_search_data(struct f_data *f)
 		f->search_chr = NULL;
 		return -1;
 	}
-	if (get_srch(f)) internal("get_search_data: get_srch should not fail second time");
+	if (get_srch(f)) internal_error("get_search_data: get_srch should not fail second time");
 	while (n_chr && f->search_chr[n_chr - 1] == ' ') n_chr--;
 	f->nsearch_chr = n_chr;
 	f->nsearch_pos = n_pos;

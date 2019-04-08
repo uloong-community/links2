@@ -365,7 +365,7 @@ unsigned char *ath_init_driver(unsigned char *param, unsigned char *display)
 			atheos_driver.depth = 0x7a;
 			break;
 		default:
-			internal("unknown depth");
+			internal_error("unknown depth");
 	}
 	return NULL;
 }
@@ -623,8 +623,8 @@ struct graphics_driver atheos_driver = {
 	ath_scroll,
 	ath_set_clip_area,
 	ath_flush,
-	dummy_block,
-	dummy_unblock,
+	NULL,				/* block */
+	NULL,				/* unblock */
 	NULL,				/* set_palette */
 	NULL,				/* get_real_colors */
 	ath_set_title,

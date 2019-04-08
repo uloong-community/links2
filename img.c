@@ -122,7 +122,7 @@ void img_destruct_cached_image(struct cached_image *cimg)
 #ifdef DEBUG
 		default:
 		fprintf(stderr, "img_destruct_cached_image: state=%d\n", cimg->state);
-		internal("Invalid state in struct cached_image");
+		internal_error("Invalid state in struct cached_image");
 #endif /* #ifdef DEBUG */
 	}
 	mem_free(cimg->url);
@@ -228,7 +228,7 @@ int header_dimensions_known(struct cached_image *cimg)
 #ifdef DEBUG
 	if ((cimg->state^8)&13){
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("Invalid state in header_dimensions_known");
+		internal_error("Invalid state in header_dimensions_known");
 	}
 #endif /* #ifdef DEBUG */
 	if (cimg->width<1||cimg->height<1){
@@ -314,7 +314,7 @@ int header_dimensions_known(struct cached_image *cimg)
 #ifdef DEBUG
 		if (cimg->height<=0){
 			fprintf(stderr,"cimg->height=%d\n",cimg->height);
-			internal("Invalid cimg->height in strip_optimized section of\
+			internal_error("Invalid cimg->height in strip_optimized section of\
  header_dimensions_known");
 		}
 #endif /* #ifdef DEBUG */
@@ -398,7 +398,7 @@ static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *ci
 #ifdef DEBUG
 	if (cimg->state != 12 && cimg->state != 14){
 		fprintf(stderr, "cimg->state=%d\n", cimg->state);
-		internal("invalid state in buffer_to_16");
+		internal_error("invalid state in buffer_to_16");
 	}
 #endif /* #ifdef DEBUG */
 	switch (cimg->buffer_bytes_per_pixel) {
@@ -443,7 +443,7 @@ static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *ci
 			if (cimg->gamma_table) {
 				agx_and_uc_64_to_48_table(tmp, (unsigned short *)buffer, cimg->width * height, cimg->gamma_table, red, green, blue);
 			} else {
-				agx_and_uc_64_to_48(tmp ,(unsigned short*)buffer,cimg->width * height,
+				agx_and_uc_64_to_48(tmp, (unsigned short *)buffer, cimg->width * height,
 					(float)((float)(user_gamma tcc_hack) / cimg->red_gamma),
 					(float)((float)(user_gamma tcc_hack) / cimg->green_gamma),
 					(float)((float)(user_gamma tcc_hack) / cimg->blue_gamma),
@@ -453,7 +453,7 @@ static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *ci
 
 #ifdef DEBUG
 		default:
-			internal("buffer_to_16: unknown mem organization");
+			internal_error("buffer_to_16: unknown mem organization");
 #endif /* #ifdef DEBUG */
 
 	}
@@ -487,16 +487,16 @@ void buffer_to_bitmap_incremental(struct cached_image *cimg
 #ifdef DEBUG
 	if (cimg->state!=12&&cimg->state!=14){
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("Invalid state in buffer_to_bitmap_incremental\n");
+		internal_error("Invalid state in buffer_to_bitmap_incremental\n");
 	}
 	if (height<1){
 		fprintf(stderr,"height=%d\n",height);
-		internal("Invalid height in buffer_to_bitmap_incremental\n");
+		internal_error("Invalid height in buffer_to_bitmap_incremental\n");
 	}
 	if (cimg->width<1||cimg->height<1){
 		fprintf(stderr,"cimg->width=%d, cimg->height=%d\n",cimg->width,
 				cimg->height);
-		internal("Invalid cimg->width x cimg->height in\
+		internal_error("Invalid cimg->width x cimg->height in\
 buffer_to_bitmap_incremental");
 	}
 #endif /* #ifdef DEBUG */
@@ -558,13 +558,13 @@ static void buffer_to_bitmap(struct cached_image *cimg)
 #ifdef DEBUG
 	if(cimg->state!=12&&cimg->state!=14){
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("buffer_to_bitmap called in invalid state");
+		internal_error("buffer_to_bitmap called in invalid state");
 	}
-	if (cimg->strip_optimized) internal("strip_optimized in buffer_to_bitmap");
+	if (cimg->strip_optimized) internal_error("strip_optimized in buffer_to_bitmap");
 	if (cimg->width<1||cimg->height<1){
 		fprintf(stderr,"cimg->width=%d, cimg->height=%d\n",cimg->width,
 				cimg->height);
-		internal("Invalid cimg->width x cimg->height in\
+		internal_error("Invalid cimg->width x cimg->height in\
 buffer_to_bitmap");
 	}
 #endif /* #ifdef DEBUG */
@@ -593,7 +593,7 @@ buffer_to_bitmap");
 		/* Scale the image to said size */
 #ifdef DEBUG
 		if (ox<=0||oy<=0){
-			internal("ox or oy <=0 before resampling image");
+			internal_error("ox or oy <=0 before resampling image");
 		}
 #endif /* #ifdef DEBUG */
 		if (tmp && (ix!=ox || iy!=oy)) {
@@ -679,7 +679,7 @@ void img_end(struct cached_image *cimg)
 #ifdef DEBUG
 		default:
 		fprintf(stderr,"state=%d\n",cimg->state);
-		internal("Invalid state encountered in end");
+		internal_error("Invalid state encountered in end");
 #endif /* #ifdef DEBUG */
 	}
 	cimg->state|=1;
@@ -736,7 +736,7 @@ static void r3l0ad(struct cached_image *cimg, struct g_object_image *goi)
 #ifdef DEBUG
 		default:
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("Invalid state in r3l0ad()");
+		internal_error("Invalid state in r3l0ad()");
 #endif /* #ifdef DEBUG */
 	}
 	cimg->state&=2;
@@ -756,7 +756,7 @@ static void type(struct cached_image *cimg, unsigned char *content_type, unsigne
 #ifdef DEBUG
 	if (cimg->state!=0&&cimg->state!=2){
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("Invalid state encountered in type()");
+		internal_error("Invalid state encountered in type()");
 	}
 #endif /* #ifdef DEBUG */
 #ifdef HAVE_JPEG
@@ -844,10 +844,10 @@ static int img_process_download(struct g_object_image *goi, struct f_data_c *fda
 	int chopped=0;
 
 #ifdef DEBUG
-	if (!goi->af) internal("NULL goi->af in process_download\n");
+	if (!goi->af) internal_error("NULL goi->af in process_download\n");
 	if (cimg->state>=16){ /* Negative don't occur because it's unsigned char */
 		fprintf(stderr,"cimg->state=%d\n",cimg->state);
-		internal("Invalid cimg->state in img_process_download\n");
+		internal_error("Invalid cimg->state in img_process_download\n");
 	}
 #endif /* #ifdef DEBUG */
 	if (!goi->af->rq) return 0;
@@ -918,7 +918,7 @@ static int img_process_download(struct g_object_image *goi, struct f_data_c *fda
 #ifdef DEBUG
 		default:
 			fprintf(stderr,"cimg->image_type=%d\n",cimg->state);
-			internal("Invalid image_type encountered when processing data in\
+			internal_error("Invalid image_type encountered when processing data in\
 img_process_download.\n");
 #endif /* #ifdef DEBUG */
 		}
@@ -977,7 +977,7 @@ int get_foreground(int rgb)
 static void draw_frame_mark(struct graphics_device *dev, int x, int y, int xw, int yw, long bg, long fg, int broken)
 {
 #ifdef DEBUG
-	if (xw<1||yw<1) internal("zero dimension in draw_frame_mark");
+	if (xw<1||yw<1) internal_error("zero dimension in draw_frame_mark");
 #endif /* #ifdef DEBUG */
 	if (broken == 1){
 		/* Draw between ( 0 and 1/4 ) and ( 3/4 and 1 ) of each
@@ -1061,7 +1061,7 @@ static void draw_picture(struct f_data_c *fdatac, struct g_object_image *goi, in
 #ifdef DEBUG
 	if (goi->cimg->state < 12 || goi->cimg->state >= 16) {
 		fprintf(stderr, "cimg->state=%d\n", cimg->state);
-		internal("Invalid cimg->state in draw_picture");
+		internal_error("Invalid cimg->state in draw_picture");
 	}
 #endif /* #ifdef DEBUG */
 	if (!(cimg->state & 1)) {
@@ -1071,7 +1071,7 @@ static void draw_picture(struct f_data_c *fdatac, struct g_object_image *goi, in
 #ifdef DEBUG
 	else if (!cimg->bmp_used) {
 		fprintf(stderr, "cimg->state=%d\n", cimg->state);
-		internal("Nonexistent bitmap in said cimg->state in draw_picture");
+		internal_error("Nonexistent bitmap in said cimg->state in draw_picture");
 	}
 #endif /* #ifdef DEBUG */
 	restrict_clip_area(dev, &saved, x, y, x + goi->goti.go.xw, y + goi->goti.go.yw);
@@ -1093,7 +1093,7 @@ static void update_bitmap(struct cached_image *cimg)
 #ifdef DEBUG
 	if (cimg->state < 12 || cimg->state >= 16) {
 		fprintf(stderr, "cimg->state=%d\n", cimg->state);
-		internal("Invalid state in update_bitmap");
+		internal_error("Invalid state in update_bitmap");
 	}
 #endif /* #ifdef DEBUG */
 	if (!(cimg->state & 1) && !cimg->strip_optimized && cimg->rows_added)
@@ -1135,7 +1135,7 @@ static void img_draw_image(struct f_data_c *fdatac, struct g_object *goi_, int x
 	} else {
 #ifdef DEBUG
 		if (cimg->state >= 16)
-			internal("Invalid state in img_draw_image: %d", cimg->state);
+			internal_error("Invalid state in img_draw_image: %d", cimg->state);
 #endif
 		update_bitmap(cimg);
 		draw_picture(fdatac, goi, x, y);
@@ -1169,7 +1169,7 @@ static void find_or_make_cached_image(struct g_object_image *image, unsigned cha
 		cimg->background_color = image->background;
 #ifdef DEBUG
 		if (!url)
-			internal ("NULL url as argument of\
+			internal_error("NULL url as argument of\
 find_or_make_cached_image");
 #endif /* #ifdef DEBUG */
 		cimg->scale = scale;

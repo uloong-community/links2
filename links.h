@@ -200,6 +200,10 @@
 #include <utime.h>
 #endif
 
+#ifdef HAVE_LOCALE_H
+#include <locale.h>
+#endif
+
 #ifdef HAVE_SSL
 
 #ifdef HAVE_OPENSSL
@@ -316,8 +320,8 @@ __cdecl
 strtoq(const char *, char **, int);
 #endif
 
-#define stringify_internal(arg)	#arg
-#define stringify(arg)		stringify_internal(arg)
+#define stringify_internal_error(arg)	#arg
+#define stringify(arg)		stringify_internal_error(arg)
 
 #define array_elements(a)	(sizeof(a) / sizeof(*a))
 
@@ -552,8 +556,8 @@ extern int F;
 
 #if defined(DEBUG)
 #if defined(G)
-#define NO_GFX	do {if (F) internal("call to text-only function");} while (0)
-#define NO_TXT	do {if (!F) internal("call to graphics-only function");} while (0)
+#define NO_GFX	do {if (F) internal_error("call to text-only function");} while (0)
+#define NO_TXT	do {if (!F) internal_error("call to graphics-only function");} while (0)
 #else
 #define NO_GFX	do {} while (0)
 #define NO_TXT	this_should_not_be_compiled
@@ -620,8 +624,7 @@ void int_error(char *, ...) PRINTF_FORMAT(1, 2)
 extern int errline;
 extern unsigned char *errfile;
 
-#define internal_ errfile = cast_uchar __FILE__, errline = __LINE__, int_error
-#define internal internal_
+#define internal_error errfile = cast_uchar __FILE__, errline = __LINE__, int_error
 #define debug errfile = cast_uchar __FILE__, errline = __LINE__, debug_msg
 
 void fatal_tty_exit(void);
@@ -1225,6 +1228,7 @@ struct cache_entry {
 	unsigned char *ip_address;
 #ifdef HAVE_SSL
 	unsigned char *ssl_info;
+	unsigned char *ssl_authority;
 #endif
 	list_entry_last
 	unsigned char url[1];
@@ -1266,6 +1270,7 @@ typedef struct {
 	tcount bytes_written;
 	int session_set;
 	int session_retrieved;
+	unsigned char *ca;
 } links_ssl;
 #endif
 
@@ -1307,6 +1312,7 @@ struct connection {
 	void *dnsquery;
 	pid_t pid;
 	int tries;
+	int keepalive;
 	tcount netcfg_stamp;
 	struct list_head statuss;
 	void *info;
@@ -1374,25 +1380,24 @@ extern struct list_head keepalive_connections;
 
 #define S__OK			(-2000000000)
 #define S_INTERRUPTED		(-2000000001)
-#define S_EXCEPT		(-2000000002)
-#define S_INTERNAL		(-2000000003)
-#define S_OUT_OF_MEM		(-2000000004)
-#define S_NO_DNS		(-2000000005)
-#define S_NO_PROXY_DNS		(-2000000006)
-#define S_CANT_WRITE		(-2000000007)
-#define S_CANT_READ		(-2000000008)
-#define S_MODIFIED		(-2000000009)
-#define S_BAD_URL		(-2000000010)
-#define S_BAD_PROXY		(-2000000011)
-#define S_TIMEOUT		(-2000000012)
-#define S_RESTART		(-2000000013)
-#define S_STATE			(-2000000014)
-#define S_CYCLIC_REDIRECT	(-2000000015)
-#define S_LARGE_FILE		(-2000000016)
-#define S_BLOCKED_URL		(-2000000017)
-#define S_SMB_NOT_ALLOWED	(-2000000018)
-#define S_FILE_NOT_ALLOWED	(-2000000019)
-#define S_NO_PROXY		(-2000000020)
+#define S_INTERNAL		(-2000000002)
+#define S_OUT_OF_MEM		(-2000000003)
+#define S_NO_DNS		(-2000000004)
+#define S_NO_PROXY_DNS		(-2000000005)
+#define S_CANT_WRITE		(-2000000006)
+#define S_CANT_READ		(-2000000007)
+#define S_MODIFIED		(-2000000008)
+#define S_BAD_URL		(-2000000009)
+#define S_BAD_PROXY		(-2000000010)
+#define S_TIMEOUT		(-2000000011)
+#define S_RESTART		(-2000000012)
+#define S_STATE			(-2000000013)
+#define S_CYCLIC_REDIRECT	(-2000000014)
+#define S_LARGE_FILE		(-2000000015)
+#define S_BLOCKED_URL		(-2000000016)
+#define S_SMB_NOT_ALLOWED	(-2000000017)
+#define S_FILE_NOT_ALLOWED	(-2000000018)
+#define S_NO_PROXY		(-2000000019)
 
 #define S_HTTP_ERROR		(-2000000100)
 #define S_HTTP_100		(-2000000101)
@@ -1469,6 +1474,7 @@ int abort_background_connections(void);
 int is_entry_used(struct cache_entry *);
 void clear_connection_timeout(struct connection *);
 void set_connection_timeout(struct connection *);
+void set_connection_timeout_keepal(struct connection *);
 void add_blacklist_entry(unsigned char *, int);
 void del_blacklist_entry(unsigned char *, int);
 int get_blacklist_flags(unsigned char *);
@@ -2015,9 +2021,6 @@ void shutdown_graphics(void);
 void update_driver_param(void);
 int g_kbd_codepage(struct graphics_driver *drv);
 
-int dummy_block(struct graphics_device *);
-int dummy_unblock(struct graphics_device *);
-
 extern struct graphics_device **virtual_devices;
 extern int n_virtual_devices;
 extern struct graphics_device *current_virtual_device;
@@ -2092,18 +2095,17 @@ struct letter {
 	int code; /* Unicode code of the character */
 	short xsize; /* x size of the PNG image */
 	short ysize; /* y size of the PNG image */
-	struct lru_entry* color_list;
+	struct lru_entry *color_list;
 };
 
 struct font {
-	unsigned char *family;
-	unsigned char *weight;
-	unsigned char *slant;
-	unsigned char *adstyl;
-	unsigned char *spacing;
 	int begin; /* Begin in the letter stream */
 	int length; /* Length in the letter stream */
 };
+
+#ifdef HAVE_FREETYPE
+struct freetype_face;
+#endif
 
 struct style {
 	int refcount;
@@ -2111,26 +2113,31 @@ struct style {
 	/* ?0 are background, ?1 foreground.
 	 * These are unrounded 8-bit sRGB space
 	 */
+	unsigned char flags; /* non-zero means underline */
 	int height;
-	int flags; /* non-zero means underline */
 	long underline_color; /* Valid only if flags are nonzero */
-	int *table; /* First is refcount, then n_fonts entries. Total
-		     * size is n_fonts+1 integers.
-		     */
 	int mono_space; /* -1 if the font is not monospaced
 			 * width of the space otherwise
 			 */
 	int mono_height; /* Height of the space if mono_space is >=0
 			  * undefined otherwise
 			  */
+#ifdef HAVE_FREETYPE
+	struct freetype_face *ft_face;
+#endif
 };
 
 struct font_cache_entry {
 	unsigned char r0, g0, b0, r1, g1, b1;
-	struct bitmap bitmap;
+	unsigned char flags;
+	int char_number;
 	int mono_space, mono_height; /* if the letter was rendered for a
 	monospace font, then size of the space. Otherwise, mono_space
 	is -1 and mono_height is undefined. */
+#ifdef HAVE_FREETYPE
+	unsigned char *font;
+#endif
+	struct bitmap bitmap;
 };
 
 
@@ -2194,9 +2201,19 @@ int g_wrap_text(struct wrap_struct *);
 
 int hack_rgb(int rgb);
 
-#define FF_UNDERLINE	1
+#define FF_BOLD		1
+#define FF_MONOSPACED	2
+#define FF_ITALIC	4
+#define FF_UNDERLINE	8
 
-struct style *g_get_style(int fg, int bg, int size, unsigned char *font, int fflags);
+#ifndef USE_ITALIC
+#define FF_SHAPES	4
+#else
+#define FF_SHAPES	8
+#endif
+
+struct style *g_get_style_font(int fg, int bg, int size, int fflags, unsigned char *font);
+struct style *g_get_style(int fg, int bg, int size, int fflags);
 struct style *g_invert_style(struct style *);
 void g_free_style(struct style *style0);
 struct style *g_clone_style(struct style *);
@@ -2244,6 +2261,53 @@ void q_palette(unsigned size, unsigned color, unsigned scale, unsigned rgb[3]);
 double rgb_distance(int r1, int g1, int b1, int r2, int g2, int b2);
 
 void free_dither(void);
+
+/* freetype.c */
+
+#ifdef HAVE_FREETYPE
+
+struct freetype_face *freetype_flags_to_face(int fflags);
+
+#define sizeof_freetype_cache	1024
+extern struct lru_entry **freetype_cache;
+
+int freetype_load_metric_cached(struct style *st, int char_number, int *xp, int y);
+int freetype_type_character(struct style *st, int char_number, unsigned char **dest, int *x, int y);
+
+struct freetype_face *freetype_get_font(unsigned char *path);
+void freetype_free_font(struct freetype_face *face);
+unsigned char *freetype_get_allocated_font_name(struct style *st);
+
+void freetype_reload(void);
+void freetype_init(void);
+void freetype_done(void);
+
+void add_freetype_version(unsigned char **s, int *l);
+
+/* fontconf.c */
+
+struct list_of_fonts {
+	unsigned char *name;
+	unsigned char *file;
+};
+
+void fontconfig_list_fonts(struct list_of_fonts **fonts, int *n_fonts, int monospaced);
+void fontconfig_free_fonts(struct list_of_fonts *fonts);
+void wait_for_fontconfig(void);
+void fontconfig_init(void);
+
+void add_fontconfig_version(unsigned char **s, int *l);
+
+#else
+
+static inline void freetype_reload(void) { }
+static inline void freetype_init(void) { }
+static inline void freetype_done(void) { }
+
+static inline void fontconfig_init(void) { }
+static inline void fontconfig_done(void) { }
+
+#endif
 
 #endif
 
@@ -2487,9 +2551,10 @@ int get_default_charset(void);
 int get_commandline_charset(void);
 unsigned char *get_text_translation(unsigned char *, struct terminal *term);
 unsigned char *get_english_translation(unsigned char *);
-void set_language(int);
 int n_languages(void);
 unsigned char *language_name(int);
+void set_language(int);
+unsigned char *strerror_alloc(int err, struct terminal *term);
 
 #define TEXT_(x) (dummyarray + x) /* TEXT causes name clash on windows */
 
@@ -2641,7 +2706,7 @@ struct form {
 
 #define FC_TEXT		1
 #define FC_PASSWORD	2
-#define FC_FILE		3
+#define FC_FILE_UPLOAD	3
 #define FC_TEXTAREA	4
 #define FC_CHECKBOX	5
 #define FC_RADIO	6
@@ -2814,7 +2879,7 @@ struct document_options {
 	int display_images;
 	int image_scale;
 	int porn_enable;
-	double bfu_aspect; /* 0.1 to 10.0, 1.0 default. >1 makes circle wider */
+	tcount gamma_stamp;
 	int real_cp;	/* codepage of document. Does not really belong here. Must not be compared. Used only in get_attr_val */
 };
 
@@ -3473,6 +3538,7 @@ struct dialog_data;
 
 int f_is_finished(struct f_data *f);
 unsigned long formatted_info(int);
+int shrink_format_cache(int u);
 void init_fcache(void);
 void html_interpret_recursive(struct f_data_c *);
 void fd_loaded(struct object_request *, void *);
@@ -3489,7 +3555,7 @@ unsigned char get_session_attribute(struct session *, int);
 unsigned char *translate_download_file(unsigned char *);
 void free_strerror_buf(void);
 int get_error_from_errno(int errn);
-unsigned char *get_err_msg(int);
+unsigned char *get_err_msg(int, struct terminal *);
 void change_screen_status(struct session *);
 void print_screen_status(struct session *);
 void print_progress(struct session *, unsigned char *);
@@ -3747,6 +3813,8 @@ void shutdown_bfu(void);
 #define DIALOG_LB	gf_val(DIALOG_LEFT_BORDER + DIALOG_LEFT_INNER_BORDER + 1, G_DIALOG_LEFT_BORDER + G_DIALOG_VLINE_SPACE + 1 + G_DIALOG_LEFT_INNER_BORDER)
 #define DIALOG_TB	gf_val(DIALOG_TOP_BORDER + DIALOG_TOP_INNER_BORDER + 1, G_DIALOG_TOP_BORDER + G_DIALOG_HLINE_SPACE + 1 + G_DIALOG_TOP_INNER_BORDER)
 
+#define LL		gf_val(1, G_BFU_FONT_SIZE)
+
 extern unsigned char m_bar;
 
 #define M_BAR	(&m_bar)
@@ -3760,6 +3828,14 @@ struct menu_item {
 	int in_m;
 	int free_i;
 };
+
+#define MENU_FREE_ITEMS		1
+#define MENU_FREE_TEXT		2
+#define MENU_FREE_RTEXT		4
+#define MENU_FREE_HOTKEY	8
+#define MENU_FONT_LIST		32
+#define MENU_FONT_LIST_BOLD	64
+#define MENU_FONT_LIST_MONO	128
 
 struct menu {
 	int selected;
@@ -4145,10 +4221,6 @@ unsigned char *print_js_event_spec(struct js_event_spec *);
 #ifdef G
 extern struct letter letter_data[];
 extern struct font font_table[];
-extern int n_fonts; /* Number of fonts. font number 0 is system_font (it's
-		     * images are in system_font/ directory) and is used
-		     * for special purpose.
-		     */
 #endif
 
 /* gif.c */
@@ -4192,18 +4264,12 @@ void add_tiff_version(unsigned char **s, int *l);
 
 #if defined(G) && defined(HAVE_SVG)
 
-void spawn_font_thread(void);
-
 void svg_start(struct cached_image *cimg);
 void svg_restart(struct cached_image *cimg, unsigned char *data, int length);
 void svg_finish(struct cached_image *cimg);
 void svg_destroy_decoder(struct cached_image *cimg);
 
 void add_svg_version(unsigned char **s, int *l);
-
-#else
-
-#define spawn_font_thread()	do { } while (0)
 
 #endif
 
@@ -4859,6 +4925,19 @@ extern int dither_letters;
 extern int dither_images;
 extern int gamma_bits;
 extern int overwrite_instead_of_scroll;
+
+extern unsigned char font_file[MAX_STR_LEN];
+extern unsigned char font_file_b[MAX_STR_LEN];
+extern unsigned char font_file_m[MAX_STR_LEN];
+extern unsigned char font_file_m_b[MAX_STR_LEN];
+
+#ifdef USE_ITALIC
+extern unsigned char font_file_i[MAX_STR_LEN];
+extern unsigned char font_file_i_b[MAX_STR_LEN];
+extern unsigned char font_file_i_m[MAX_STR_LEN];
+extern unsigned char font_file_i_m_b[MAX_STR_LEN];
+#endif
+
 
 extern int menu_font_size;
 extern unsigned G_BFU_FG_COLOR, G_BFU_BG_COLOR, G_SCROLL_BAR_AREA_COLOR, G_SCROLL_BAR_BAR_COLOR, G_SCROLL_BAR_FRAME_COLOR;

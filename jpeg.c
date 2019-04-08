@@ -176,7 +176,7 @@ static inline void fix_data( struct jpg_decoder *deco, int lines_read)
 			->output_width*lines_read);
 		break;
 
-		default: internal("Invalid output_components");
+		default: internal_error("Invalid output_components");
 	}
 }
 
@@ -186,7 +186,7 @@ void jpeg_restart(struct cached_image *cimg, unsigned char *data, int length)
 
 	deco=(struct jpg_decoder *)(cimg->decoder);
 #ifdef DEBUG
-	if (!deco) internal("NULL decoder in jpeg_restart");
+	if (!deco) internal_error("NULL decoder in jpeg_restart");
 #endif /* #ifdef DEBUG */
 	global_cinfo=((struct jpg_decoder *)(cimg->decoder))->cinfo;
 	global_jerr=((struct jpg_decoder *)(cimg->decoder))->jerr;
@@ -414,14 +414,14 @@ void add_jpeg_version(unsigned char **s, int *l)
 #endif
 #if defined(JPEG_LIB_VERSION_MAJOR) && defined(JPEG_LIB_VERSION_MINOR)
 	add_num_to_str(s, l, JPEG_LIB_VERSION_MAJOR);
-	add_to_str(s, l, cast_uchar ".");
+	add_chr_to_str(s, l, '.');
 	add_num_to_str(s, l, JPEG_LIB_VERSION_MINOR);
 #else
 	add_num_to_str(s, l, JPEG_LIB_VERSION / 10);
-	add_to_str(s, l, cast_uchar ".");
+	add_chr_to_str(s, l, '.');
 	add_num_to_str(s, l, JPEG_LIB_VERSION % 10);
 #endif
-	add_to_str(s, l, cast_uchar ")");
+	add_chr_to_str(s, l, ')');
 }
 
 #endif /* #ifdef HAVE_JPEG */

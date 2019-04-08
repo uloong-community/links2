@@ -223,6 +223,9 @@
 /* */
 #undef GRDRV_GRX
 
+/* Have freetype */
+#undef HAVE_FREETYPE
+
 /* Jpeg by Clock */
 #undef HAVE_JPEG
 

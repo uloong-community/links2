@@ -130,7 +130,7 @@ Rename links to links2
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -556,7 +556,7 @@
+@@ -588,7 +588,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -139,7 +139,7 @@ Rename links to links2
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -691,13 +691,16 @@
+@@ -723,13 +723,16 @@
  jump at the end
  .TP
  .B ^X
@@ -158,7 +158,7 @@ Rename links to links2
  .TP
  .B ENTER
  enter line
-@@ -718,7 +721,7 @@
+@@ -750,7 +753,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -167,7 +167,7 @@ Rename links to links2
  .TP
  .B ^W
  auto complete line
-@@ -729,40 +732,48 @@
+@@ -761,40 +764,48 @@
  
  .SH FILES
  .TP
@@ -215,7 +215,7 @@ Rename links to links2
  .P
 -The homepage of links can be found at
 +The homepage of links2 can be found at
- .BI http://atrey.karlin.mff.cuni.cz/~clock/twibright/links
+ .BI http://links.twibright.com/
  .P
  This manual page was written by Peter Gervai <grin@tolna.net>,
  using excerpts from a (yet?) unknown

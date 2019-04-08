@@ -272,7 +272,7 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c, int
 				sprintf(cast_char port_string, "%d,%d,%d,%d,%d,%d", pc[0], pc[1], pc[2], pc[3], pc[4], pc[5]);
 		}
 		if (strlen(cast_const_char port_string) >= sizeof(port_string))
-			internal("buffer overflow in get_pasv_socket_ipv6: %d > %d", (int)strlen(cast_const_char port_string), (int)sizeof(port_string));
+			internal_error("buffer overflow in get_pasv_socket_ipv6: %d > %d", (int)strlen(cast_const_char port_string), (int)sizeof(port_string));
 	}
 #ifdef HAVE_IPTOS
 	if (ftp_options.set_tos) {
@@ -342,7 +342,7 @@ static void ftp_send_retr_req(struct connection *c, int state, int we_are_in_roo
 	struct ftp_connection_info *fi;
 	unsigned char *login;
 	int logl = 0;
-	set_connection_timeout(c);
+	set_connection_timeout_keepal(c);
 	login = init_str();
 	if (!c->info && !(fi = add_file_cmd_to_str(c, we_are_in_root))) {
 		mem_free(login);
@@ -462,7 +462,7 @@ static void ftp_retr_file(struct connection *c, struct read_buffer *rb)
 				}
 				goto rep;
 		}
-		internal("WHAT???");
+		internal_error("WHAT???");
 	}
 	g = get_ftp_response(c, rb, 2);
 	if (!g) { read_from_socket(c, c->sock1, rb, ftp_retr_file); setcstate(c, S_GETH); return; }

@@ -31,7 +31,7 @@ static int vpipe_read(int fd, void *buf, size_t size)
 test_again:
 	if (!(desc = get_virtual_pipe(fd)))
 		return -2;
-	if (pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE) internal("vpipe_read: reading from write pipe descriptor");
+	if (pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE) internal_error("vpipe_read: reading from write pipe descriptor");
 	if (!desc->used) {
 		if (!desc->n_wr) {
 #ifdef TRACE_PIPES
@@ -75,7 +75,7 @@ static int vpipe_write(int fd, const void *buf, size_t size)
 test_again:
 	if (!(desc = get_virtual_pipe(fd)))
 		return -2;
-	if (!(pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE)) internal("vpipe_write: writing to read pipe descriptor");
+	if (!(pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE)) internal_error("vpipe_write: writing to read pipe descriptor");
 	if (!desc->n_rd) {
 #ifdef TRACE_PIPES
 		fprintf(stderr, "write(%d) -> epipe.", fd);
@@ -119,10 +119,10 @@ static int vpipe_close(int fd)
 	if (!(desc = get_virtual_pipe(fd)))
 		return -2;
 	if (!(pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE)) {
-		if (!desc->n_rd) internal("vpipe_close: read counter underflow");
+		if (!desc->n_rd) internal_error("vpipe_close: read counter underflow");
 		desc->n_rd--;
 	} else {
-		if (!desc->n_wr) internal("vpipe_close: write counter underflow");
+		if (!desc->n_wr) internal_error("vpipe_close: write counter underflow");
 		desc->n_wr--;
 	}
 	pipe_desc[fd] = NULL;
@@ -154,7 +154,7 @@ static int vpipe_create(int fd[2])
 	desc->n_wr = 1;
 	pipe_lock();
 	if (pipe_desc[fd[0]] || pipe_flags[fd[0]] || pipe_desc[fd[1]] || pipe_flags[fd[0]])
-		internal("c_pipe: pipe handles %d, %d already used: %p, %d, %p, %d", fd[0], fd[1], pipe_desc[fd[0]], pipe_flags[fd[0]], pipe_desc[fd[1]], pipe_flags[fd[0]]);
+		internal_error("c_pipe: pipe handles %d, %d already used: %p, %d, %p, %d", fd[0], fd[1], pipe_desc[fd[0]], pipe_flags[fd[0]], pipe_desc[fd[1]], pipe_flags[fd[0]]);
 	pipe_desc[fd[0]] = desc;
 	pipe_flags[fd[0]] = 0;
 	pipe_desc[fd[1]] = desc;
@@ -175,13 +175,13 @@ err0:
 
 static int vpipe_may_read(int fd)
 {
-	if (pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE) internal("vpipe_may_read: selecting write descriptor %d for read", fd);
+	if (pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE) internal_error("vpipe_may_read: selecting write descriptor %d for read", fd);
 	return pipe_desc[fd]->used || !pipe_desc[fd]->n_wr;
 }
 
 static int vpipe_may_write(int fd)
 {
-	if (!(pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE)) internal("vpipe_may_write: selecting read descriptor %d for write", fd);
+	if (!(pipe_flags[fd] & VIRTUAL_PIPE_FLAG_WRITE)) internal_error("vpipe_may_write: selecting read descriptor %d for write", fd);
 	return pipe_desc[fd]->used != VIRTUAL_PIPE_SIZE || !pipe_desc[fd]->n_rd;
 }
 

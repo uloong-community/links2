@@ -285,7 +285,7 @@ static void assoc_edit_item(struct dialog_data *dlg, struct list *data, void (*o
 			break;
 
 		default:
-			internal("Unsupported dialog title.\n");
+			internal_error("Unsupported dialog title.\n");
 	}
 
 	d->udata = neww;
@@ -629,7 +629,7 @@ static void ext_edit_item(struct dialog_data *dlg, struct list *data, void (*ok_
 			break;
 
 		default:
-			internal("Unsupported dialog title.\n");
+			internal_error("Unsupported dialog title.\n");
 	}
 
 	d->udata = neww;
@@ -734,7 +734,7 @@ unsigned char *get_prog(struct list_head *l)
 	foreach(struct protocol_program, repl, lrepl, *l) if (repl->system == SYSTEM_ID) return repl->prog;
 	update_prog(l, cast_uchar "", SYSTEM_ID);
 	foreach(struct protocol_program, repl, lrepl, *l) if (repl->system == SYSTEM_ID) return repl->prog;
-	internal("get_prog: program was not added");
+	internal_error("get_prog: program was not added");
 	return cast_uchar "";;
 }
 

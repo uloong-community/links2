@@ -3,8 +3,8 @@ Improve error message when using -g option with links instead of links2.
 
 --- a/main.c
 +++ b/main.c
-@@ -467,7 +467,7 @@
- 				init_dither(drv->depth);
+@@ -464,7 +464,7 @@
+ 				freetype_init();
  			}
  #else
 -			fprintf(stderr, "Graphics not enabled when compiling\n");

@@ -414,6 +414,9 @@ static void place_mouse(void)
 {
 	struct bitmap bmp;
 
+	if (fb_hgpm < 0)
+		return;
+
 	bmp.x=arrow_width;
 	bmp.y=arrow_height;
 	bmp.skip=arrow_width*fb_pixelsize;
@@ -542,8 +545,8 @@ static inline void place_mouse_composite(void)
 			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,l1);
 			if (background_length>0)
 				mouse_drawscansegment(
-					background_ptr +l2,
-					mouse_right,mouse_top ,l3);
+					background_ptr + l2,
+					mouse_right,mouse_top, l3);
 			mouse_ptr+=skip;
 			background_ptr+=skip;
 		}
@@ -895,7 +898,7 @@ static unsigned char *fb_switch_init(void)
 static void fb_switch_shutdown(void)
 {
 	int rs;
-	if (in_gr_operation <= 0) internal("fb_switch_shutdown: in_gr_operation %d", in_gr_operation);
+	if (in_gr_operation <= 0) internal_error("fb_switch_shutdown: in_gr_operation %d", in_gr_operation);
 	if (!fb_active && in_gr_operation == 1) {
 		EINTRLOOP(rs, ioctl(TTY, VT_RELDISP, 1));
 	}
@@ -935,6 +938,7 @@ static void fb_gpm_in(void *nic)
 	restore_gpm_signals();
 	if (g <= 0) {
 		fb_hgpm = -1;
+		hide_mouse();
 		unhandle_fb_mouse();
 		return;
 	}
@@ -1146,7 +1150,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 			}
 			iteration++;
 		}
-		internal("memcpy is broken (%lu): %u, %u (%u), %p", iteration, start, end, end - start, from);
+		internal_error("memcpy is broken (%lu): %u, %u (%u), %p", iteration, start, end, end - start, from);
 	}
 #undef LEN
 #endif
@@ -1436,10 +1440,7 @@ retry1:
 	virtual_devices[0] = NULL;
 	global_mouse_hidden = 1;
 	last_mouse_buttons = B_MOVE;
-	if (handle_fb_mouse()) {
-		e = stracpy(cast_uchar "Cannot open GPM mouse.\n");
-		goto fail7;
-	}
+	handle_fb_mouse();
 	/* hide cursor */
 	if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
 
@@ -1462,12 +1463,14 @@ retry1:
 
 	return NULL;
 
+#if 0
 fail7:
 	fb_driver.shutdown_device(mouse_graphics_device);
 	mem_free(mouse_buffer);
 	mem_free(background_buffer);
 	mem_free(new_background_buffer);
 	fb_shutdown_palette();
+#endif
 fail6:
 	EINTRLOOP(rs, munmap(fb_mem, fb_mapped_size));
 fail5:
@@ -1510,7 +1513,7 @@ static void fb_shutdown_driver(void)
 	fb_show_cursor();
 	install_signal_handler(SIGINT, (void (*)(void *))NULL, NULL, 0);
 
-	if (in_gr_operation) internal("fb_shutdown_driver: in_gr_operation %d", in_gr_operation);
+	if (in_gr_operation) internal_error("fb_shutdown_driver: in_gr_operation %d", in_gr_operation);
 }
 
 static void fb_after_fork(void)
@@ -1911,7 +1914,7 @@ static void fb_update_palette(void)
 		fb_driver.depth &= ~0x300;
 	fb_driver.get_color = get_color_fn(fb_driver.depth);
 	if (!fb_driver.get_color)
-		internal("invalid driver depth %d", fb_driver.depth);
+		internal_error("invalid driver depth %d", fb_driver.depth);
 
 	mouse_black = fb_driver.get_color(0);
 	mouse_white = fb_driver.get_color(0xffffff);
@@ -1959,9 +1962,7 @@ static int fb_unblock(struct graphics_device *dev)
 	current_virtual_device = fb_old_vd;
 	fb_old_vd = NULL;
 	if (have_cmap) set_palette(&global_pal);
-	if (handle_fb_mouse()) {
-		fatal_exit("Cannot open GPM mouse.");
-	}
+	handle_fb_mouse();
 	END_GR
 	if (border_left | border_top | border_right | border_bottom) fb_clear_videoram();
 	if (current_virtual_device) current_virtual_device->redraw_handler(current_virtual_device, &current_virtual_device->size);

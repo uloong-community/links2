@@ -53,7 +53,7 @@ void destroy_vs(struct view_state *vs)
 {
 	int i;
 	if (--vs->refcount) {
-		if (vs->refcount < 0) internal("destroy_vs: view_state refcount underflow");
+		if (vs->refcount < 0) internal_error("destroy_vs: view_state refcount underflow");
 		return;
 	}
 	for (i = 0; i < vs->form_info_len; i++) {
@@ -167,7 +167,7 @@ static void add_event_desc(unsigned char **str, int *l, unsigned char *fn, unsig
 	if (!fn) return;
 	if (*l) add_to_str(str, l, cast_uchar ", ");
 	add_to_str(str, l, desc);
-	add_to_str(str, l, cast_uchar ":");
+	add_chr_to_str(str, l, ':');
 	add_to_str(str, l, fn);
 }
 
@@ -325,7 +325,7 @@ void sort_links(struct f_data *f)
 		if (p > q) j = p, p = q, q = j;
 		for (j = p; j <= q; j++) {
 			if (j >= f->y) {
-				internal("link out of screen");
+				internal_error("link out of screen");
 				continue;
 			}
 			f->lines2[j] = &f->links[i];
@@ -510,7 +510,7 @@ static void draw_link(struct terminal *t, struct f_data_c *scr, int l)
 	vx = vs->view_posx;
 	vy = vs->view_pos;
 	if (scr->link_bg) {
-		internal("link background not empty");
+		internal_error("link background not empty");
 		mem_free(scr->link_bg);
 	}
 	if (l == -1) return;
@@ -561,7 +561,7 @@ static void draw_link(struct terminal *t, struct f_data_c *scr, int l)
 				}
 			}
 			break;
-		default: internal("bad link type");
+		default: internal_error("bad link type");
 	}
 }
 
@@ -592,7 +592,7 @@ static struct search *search_lookup(struct f_data *f, int idx)
 #define S_ABOVE(i, id) (f->search_pos[i].idx > id)
 	BIN_SEARCH(f->nsearch_pos, S_EQUAL, S_ABOVE, idx, result)
 	if (result == -1)
-		internal("search_lookup: invalid index: %d, %d", idx, f->nsearch_chr);
+		internal_error("search_lookup: invalid index: %d, %d", idx, f->nsearch_chr);
 	if (idx == f->search_pos[result].idx)
 		return &f->search_pos[result];
 	memcpy(&sr, &f->search_pos[result], sizeof(struct search));
@@ -833,7 +833,7 @@ static void init_ctrl(struct form_control *form, struct form_state *fs)
 			fs->state = (int)strlen(cast_const_char form->default_value);
 			fs->vpos = 0;
 			break;
-		case FC_FILE:
+		case FC_FILE_UPLOAD:
 			fs->string = stracpy(cast_uchar "");
 			fs->state = 0;
 			fs->vpos = 0;
@@ -889,7 +889,7 @@ static void draw_form_entry(struct terminal *t, struct f_data_c *f, struct link 
 	struct form_control *form = l->form;
 	int i, x, y;
 	if (!form) {
-		internal("link %d has no form", (int)(l - f->f_data->links));
+		internal_error("link %d has no form", (int)(l - f->f_data->links));
 		return;
 	}
 	fs = find_form_state(f, form);
@@ -901,7 +901,7 @@ static void draw_form_entry(struct terminal *t, struct f_data_c *f, struct link 
 
 		case FC_TEXT:
 		case FC_PASSWORD:
-		case FC_FILE:
+		case FC_FILE_UPLOAD:
 			if ((size_t)fs->vpos > strlen(cast_const_char fs->string)) fs->vpos = (int)strlen(cast_const_char fs->string);
 			sl = (int)strlen(cast_const_char fs->string);
 			td = textptr_diff(fs->string + fs->state, fs->string + fs->vpos, f->f_data->opt.cp);
@@ -1038,7 +1038,7 @@ static void draw_forms(struct terminal *t, struct f_data_c *f)
 	struct link *l1 = get_first_link(f);
 	struct link *l2 = get_last_link(f);
 	if (!l1 || !l2) {
-		if (l1 || l2) internal("get_first_link == %p, get_last_link == %p", (void *)l1, (void *)l2);
+		if (l1 || l2) internal_error("get_first_link == %p, get_last_link == %p", (void *)l1, (void *)l2);
 		return;
 	}
 	do {
@@ -1275,6 +1275,7 @@ int dump_to_file(struct f_data *fd, int h)
 	int x, y;
 	unsigned char *buf;
 	int bptr = 0;
+	int retval;
 	buf = mem_alloc(D_BUF);
 	for (y = 0; y < fd->y; y++) for (x = 0; x <= fd->data[y].l; x++) {
 		unsigned c;
@@ -1295,20 +1296,23 @@ int dump_to_file(struct f_data *fd, int h)
 			buf[bptr++] = (unsigned char)c;
 		}
 		if (bptr >= D_BUF - 7) {
-			if (hard_write(h, buf, bptr) != bptr) goto fail;
+			if ((retval = hard_write(h, buf, bptr)) != bptr) {
+				mem_free(buf);
+				goto fail;
+			}
 			bptr = 0;
 		}
 	}
-	if (hard_write(h, buf, bptr) != bptr) {
-		fail:
+	if ((retval = hard_write(h, buf, bptr)) != bptr) {
 		mem_free(buf);
-		return -1;
+		goto fail;
 	}
 	mem_free(buf);
 	if (fd->opt.num_links && fd->nlinks) {
 		static const unsigned char head[] = "\nLinks:\n";
 		int i;
-		if ((int)hard_write(h, head, (int)strlen(cast_const_char head)) != (int)strlen(cast_const_char head)) return -1;
+		if ((retval = hard_write(h, head, (int)strlen(cast_const_char head))) != (int)strlen(cast_const_char head))
+			goto fail;
 		for (i = 0; i < fd->nlinks; i++) {
 			struct link *lnk = &fd->links[i];
 			unsigned char *s = init_str();
@@ -1336,7 +1340,7 @@ int dump_to_file(struct f_data *fd, int h)
 				else if (fc->type == FC_SELECT) add_to_str(&s, &l, cast_uchar "Select field");
 				else if (fc->type == FC_TEXT) add_to_str(&s, &l, cast_uchar "Text field");
 				else if (fc->type == FC_TEXTAREA) add_to_str(&s, &l, cast_uchar "Text area");
-				else if (fc->type == FC_FILE) add_to_str(&s, &l, cast_uchar "File upload");
+				else if (fc->type == FC_FILE_UPLOAD) add_to_str(&s, &l, cast_uchar "File upload");
 				else if (fc->type == FC_PASSWORD) add_to_str(&s, &l, cast_uchar "Password field");
 				else goto unknown;
 				if (fc->name && fc->name[0]) add_to_str(&s, &l, cast_uchar ", Name "), add_to_str(&s, &l, fc->name);
@@ -1344,14 +1348,20 @@ int dump_to_file(struct f_data *fd, int h)
 			}
 			unknown:
 			add_to_str(&s, &l, cast_uchar "\n");
-			if (hard_write(h, s, l) != l) {
+			if ((retval = hard_write(h, s, l)) != l) {
 				mem_free(s);
-				return -1;
+				goto fail;
 			}
 			mem_free(s);
 		}
 	}
 	return 0;
+
+fail:
+	if (retval < 0)
+		return get_error_from_errno(errno);
+	else
+		return S_CANT_WRITE;
 }
 
 static int in_viewx(struct f_data_c *f, struct link *l)
@@ -1859,7 +1869,7 @@ static int has_form_submit(struct f_data *f, struct form_control *form)
 		if ((i->type == FC_SUBMIT || i->type == FC_IMAGE)) return 1;
 		q = 1;
 	}
-	if (!q) internal("form is not on list");
+	if (!q) internal_error("form is not on list");
 	return 0;
 }
 
@@ -1927,7 +1937,7 @@ static void get_succesful_controls(struct f_data_c *f, struct form_control *fc, 
 			switch (form->type) {
 				case FC_TEXT:
 				case FC_PASSWORD:
-				case FC_FILE:
+				case FC_FILE_UPLOAD:
 					sub->value = stracpy(fs->string);
 					break;
 				case FC_TEXTAREA:
@@ -1955,7 +1965,7 @@ static void get_succesful_controls(struct f_data_c *f, struct form_control *fc, 
 					add_num_to_str(&sub->value, &svl, fi ? ismap_x : ismap_y);
 					break;
 				default:
-					internal("bad form control type");
+					internal_error("bad form control type");
 					mem_free(sub);
 					continue;
 			}
@@ -2030,9 +2040,9 @@ static void encode_controls(struct list_head *l, unsigned char **data, int *len,
 	*data = init_str();
 	foreach(struct submitted_value, sv, lsv, *l) {
 		unsigned char *p = sv->value;
-		if (lst) add_to_str(data, len, cast_uchar "&"); else lst = 1;
+		if (lst) add_chr_to_str(data, len, '&'); else lst = 1;
 		encode_string(sv->name, data, len);
-		add_to_str(data, len, cast_uchar "=");
+		add_chr_to_str(data, len, '=');
 		if (sv->type == FC_TEXT || sv->type == FC_PASSWORD || sv->type == FC_TEXTAREA)
 			p2 = convert(cp_from, cp_to, p, NULL);
 		else p2 = stracpy(p);
@@ -2074,7 +2084,7 @@ static void encode_multipart(struct session *ses, struct list_head *l, unsigned 
 		add_to_str(data, len, cast_uchar "\r\nContent-Disposition: form-data; name=\"");
 		add_to_str(data, len, sv->name);
 		add_to_str(data, len, cast_uchar "\"");
-		if (sv->type == FC_FILE) {
+		if (sv->type == FC_FILE_UPLOAD) {
 			add_to_str(data, len, cast_uchar "; filename=\"");
 			add_to_str(data, len, strip_file_name(sv->value));
 				/* It sends bad data if the file name contains ", but
@@ -2094,7 +2104,7 @@ static void encode_multipart(struct session *ses, struct list_head *l, unsigned 
 			}
 		}
 		add_to_str(data, len, cast_uchar "\r\n\r\n");
-		if (sv->type != FC_FILE) {
+		if (sv->type != FC_FILE_UPLOAD) {
 			if (sv->type == FC_TEXT || sv->type == FC_PASSWORD || sv->type == FC_TEXTAREA)
 				p = convert(cp_from, cp_to, sv->value, NULL);
 			else p = stracpy(sv->value);
@@ -2146,7 +2156,7 @@ static void encode_multipart(struct session *ses, struct list_head *l, unsigned 
 			if (bound[j]++ >= '9') bound[j] = '0';
 			else goto again;
 		}
-		internal("Could not assign boundary");
+		internal_error("Could not assign boundary");
 		nb:;
 	}
 	for (i = 0; i < nbound_ptrs; i++) memcpy(*data + bound_ptrs[i], bound, BL);
@@ -2158,7 +2168,7 @@ static void encode_multipart(struct session *ses, struct list_head *l, unsigned 
 	mem_free(*data);
 	*data = NULL;
 	m1 = stracpy(sv->value);
-	m2 = stracpy(cast_uchar strerror(errn));
+	m2 = strerror_alloc(errn, ses->term);
 	msg_box(ses->term, getml(m1, m2, NULL), TEXT_(T_ERROR_WHILE_POSTING_FORM), AL_CENTER, TEXT_(T_COULD_NOT_GET_FILE), cast_uchar " ", m1, cast_uchar ": ", m2, MSG_BOX_END, (void *)ses, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
 	return;
 
@@ -2465,7 +2475,7 @@ int enter(struct session *ses, struct f_data_c *f, int a)
 #endif
 		return 1;
 	}
-	internal("bad link type %d", link->type);
+	internal_error("bad link type %d", link->type);
 	return 1;
 }
 
@@ -2640,7 +2650,7 @@ int field_op(struct session *ses, struct f_data_c *f, struct link *l, struct lin
 	int y;
 
 	if (!form) {
-		internal("link has no form control");
+		internal_error("link has no form control");
 		return 0;
 	}
 	if (form->ro == 2) return 0;
@@ -3212,7 +3222,7 @@ static void goto_link_number(void *ses_, unsigned char *num)
 static int find_pos_in_link(struct f_data_c *fd, struct link *l, struct links_event *ev, int *xx, int *yy)
 {
 	int a;
-	int minx ,miny;
+	int minx, miny;
 	int found = 0;
 
 	if (!l->n) return 1;
@@ -3441,7 +3451,7 @@ static int send_to_frame(struct session *ses, struct links_event *ev)
 #endif
 	fd = current_frame(ses);
 	if (!fd) {
-		/*internal("document not formatted");*/
+		/*internal_error("document not formatted");*/
 		return 0;
 	}
 
@@ -3565,7 +3575,7 @@ void do_for_frame(struct session *ses, void (*f)(struct session *, struct f_data
 {
 	struct f_data_c *fd = current_frame(ses);
 	if (!fd) {
-		/*internal("document not formatted");*/
+		/*internal_error("document not formatted");*/
 		return;
 	}
 	f(ses, fd, a);
@@ -4018,7 +4028,7 @@ void open_in_new_window(struct terminal *term, void *fn_, void *ses_)
 		mem_free(oin);
 		return;
 	}
-	mi = new_menu(1);
+	mi = new_menu(MENU_FREE_ITEMS);
 	for (oi = oin; oi->text; oi++) add_to_menu(&mi, oi->text, cast_uchar "", oi->hk, fn, (void *)oi->open_window_fn, 0, -1);
 	mem_free(oin);
 	do_menu(term, mi, ses);
@@ -4108,14 +4118,14 @@ void save_as(struct terminal *term, void *xxx, void *ses_)
 
 static void save_formatted(struct session *ses, unsigned char *file, int mode)
 {
-	int h;
-	int rs;
+	int h, rs, err;
 	struct f_data_c *f;
 	int download_mode = mode == DOWNLOAD_DEFAULT ? CDF_EXCL : 0;
 	if (!(f = current_frame(ses)) || !f->f_data) return;
 	if ((h = create_download_file(ses, ses->term->cwd, file, download_mode, 0)) < 0) return;
-	if (dump_to_file(f->f_data, h))
-		msg_box(ses->term, NULL, TEXT_(T_SAVE_ERROR), AL_CENTER, TEXT_(T_ERROR_WRITING_TO_FILE), MSG_BOX_END, NULL, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
+	if ((err = dump_to_file(f->f_data, h))) {
+		msg_box(ses->term, NULL, TEXT_(T_SAVE_ERROR), AL_CENTER, TEXT_(T_ERROR_WRITING_TO_FILE), cast_uchar ": ", get_err_msg(err, ses->term), MSG_BOX_END, NULL, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
+	}
 	EINTRLOOP(rs, close(h));
 }
 
@@ -4134,7 +4144,7 @@ void link_menu(struct terminal *term, void *xxx, void *ses_)
 	struct link *link;
 	struct menu_item *mi;
 	if (ses->wtd_target) mem_free(ses->wtd_target), ses->wtd_target = NULL;
-	mi = new_menu(1);
+	mi = new_menu(MENU_FREE_ITEMS);
 	link = get_current_link(f);
 	if (!link) goto no_l;
 	if (link->type == L_LINK && link->where) {
@@ -4255,7 +4265,7 @@ static unsigned char *print_current_linkx(struct f_data_c *fd, struct terminal *
 			else
 			{
 				add_to_str(&m, &ll, get_text_translation(TEXT_(T_IMAGE), term));
-				add_to_str(&m, &ll, cast_uchar " ");
+				add_chr_to_str(&m, &ll, ' ');
 				d = display_url(term, l->where_img, 1);
 				add_to_str(&m, &ll, d);
 				mem_free(d);
@@ -4266,7 +4276,7 @@ static unsigned char *print_current_linkx(struct f_data_c *fd, struct terminal *
 			m = init_str();
 			ll = 0;
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_USEMAP), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			d = display_url(term, l->where + 4, 1);
 			add_to_str(&m, &ll, d);
 			mem_free(d);
@@ -4288,7 +4298,7 @@ static unsigned char *print_current_linkx(struct f_data_c *fd, struct terminal *
 			ll = 0;
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_BUTTON), term));
 			if (!l->js_event) goto p;
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			n=print_js_event_spec(l->js_event);
 			if (fd->f_data)
 			{
@@ -4310,7 +4320,7 @@ static unsigned char *print_current_linkx(struct f_data_c *fd, struct terminal *
 		ll = 0;
 		if (l->form->method == FM_GET) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SUBMIT_FORM_TO), term));
 		else add_to_str(&m, &ll, get_text_translation(TEXT_(T_POST_FORM_TO), term));
-		add_to_str(&m, &ll, cast_uchar " ");
+		add_chr_to_str(&m, &ll, ' ');
 		add_to_str(&m, &ll, l->form->action);
 		goto p;
 	}
@@ -4322,22 +4332,32 @@ static unsigned char *print_current_linkx(struct f_data_c *fd, struct terminal *
 		else if (l->form->type == FC_SELECT) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SELECT_FIELD), term));
 		else if (l->form->type == FC_TEXT) add_to_str(&m, &ll, get_text_translation(TEXT_(T_TEXT_FIELD), term));
 		else if (l->form->type == FC_TEXTAREA) add_to_str(&m, &ll, get_text_translation(TEXT_(T_TEXT_AREA), term));
-		else if (l->form->type == FC_FILE) add_to_str(&m, &ll, get_text_translation(TEXT_(T_FILE_UPLOAD), term));
+		else if (l->form->type == FC_FILE_UPLOAD) add_to_str(&m, &ll, get_text_translation(TEXT_(T_FILE_UPLOAD), term));
 		else if (l->form->type == FC_PASSWORD) add_to_str(&m, &ll, get_text_translation(TEXT_(T_PASSWORD_FIELD), term));
 		else {
 			mem_free(m);
 			return NULL;
 		}
-		if (l->form->name && l->form->name[0]) add_to_str(&m, &ll, cast_uchar ", "), add_to_str(&m, &ll, get_text_translation(TEXT_(T_NAME), term)), add_to_str(&m, &ll, cast_uchar " "), add_to_str(&m, &ll, l->form->name);
-		if ((l->form->type == FC_CHECKBOX || l->form->type == FC_RADIO) && l->form->default_value && l->form->default_value[0]) add_to_str(&m, &ll, cast_uchar ", "), add_to_str(&m, &ll, get_text_translation(TEXT_(T_VALUE), term)), add_to_str(&m, &ll, cast_uchar " "), add_to_str(&m, &ll, l->form->default_value);
+		if (l->form->name && l->form->name[0]) {
+			add_to_str(&m, &ll, cast_uchar ", ");
+			add_to_str(&m, &ll, get_text_translation(TEXT_(T_NAME), term));
+			add_chr_to_str(&m, &ll, ' ');
+			add_to_str(&m, &ll, l->form->name);
+		}
+		if ((l->form->type == FC_CHECKBOX || l->form->type == FC_RADIO) && l->form->default_value && l->form->default_value[0]) {
+			add_to_str(&m, &ll, cast_uchar ", ");
+			add_to_str(&m, &ll, get_text_translation(TEXT_(T_VALUE), term));
+			add_chr_to_str(&m, &ll, ' ');
+			add_to_str(&m, &ll, l->form->default_value);
+		}
 				       /* pri enteru se bude posilat vzdycky   -- Brain */
 		if (l->type == L_FIELD && !has_form_submit(fd->f_data, l->form)  && l->form->action) {
 			add_to_str(&m, &ll, cast_uchar ", ");
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_HIT_ENTER_TO), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			if (l->form->method == FM_GET) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SUBMIT_TO), term));
 			else add_to_str(&m, &ll, get_text_translation(TEXT_(T_POST_TO), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			add_to_str(&m, &ll, l->form->action);
 		}
 		goto p;
@@ -4367,7 +4387,7 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 		ll = 0;
 		if (l->where && strlen(cast_const_char l->where) >= 4 && !casecmp(l->where, cast_uchar "MAP@", 4)) {
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_USEMAP), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			d = display_url(term, l->where + 4, 1);
 			add_to_str(&m, &ll, d);
 			mem_free(d);
@@ -4393,7 +4413,7 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 			d = display_url(term, l->where_img, 1);
 			add_to_str(&m, &ll, d);
 			mem_free(d);
-			add_to_str(&m, &ll, cast_uchar "'");
+			add_chr_to_str(&m, &ll, '\'');
 
 			if (l->img_alt)
 			{
@@ -4402,7 +4422,7 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 				add_to_str(&m, &ll, cast_uchar " alt='");
 				txt = convert(fd->f_data->cp, fd->f_data->opt.cp, l->img_alt, &fd->f_data->opt);
 				add_to_str(&m, &ll, txt);
-				add_to_str(&m, &ll, cast_uchar "'");
+				add_chr_to_str(&m, &ll, '\'');
 				mem_free(txt);
 			}
 #ifdef G
@@ -4410,9 +4430,9 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 			{
 				add_to_str(&m, &ll, cast_uchar " size='");
 				add_num_to_str(&m, &ll, l->obj->xw);
-				add_to_str(&m, &ll, cast_uchar "x");
+				add_chr_to_str(&m, &ll, 'x');
 				add_num_to_str(&m, &ll, l->obj->yw);
-				add_to_str(&m, &ll, cast_uchar "'");
+				add_chr_to_str(&m, &ll, '\'');
 			}
 #endif
 			goto p;
@@ -4428,7 +4448,7 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 			ll = 0;
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_BUTTON), term));
 			if (!l->js_event) goto p;
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			n=print_js_event_spec(l->js_event);
 			if (fd->f_data)
 			{
@@ -4450,7 +4470,7 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 		ll = 0;
 		if (l->form->method == FM_GET) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SUBMIT_FORM_TO), term));
 		else add_to_str(&m, &ll, get_text_translation(TEXT_(T_POST_FORM_TO), term));
-		add_to_str(&m, &ll, cast_uchar " ");
+		add_chr_to_str(&m, &ll, ' ');
 		add_to_str(&m, &ll, l->form->action);
 		goto p;
 	}
@@ -4462,22 +4482,32 @@ static unsigned char *print_current_linkx_plus(struct f_data_c *fd, struct termi
 		else if (l->form->type == FC_SELECT) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SELECT_FIELD), term));
 		else if (l->form->type == FC_TEXT) add_to_str(&m, &ll, get_text_translation(TEXT_(T_TEXT_FIELD), term));
 		else if (l->form->type == FC_TEXTAREA) add_to_str(&m, &ll, get_text_translation(TEXT_(T_TEXT_AREA), term));
-		else if (l->form->type == FC_FILE) add_to_str(&m, &ll, get_text_translation(TEXT_(T_FILE_UPLOAD), term));
+		else if (l->form->type == FC_FILE_UPLOAD) add_to_str(&m, &ll, get_text_translation(TEXT_(T_FILE_UPLOAD), term));
 		else if (l->form->type == FC_PASSWORD) add_to_str(&m, &ll, get_text_translation(TEXT_(T_PASSWORD_FIELD), term));
 		else {
 			mem_free(m);
 			return NULL;
 		}
-		if (l->form->name && l->form->name[0]) add_to_str(&m, &ll, cast_uchar ", "), add_to_str(&m, &ll, get_text_translation(TEXT_(T_NAME), term)), add_to_str(&m, &ll, cast_uchar " "), add_to_str(&m, &ll, l->form->name);
-		if ((l->form->type == FC_CHECKBOX || l->form->type == FC_RADIO) && l->form->default_value && l->form->default_value[0]) add_to_str(&m, &ll, cast_uchar ", "), add_to_str(&m, &ll, get_text_translation(TEXT_(T_VALUE), term)), add_to_str(&m, &ll, cast_uchar " "), add_to_str(&m, &ll, l->form->default_value);
+		if (l->form->name && l->form->name[0]) {
+			add_to_str(&m, &ll, cast_uchar ", ");
+			add_to_str(&m, &ll, get_text_translation(TEXT_(T_NAME), term));
+			add_chr_to_str(&m, &ll, ' ');
+			add_to_str(&m, &ll, l->form->name);
+		}
+		if ((l->form->type == FC_CHECKBOX || l->form->type == FC_RADIO) && l->form->default_value && l->form->default_value[0]) {
+			add_to_str(&m, &ll, cast_uchar ", ");
+			add_to_str(&m, &ll, get_text_translation(TEXT_(T_VALUE), term));
+			add_chr_to_str(&m, &ll, ' ');
+			add_to_str(&m, &ll, l->form->default_value);
+		}
 				       /* pri enteru se bude posilat vzdycky   -- Brain */
 		if (l->type == L_FIELD && !has_form_submit(fd->f_data, l->form)  && l->form->action) {
 			add_to_str(&m, &ll, cast_uchar ", ");
 			add_to_str(&m, &ll, get_text_translation(TEXT_(T_HIT_ENTER_TO), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			if (l->form->method == FM_GET) add_to_str(&m, &ll, get_text_translation(TEXT_(T_SUBMIT_TO), term));
 			else add_to_str(&m, &ll, get_text_translation(TEXT_(T_POST_TO), term));
-			add_to_str(&m, &ll, cast_uchar " ");
+			add_chr_to_str(&m, &ll, ' ');
 			add_to_str(&m, &ll, l->form->action);
 		}
 		goto p;
@@ -4535,11 +4565,11 @@ void loc_msg(struct terminal *term, struct location *lo, struct f_data_c *frame)
 			if (enc) {
 				add_to_str(&s, &l, cast_uchar " (");
 				add_num_to_str(&s, &l, ce->length);
-				add_to_str(&s, &l, cast_uchar " ");
+				add_chr_to_str(&s, &l, ' ');
 				add_to_str(&s, &l, get_text_translation(TEXT_(T_COMPRESSED_WITH), term));
-				add_to_str(&s, &l, cast_uchar " ");
+				add_chr_to_str(&s, &l, ' ');
 				add_to_str(&s, &l, enc);
-				add_to_str(&s, &l, cast_uchar ")");
+				add_chr_to_str(&s, &l, ')');
 				mem_free(enc);
 			}
 		} else {
@@ -4548,15 +4578,23 @@ void loc_msg(struct terminal *term, struct location *lo, struct f_data_c *frame)
 		if (ce->incomplete) {
 			add_to_str(&s, &l, cast_uchar " (");
 			add_to_str(&s, &l, get_text_translation(TEXT_(T_INCOMPLETE), term));
-			add_to_str(&s, &l, cast_uchar ")");
+			add_chr_to_str(&s, &l, ')');
 		}
 		if (frame->f_data->ass >= 0) {
 			add_to_str(&s, &l, cast_uchar "\n");
 			add_to_str(&s, &l, get_text_translation(TEXT_(T_CODEPAGE), term));
 			add_to_str(&s, &l, cast_uchar ": ");
 			add_to_str(&s, &l, get_cp_name(frame->f_data->cp));
-			if (frame->f_data->ass == 1) add_to_str(&s, &l, cast_uchar " ("), add_to_str(&s, &l, get_text_translation(TEXT_(T_ASSUMED), term)), add_to_str(&s, &l, cast_uchar ")");
-			if (frame->f_data->ass == 2) add_to_str(&s, &l, cast_uchar " ("), add_to_str(&s, &l, get_text_translation(TEXT_(T_IGNORING_SERVER_SETTING), term)), add_to_str(&s, &l, cast_uchar ")");
+			if (frame->f_data->ass == 1) {
+				add_to_str(&s, &l, cast_uchar " (");
+				add_to_str(&s, &l, get_text_translation(TEXT_(T_ASSUMED), term));
+				add_chr_to_str(&s, &l, ')');
+			}
+			if (frame->f_data->ass == 2) {
+				add_to_str(&s, &l, cast_uchar " (");
+				add_to_str(&s, &l, get_text_translation(TEXT_(T_IGNORING_SERVER_SETTING), term));
+				add_chr_to_str(&s, &l, ')');
+			}
 		}
 		if (ce->head && ce->head[0] != '\n' && ce->head[0] != '\r' && (a = parse_http_header(ce->head, cast_uchar "Content-Type", NULL))) {
 			add_to_str(&s, &l, cast_uchar "\n");
@@ -4592,6 +4630,15 @@ void loc_msg(struct terminal *term, struct location *lo, struct f_data_c *frame)
 			add_to_str(&s, &l, get_text_translation(TEXT_(T_SSL_CIPHER), term));
 			add_to_str(&s, &l, cast_uchar ": ");
 			add_to_str(&s, &l, ce->ssl_info);
+		}
+		if (ce->ssl_authority) {
+			add_to_str(&s, &l, cast_uchar "\n");
+			if (strstr(cast_const_char ce->ssl_authority, cast_const_char CERT_RIGHT_ARROW))
+				add_to_str(&s, &l, get_text_translation(TEXT_(T_CERTIFICATE_AUTHORITIES), term));
+			else
+				add_to_str(&s, &l, get_text_translation(TEXT_(T_CERTIFICATE_AUTHORITY), term));
+			add_to_str(&s, &l, cast_uchar ": ");
+			add_to_str(&s, &l, ce->ssl_authority);
 		}
 #endif
 		ce->refcount--;

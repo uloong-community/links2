@@ -69,6 +69,18 @@
 /* Define if you have the ASN1_STRING_to_UTF8 function.  */
 /* #undef HAVE_ASN1_STRING_TO_UTF8 */
 
+/* Define if you have the FT_Init_FreeType function.  */
+/* #undef HAVE_FT_INIT_FREETYPE */
+
+/* Define if you have the FT_Library_Version function.  */
+/* #undef HAVE_FT_LIBRARY_VERSION */
+
+/* Define if you have the FcGetVersion function.  */
+/* #undef HAVE_FCGETVERSION */
+
+/* Define if you have the FcInit function.  */
+/* #undef HAVE_FCINIT */
+
 /* Define if you have the Gpm_GetLibVersion function.  */
 /* #undef HAVE_GPM_GETLIBVERSION */
 
@@ -98,6 +110,9 @@
 
 /* Define if you have the SSL_SESSION_is_resumable function.  */
 /* #undef HAVE_SSL_SESSION_IS_RESUMABLE */
+
+/* Define if you have the SSL_get0_verified_chain function.  */
+/* #undef HAVE_SSL_GET0_VERIFIED_CHAIN */
 
 /* Define if you have the SSL_get1_session function.  */
 /* #undef HAVE_SSL_GET1_SESSION */
@@ -546,6 +561,12 @@
 /* Define if you have the <fcntl.h> header file.  */
 #define HAVE_FCNTL_H 1
 
+/* Define if you have the <fontconfig/fontconfig.h> header file.  */
+/* #undef HAVE_FONTCONFIG_FONTCONFIG_H */
+
+/* Define if you have the <ft2build.h> header file.  */
+/* #undef HAVE_FT2BUILD_H */
+
 /* Define if you have the <gpm.h> header file.  */
 /* #undef HAVE_GPM_H */
 
@@ -780,6 +801,9 @@
 /* Define if you have the fontconfig library (-lfontconfig).  */
 /* #undef HAVE_LIBFONTCONFIG */
 
+/* Define if you have the freetype library (-lfreetype).  */
+/* #undef HAVE_LIBFREETYPE */
+
 /* Define if you have the gpm library (-lgpm).  */
 /* #undef HAVE_LIBGPM */
 
@@ -853,11 +877,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.18"
+#define VERSION "2.19"
 
 
 /* */
-#define VERSION "2.18"
+#define VERSION "2.19"
 
 /* */
 /* #undef HAVE_OPENMP */
@@ -1025,10 +1049,10 @@
 /* #undef HAVE_NSS */
 
 /* */
-#undef HAVE_CRYPTO_SET_MEM_FUNCTIONS_1
+/* #undef HAVE_CRYPTO_SET_MEM_FUNCTIONS_1 */
 
 /* */
-#undef HAVE_CRYPTO_SET_MEM_FUNCTIONS_2
+/* #undef HAVE_CRYPTO_SET_MEM_FUNCTIONS_2 */
 
 /* */
 /* #undef HAVE_ZLIB */
@@ -1071,6 +1095,9 @@
 
 /* */
 /* #undef GRDRV_GRX */
+
+/* */
+/* #undef HAVE_FREETYPE */
 
 /* Jpeg by Clock */
 /* #undef HAVE_JPEG */

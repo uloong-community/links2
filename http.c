@@ -222,7 +222,7 @@ static void http_send_header(struct connection *c)
 
 	proxy = is_proxy_url(c->url);
 	host = remove_proxy_prefix(c->url);
-	set_connection_timeout(c);
+	set_connection_timeout_keepal(c);
 	info = mem_calloc(sizeof(struct http_connection_info));
 	c->info = info;
 #ifdef HAVE_SSL
@@ -269,7 +269,7 @@ static void http_send_header(struct connection *c)
 		c->unrestartable = 2;
 	}
 	if (!proxy) {
-		add_to_str(&hdr, &l, cast_uchar "/");
+		add_chr_to_str(&hdr, &l, '/');
 		u = get_url_data(host);
 	} else {
 		u = host;
@@ -485,7 +485,7 @@ static void add_accept_language(unsigned char **hdr, int *l, struct http_connect
 			int la;
 			la = *l;
 			add_to_str(hdr, l, get_text_translation(TEXT_(T__ACCEPT_LANGUAGE), NULL));
-			add_to_str(hdr, l, cast_uchar ",");
+			add_chr_to_str(hdr, l, ',');
 			if (!strstr(cast_const_char(*hdr + la), "en,") &&
 			    !strstr(cast_const_char(*hdr + la), "en;")) add_to_str(hdr, l, cast_uchar "en;q=0.2,");
 			add_to_str(hdr, l, cast_uchar "*;q=0.1\r\n");
@@ -577,7 +577,7 @@ static void add_accept_charset(unsigned char **hdr, int *l, struct http_connecti
 		int aclen = 0;
 		ac = init_str();
 		for (i = 0; (cs = get_cp_mime_name(i)); i++) {
-			if (aclen) add_to_str(&ac, &aclen, cast_uchar ",");
+			if (aclen) add_chr_to_str(&ac, &aclen, ',');
 			else add_to_str(&ac, &aclen, cast_uchar "Accept-Charset: ");
 			add_to_str(&ac, &aclen, cs);
 		}
@@ -1056,6 +1056,8 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 	if (c->ssl) {
 		if (e->ssl_info) mem_free(e->ssl_info);
 		e->ssl_info = get_cipher_string(c->ssl);
+		if (e->ssl_authority) mem_free(e->ssl_authority);
+		e->ssl_authority = stracpy(c->ssl->ca);
 	}
 #endif
 	if (e->redirect) mem_free(e->redirect), e->redirect = NULL;
@@ -1186,7 +1188,7 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 static void http_get_header(struct connection *c)
 {
 	struct read_buffer *rb;
-	set_connection_timeout(c);
+	set_connection_timeout_keepal(c);
 	if (!(rb = alloc_read_buffer(c))) return;
 	rb->close = 1;
 	read_from_socket(c, c->sock1, rb, http_got_header);

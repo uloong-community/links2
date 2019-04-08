@@ -137,7 +137,7 @@ Timeout on non restartable connections.
 
 .TP
 \f3-timeout-when-trying-multiple-addresses \f2<sec>\f1
-Timeout for connection when trying multiple addresses.
+Timeout for connection when trying multiple addresses or when resuming a keepalive connection.
 (default: 3)
 
 .TP
@@ -422,6 +422,38 @@ Type of gamma correction:
 Overwrite the screen instead of scrolling it
 (valid for svgalib and framebuffer).
 Overwriting may or may not be faster, depending on hardware.
+
+.TP
+\f3-font \f2<file>\f1
+Font file for normal text.
+
+.TP
+\f3-font-bold \f2<file>\f1
+Font file for bold text.
+
+.TP
+\f3-font-monospaced \f2<file>\f1
+Font file for monospaced text.
+
+.TP
+\f3-font-monospaced-bold \f2<file>\f1
+Font file for monospaced bold text.
+
+.TP
+\f3-font-italic \f2<file>\f1
+Font file for italic text.
+
+.TP
+\f3-font-italic-bold \f2<file>\f1
+Font file for italic bold text.
+
+.TP
+\f3-font-monospaced-italic \f2<file>\f1
+Font file for monospaced italic text.
+
+.TP
+\f3-font-monospaced-italic-bold \f2<file>\f1
+Font file for monospaced italc bold text.
 
 .\".TP
 .\"\f3-enable-javascript \f2<0>/<1>\f1
@@ -769,7 +801,7 @@ See file
 for a list of people contributing to this project.
 .P
 The homepage of links2 can be found at
-.BI http://atrey.karlin.mff.cuni.cz/~clock/twibright/links
+.BI http://links.twibright.com/
 .P
 This manual page was written by Peter Gervai <grin@tolna.net>,
 using excerpts from a (yet?) unknown

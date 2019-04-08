@@ -104,7 +104,7 @@ int get_default_language(void)
 
 	default_language = get_language_from_lang(cast_uchar "en");
 	if (default_language < 0)
-		internal("default language 'english' not found");
+		internal_error("default language 'english' not found");
 	return default_language;
 }
 
@@ -184,8 +184,7 @@ unsigned char *get_text_translation(unsigned char *text, struct terminal *term)
 	int language_idx = get_current_language();
 	int idx;
 	if (!term) charset = 0;
-	else if (term->spec) charset = term_charset(term);
-	else charset = utf8_table;
+	else charset = term_charset(term);
 	idx = get_text_index(text);
 	if (idx < 0) return text;
 	if ((current_tra = translation_array[language_idx][charset])) {
@@ -246,8 +245,177 @@ void set_language(int l)
 	cp = cast_uchar translations[l].t[T__CHAR_SET].name;
 	i = get_cp_index(cp);
 	if (i == -1) {
-		internal("Unknown charset for language %s.", translations[l].t[T__LANGUAGE].name);
+		internal_error("Unknown charset for language %s.", translations[l].t[T__LANGUAGE].name);
 		i = 0;
 	}
 	current_lang_charset = i;
 }
+
+#if defined(HAVE_SETLOCALE) && defined(LC_CTYPE) && defined(LC_MESSAGES)
+#define USE_OLD_LOCALE
+#endif
+#if defined(HAVE_FREELOCALE) && defined(HAVE_NEWLOCALE) && defined(HAVE_STRERROR_L)
+#define USE_NEW_LOCALE
+#endif
+
+static unsigned char *strerror_alloc_internal(int err, void *loc_p)
+{
+	unsigned char *strerror_buf, *e;
+	unsigned size = 32;
+larger_buf:
+	strerror_buf = mem_alloc(size);
+	if (!loc_p)
+		e = cast_uchar strerror(err);
+	else
+#ifdef USE_NEW_LOCALE
+		e = cast_uchar strerror_l(err, *(locale_t *)loc_p);
+#else
+		e = NULL;
+#endif
+	if (!e)
+		e = cast_uchar "Unknown error";
+	if (strlen(cast_const_char e) >= size) {
+		size *= 2;
+		if (!size) overalloc();
+		mem_free(strerror_buf);
+		goto larger_buf;
+	}
+	strcpy(cast_char strerror_buf, cast_const_char e);
+	return strerror_buf;
+}
+
+#ifdef USE_OLD_LOCALE
+
+#ifdef USE_NEW_LOCALE
+
+static unsigned char *strerror_try_locale(int err, unsigned char *lc, int charset_from, int charset_to)
+{
+	locale_t nl;
+	unsigned char *str, *str_converted;
+	nl = newlocale(LC_CTYPE_MASK | LC_MESSAGES_MASK, cast_const_char lc, (locale_t)0);
+	if (nl == (locale_t)0)
+		return NULL;
+	str = strerror_alloc_internal(err, &nl);
+	freelocale(nl);
+	str_converted = convert(charset_from, charset_to, str, NULL);
+	mem_free(str);
+	return str_converted;
+}
+
+#else
+
+static unsigned char *strerror_try_locale(int err, unsigned char *lc, int charset_from, int charset_to)
+{
+	unsigned char *prev_type;
+	unsigned char *prev_msg;
+	unsigned char *str;
+	unsigned char *str_converted = NULL;
+
+	prev_type = cast_uchar setlocale(LC_CTYPE, NULL);
+	if (!prev_type)
+		goto err0;
+	prev_type = stracpy(prev_type);
+	prev_msg = cast_uchar setlocale(LC_MESSAGES, NULL);
+	if (!prev_msg)
+		goto err1;
+	prev_msg = stracpy(prev_msg);
+
+	if (!setlocale(LC_CTYPE, cast_const_char lc))
+		goto err2;
+	if (!setlocale(LC_MESSAGES, cast_const_char lc))
+		goto err2;
+
+	str = strerror_alloc_internal(err, NULL);
+	str_converted = convert(charset_from, charset_to, str, NULL);
+	mem_free(str);
+
+err2:
+	setlocale(LC_MESSAGES, cast_const_char prev_msg);
+	mem_free(prev_msg);
+err1:
+	setlocale(LC_CTYPE, cast_const_char prev_type);
+	mem_free(prev_type);
+err0:
+	return str_converted;
+}
+
+#endif
+
+static unsigned char *strerror_try_charset(int err, unsigned char *lc, unsigned char *charset_from, int charset_to)
+{
+	unsigned char *full, *ret;
+	int idx;
+
+	idx = get_cp_index(charset_from);
+	if (idx < 0)
+		return NULL;
+	full = stracpy(lc);
+	add_to_strn(&full, cast_uchar ".");
+	add_to_strn(&full, charset_from);
+
+	ret = strerror_try_locale(err, full, idx, charset_to);
+
+	mem_free(full);
+	return ret;
+}
+
+static unsigned char *strerror_try_language(int err, unsigned char *lc, unsigned char *lc_charset, int charset_to)
+{
+#if defined(__GLIBC__) && defined(__GLIBC_MINOR__) && __GLIBC__ == 2 && __GLIBC_MINOR__ < 5
+	return strerror_try_charset(err, lc, cast_uchar "UTF-8", charset_to);
+#else
+	unsigned char *result;
+	if (charset_to == utf8_table) {
+		result = strerror_try_charset(err, lc, cast_uchar "UTF-8", charset_to);
+		if (result)
+			return result;
+		result = strerror_try_charset(err, lc, lc_charset, charset_to);
+		if (result)
+			return result;
+	} else {
+		result = strerror_try_charset(err, lc, lc_charset, charset_to);
+		if (result)
+			return result;
+		result = strerror_try_charset(err, lc, cast_uchar "UTF-8", charset_to);
+		if (result)
+			return result;
+	}
+	return NULL;
+#endif
+}
+
+unsigned char *strerror_alloc(int err, struct terminal *term)
+{
+	int charset_to;
+	unsigned char *lc_str, *lc_charset;
+	if (term) {
+		charset_to = term_charset(term);
+	} else {
+		charset_to = 0;
+	}
+	lc_str = get_text_translation(TEXT_(T__LOCALE_CODE), term);
+	lc_charset = get_text_translation(TEXT_(T__DEFAULT_CHAR_SET), term);
+	while (*lc_str) {
+		int l = (int)strcspn(cast_const_char lc_str, ",");
+		unsigned char *lc = memacpy(lc_str, l);
+		unsigned char *result;
+
+		result = strerror_try_language(err, lc, lc_charset, charset_to);
+		mem_free(lc);
+		if (result)
+			return result;
+
+		lc_str += l;
+		lc_str += *lc_str == ',';
+	}
+	return strerror_alloc_internal(err, NULL);
+}
+
+#else
+
+unsigned char *strerror_alloc(int err, struct terminal *term)
+{
+	return strerror_alloc_internal(err, NULL);
+}
+
+#endif

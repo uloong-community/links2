@@ -105,7 +105,7 @@ void jsint_set_cookies(struct f_data_c *fd, int final_flush)
 	unsigned char *next;
 	unsigned char *eq1, *semic1, *eq2, *semic2;
 
-	if(!(fd->js)||!(fd->js->ctx))internal("jsint_set_cookies called with NULL context.\n");
+	if(!(fd->js)||!(fd->js->ctx))internal_error("jsint_set_cookies called with NULL context.\n");
 	if (!(fd->js->ctx->cookies)||!(fd->rq))return;  /* cookies string is empty, nothing to set */
 	str=fd->js->ctx->cookies;
 
@@ -198,7 +198,7 @@ static int jsint_create(struct f_data_c *fd)
 {
 	struct js_state *js;
 
-	if (fd->js) internal("javascript state present");
+	if (fd->js) internal_error("javascript state present");
 	js = mem_calloc(sizeof(struct js_state));
 	if (!(js->ctx = js_create_context(fd, ((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_DOCUMENT))) {
 		mem_free(js);
@@ -297,11 +297,11 @@ static void jsint_done_execution(void *fd_)
 	struct js_state *js = fd->js;
 	struct links_event ev = { 0, 0, 0, 0 };
 	if (!js) {
-		internal("no js in frame");
+		internal_error("no js in frame");
 		return;
 	}
 	if (!js->active) {
-		internal("jsint_done_execution: completion function called on inactive js");
+		internal_error("jsint_done_execution: completion function called on inactive js");
 		return;
 	}
 
@@ -444,7 +444,7 @@ struct f_data_c *jsint_find_document(long doc_id)
 	int type=jsint_object_type(doc_id);
 
 	if (type!=JS_OBJ_T_DOCUMENT&&type!=JS_OBJ_T_FRAME)
-		{unsigned char txt[256]; snprintf(txt,256,"jsint_find_document called with type=%d\n",type);internal(txt);}
+		{unsigned char txt[256]; snprintf(txt,256,"jsint_find_document called with type=%d\n",type);internal_error(txt);}
 	doc_id>>=JS_OBJ_MASK_SIZE;
 	foreach(struct session, ses, lses, sessions) if ((fd = jsint_find_recursive(ses->screen, doc_id))) return fd;
 	return NULL;
@@ -690,7 +690,7 @@ static void *jsint_find_object(struct f_data_c *document, long obj_id)
 		return NULL;
 
 		default:
-		internal("jsint_find_object: unknown type %d.",type);
+		internal_error("jsint_find_object: unknown type %d.",type);
 		return NULL;  /* never called, but GCC likes it ;-) */
 	}
 }
@@ -784,7 +784,7 @@ static long *find_in_subframes(struct f_data_c *js_ctx, struct f_data_c *fd, lon
 				case FC_RESET:		tak_mu_to_ukaz|=JS_OBJ_T_RESET ; break;
 				case FC_HIDDEN:		tak_mu_to_ukaz|=JS_OBJ_T_HIDDEN ; break;
 				case FC_BUTTON:		tak_mu_to_ukaz|=JS_OBJ_T_BUTTON ; break;
-				default: /* internal("Invalid form element type.\n"); */
+				default: /* internal_error("Invalid form element type.\n"); */
 				tak_mu_to_ukaz=0;break;
 			}
 			if (tak_mu_to_ukaz&&!(pole_vole=add_id(pole_vole,n_items,tak_mu_to_ukaz)))return NULL;
@@ -857,7 +857,7 @@ long *jsint_resolve(void *context, long obj_id, char *takhle_tomu_u_nas_nadavame
 							case FC_HIDDEN:		tak_mu_to_ukaz|=JS_OBJ_T_HIDDEN ; break;
 							case FC_BUTTON:		tak_mu_to_ukaz|=JS_OBJ_T_BUTTON ; break;
 							default: tak_mu_to_ukaz=0;break;
-							/* internal("Invalid form element type.\n"); */
+							/* internal_error("Invalid form element type.\n"); */
 						}
 						if ((tak_mu_to_ukaz&JS_OBJ_MASK)&&!(pole_vole=add_id(pole_vole,n_items,tak_mu_to_ukaz)))return NULL;
 					}
@@ -908,7 +908,7 @@ static void redraw_document(struct f_data_c *f)
 long js_upcall_get_document_id(void *data)
 {
 	struct f_data_c *fd;
-	if (!data)internal("js_upcall_get_document_id called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_document_id called with NULL pointer!");
 
 	fd=(struct f_data_c*)data;
 	return (((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_DOCUMENT);
@@ -919,7 +919,7 @@ long js_upcall_get_document_id(void *data)
 static long js_upcall_get_frame_id(void *data)
 {
 	struct f_data_c *fd;
-	if (!data)internal("js_upcall_get_document_id called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_document_id called with NULL pointer!");
 
 	fd=(struct f_data_c*)data;
 	return (((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_FRAME);
@@ -934,9 +934,9 @@ void js_upcall_document_write(void *p, unsigned char *str, int len)
 	struct f_data_c *fd = p;
 	struct js_state *js = fd->js;
 	if (!js)return;
-	if (!js->active) internal("js_upcall_document_write: no request active");
+	if (!js->active) internal_error("js_upcall_document_write: no request active");
 	if (js->active->write_pos == -1) return;
-	if (js->active->write_pos < 0) internal("js_upcall_document_write: js->active trashed");
+	if (js->active->write_pos < 0) internal_error("js_upcall_document_write: js->active trashed");
 	if (!js->src) {
 		size_t len;
 		unsigned char *s;
@@ -967,7 +967,7 @@ unsigned char *js_upcall_get_title(void *data)
 	struct f_data_c *fd;
 	unsigned char *title, *t;
 
-	if (!data)internal("js_upcall_get_title called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_title called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	title=mem_alloc(MAX_STR_LEN);
@@ -991,7 +991,7 @@ void js_upcall_set_title(void *data, unsigned char *title)
 	struct f_data_c *fd;
 	int l=0;
 
-	if (!data)internal("js_upcall_get_title called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_title called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	if (!title)return;
@@ -1017,7 +1017,7 @@ unsigned char *js_upcall_get_location(void *data)
 	struct f_data_c *fd;
 	unsigned char *loc;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1036,7 +1036,7 @@ unsigned char *js_upcall_document_last_modified(void *data, long document_id)
 	unsigned char *retval;
 
 	document=jsint_find_document(document_id);
-	if (!data)internal("js_upcall_document_last_modified called with NULL pointer!");
+	if (!data)internal_error("js_upcall_document_last_modified called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	if (!document)return NULL;  /* document not found */
@@ -1056,7 +1056,7 @@ unsigned char *js_upcall_get_useragent(void *data)
 	unsigned char *retval=init_str();
 	int l=0;
 
-	if (!data)internal("js_upcall_get_useragent called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_useragent called with NULL pointer!");
 	/*fd=(struct f_data_c *)data;*/
 
 	if (!http_options.header.fake_useragent||!(*http_options.header.fake_useragent)) {
@@ -1116,7 +1116,7 @@ unsigned char *js_upcall_get_referrer(void *data)
 	unsigned char *loc;
 	int l=0;
 
-	if (!data)internal("js_upcall_get_referrer called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_referrer called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	switch (http_options.header.referer)
@@ -1209,7 +1209,7 @@ void js_upcall_confirm(void *data)
 	struct terminal *term;
 	unsigned char *txt;
 
-	if (!s)internal("js_upcall_confirm called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
+	if (!s)internal_error("js_upcall_confirm called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
 
 	/* context must be a valid pointer ! */
 	fd=(struct f_data_c*)(s->ident);
@@ -1276,7 +1276,7 @@ void js_upcall_alert(void * data)
 	struct terminal *term;
 	unsigned char *txt;
 
-	if (!s)internal("Alert called with NULL pointer.\n"); /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
+	if (!s)internal_error("Alert called with NULL pointer.\n"); /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
 
 	/* context must be a valid pointer ! */
 	fd=(struct f_data_c*)(s->ident);
@@ -1341,7 +1341,7 @@ void js_upcall_close_window(void *data)
 	struct f_data_c *fd;
 	struct terminal *term;
 
-	if (!s)internal("js_upcall_close_window called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
+	if (!s)internal_error("js_upcall_close_window called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
 
 	/* context must be a valid pointer ! */
 	fd=(struct f_data_c*)(s->ident);
@@ -1389,7 +1389,7 @@ void js_upcall_close_window(void *data)
 long js_upcall_get_window_id(void *data)
 {
 	struct f_data_c *fd;
-	if (!data)internal("js_upcall_get_window_id called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_window_id called with NULL pointer!");
 
 	fd=(struct f_data_c*)data;
 	return ((fd->id)<<JS_OBJ_MASK_SIZE)|JS_OBJ_T_FRAME;
@@ -1432,7 +1432,7 @@ void js_upcall_get_string(void *data)
 	struct terminal *term;
 	unsigned char *str1,*str2;
 
-	if (!s)internal("js_upcall_get_string called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
+	if (!s)internal_error("js_upcall_get_string called with NULL pointer\n");  /* to jenom kdyby na mne PerM zkousel naky oplzlosti... */
 
 	/* context must be a valid pointer ! */
 	fd=(struct f_data_c*)(s->ident);
@@ -1519,7 +1519,7 @@ long *js_upcall_get_links(void *data, long document_id, int *len)
 	long *to_je_Ono;
 
 	fd=jsint_find_document(document_id);
-	if (!js_ctx)internal("js_upcall_get_links called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_links called with NULL context pointer\n");
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 	if (!(fd->f_data))return NULL;
 	*len=fd->f_data->nlinks;
@@ -1545,7 +1545,7 @@ unsigned char *js_upcall_get_link_target(void *data, long document_id, long link
 	struct f_data_c *fd;
 	struct link *l;
 
-	if (!js_ctx)internal("js_upcall_get_link_target called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_link_target called with NULL context pointer\n");
 	if ((link_id&JS_OBJ_MASK)!=JS_OBJ_T_LINK)return NULL;   /* this isn't link */
 
 	fd=jsint_find_document(document_id);
@@ -1572,7 +1572,7 @@ long *js_upcall_get_forms(void *data, long document_id, int *len)
 	long *to_je_Ono;
 	long last=0;
 
-	if (!js_ctx)internal("js_upcall_get_forms called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_forms called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -1614,7 +1614,7 @@ unsigned char *js_upcall_get_form_action(void *data, long document_id, long form
 	struct f_data_c *fd;
 	struct form_control *fc;
 
-	if (!js_ctx)internal("js_upcall_get_form_action called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_action called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -1637,7 +1637,7 @@ void js_upcall_set_form_action(void *context, long document_id, long form_id, un
 	struct form_control *fc;
 
 	if (!js_ctx) {
-		internal("js_upcall_set_form_action called with NULL context pointer\n");
+		internal_error("js_upcall_set_form_action called with NULL context pointer\n");
 	}
 
 	fd=jsint_find_document(document_id);
@@ -1681,7 +1681,7 @@ unsigned char *js_upcall_get_form_target(void *data, long document_id, long form
 	struct f_data_c *fd;
 	struct form_control *fc;
 
-	if (!js_ctx)internal("js_upcall_get_form_target called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_target called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -1704,7 +1704,7 @@ unsigned char *js_upcall_get_form_method(void *data, long document_id, long form
 	struct f_data_c *fd;
 	struct form_control *fc;
 
-	if (!js_ctx)internal("js_upcall_get_form_method called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_method called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -1723,7 +1723,7 @@ unsigned char *js_upcall_get_form_method(void *data, long document_id, long form
 		return stracpy("POST");
 
 		default:
-		internal("Invalid form method!\n");
+		internal_error("Invalid form method!\n");
 		return NULL;  /* never called, but GCC likes it */
 	}
 }
@@ -1739,7 +1739,7 @@ unsigned char *js_upcall_get_form_encoding(void *data, long document_id, long fo
 	struct f_data_c *fd;
 	struct form_control *fc;
 
-	if (!js_ctx)internal("js_upcall_get_form_encoding called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_encoding called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -1758,7 +1758,7 @@ unsigned char *js_upcall_get_form_encoding(void *data, long document_id, long fo
 		return stracpy("multipart/form-data");
 
 		default:
-		internal("Invalid form method!\n");
+		internal_error("Invalid form method!\n");
 		return NULL;  /* never called, but GCC likes it */
 	}
 }
@@ -1774,7 +1774,7 @@ unsigned char *js_upcall_get_location_protocol(void *data)
 	unsigned char *p;
 	int l;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1797,7 +1797,7 @@ unsigned char *js_upcall_get_location_port(void *data)
 	unsigned char *loc;
 	unsigned char *p;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1819,7 +1819,7 @@ unsigned char *js_upcall_get_location_hostname(void *data)
 	unsigned char *loc;
 	unsigned char *p;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1842,7 +1842,7 @@ unsigned char *js_upcall_get_location_host(void *data)
 	unsigned char *p, *h;
 	int l1,l2;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1865,7 +1865,7 @@ unsigned char *js_upcall_get_location_pathname(void *data)
 	unsigned char *loc;
 	unsigned char *d, *p;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1889,7 +1889,7 @@ unsigned char *js_upcall_get_location_search(void *data)
 	unsigned char *loc;
 	unsigned char *d, *p;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1913,7 +1913,7 @@ unsigned char *js_upcall_get_location_hash(void *data)
 	unsigned char *loc;
 	unsigned char *d, *p;
 
-	if (!data)internal("js_upcall_get_location called with NULL pointer!");
+	if (!data)internal_error("js_upcall_get_location called with NULL pointer!");
 	fd=(struct f_data_c *)data;
 
 	loc=mem_alloc(MAX_STR_LEN);
@@ -1944,7 +1944,7 @@ long *js_upcall_get_form_elements(void *data, long document_id, long form_id, in
 	long *pole_Premysla_Zavorace;
 	int b;
 
-	if (!js_ctx)internal("js_upcall_get_form_elements called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_elements called with NULL context pointer\n");
 	if ((form_id&JS_OBJ_MASK)!=JS_OBJ_T_FORM)return NULL;   /* this isn't form */
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
@@ -1979,7 +1979,7 @@ long *js_upcall_get_form_elements(void *data, long document_id, long form_id, in
 				case FC_RESET:		pole_Premysla_Zavorace[b]=JS_OBJ_T_RESET ; break;
 				case FC_HIDDEN:		pole_Premysla_Zavorace[b]=JS_OBJ_T_HIDDEN ; break;
 				case FC_BUTTON:		pole_Premysla_Zavorace[b]=JS_OBJ_T_BUTTON ; break;
-				default: /* internal("Invalid form element type.\n"); */
+				default: /* internal_error("Invalid form element type.\n"); */
 				(*len)--;
 				continue;
 			}
@@ -2003,7 +2003,7 @@ long *js_upcall_get_anchors(void *hej_Hombre, long document_id, int *len)
 	long *to_je_Ono;
 	*len=0;
 
-	if (!js_ctx)internal("js_upcall_get_anchors called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_anchors called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -2032,7 +2032,7 @@ int js_upcall_get_checkbox_radio_checked(void *smirak, long document_id, long ra
 	struct hopla_mladej *hopla;
 	int state;
 
-	if (!js_ctx)internal("js_upcall_get_checkbox_radio_checked called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_checkbox_radio_checked called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
 
@@ -2055,7 +2055,7 @@ void js_upcall_set_checkbox_radio_checked(void *smirak, long document_id, long r
 	struct f_data_c *fd;
 	struct hopla_mladej *hopla;
 
-	if (!js_ctx)internal("js_upcall_set_checkbox_radio_checked called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_checkbox_radio_checked called with NULL context pointer\n");
 	if ((radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_RADIO&&(radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_CHECKBOX)return;   /* this isn't radio nor TV */
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
@@ -2081,7 +2081,7 @@ int js_upcall_get_checkbox_radio_default_checked(void *bidak_smirak, long docume
 	struct hopla_mladej *hopla;
 	int default_checked;
 
-	if (!js_ctx)internal("js_upcall_get_checkbox_radio_default_checked called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_checkbox_radio_default_checked called with NULL context pointer\n");
 	if ((radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_RADIO&&(radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_CHECKBOX)return -1;   /* this isn't radio nor TV */
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -2105,7 +2105,7 @@ void js_upcall_set_checkbox_radio_default_checked(void *bidak_smirak, long docum
 	int something_changed;
 	value=!!value;
 
-	if (!js_ctx)internal("js_upcall_set_checkbox_radio_default_checked called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_checkbox_radio_default_checked called with NULL context pointer\n");
 	if ((radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_RADIO&&(radio_tv_id&JS_OBJ_MASK)!=JS_OBJ_T_CHECKBOX)return;   /* this isn't radio nor TV */
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return;
@@ -2131,7 +2131,7 @@ unsigned char *js_upcall_get_form_element_name(void *bidak, long document_id, lo
 	struct hopla_mladej *hopla;
 	unsigned char *hele_ho_bidaka;
 
-	if (!js_ctx)internal("js_upcall_get_form_element_name called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_element_name called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -2171,7 +2171,7 @@ void js_upcall_set_form_element_name(void *bidak, long document_id, long ksunt_i
 	struct f_data_c *fd;
 	struct hopla_mladej *hopla;
 
-	if (!js_ctx)internal("js_upcall_set_form_element_name called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_form_element_name called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
@@ -2219,7 +2219,7 @@ unsigned char *js_upcall_get_form_element_default_value(void *bidak, long docume
 	struct hopla_mladej *hopla;
 	unsigned char *hele_ho_bidaka;
 
-	if (!js_ctx)internal("js_upcall_get_form_element_default_value called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_element_default_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -2260,7 +2260,7 @@ void js_upcall_set_form_element_default_value(void *bidak, long document_id, lon
 	struct f_data_c *fd;
 	struct hopla_mladej *hopla;
 
-	if (!js_ctx)internal("js_upcall_set_form_element_default_value called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_form_element_default_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
@@ -2311,7 +2311,7 @@ void js_upcall_set_form_element_event_handler(void *bidak, long document_id, lon
 	struct hopla_mladej *hopla;
 	int i;
 
-	if (!js_ctx)internal("js_upcall_set_form_element_event_handler called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_form_element_event_handler called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 	if ((ksunt_id&JS_OBJ_MASK) == JS_OBJ_T_FRAME || (ksunt_id&JS_OBJ_MASK) == JS_OBJ_T_DOCUMENT) {
@@ -2358,7 +2358,7 @@ unsigned char *js_upcall_get_form_element_value(void *bidak, long document_id, l
 	struct hopla_mladej *hopla;
 	unsigned char *hele_ho_bidaka;
 
-	if (!js_ctx)internal("js_upcall_get_form_element_value called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_form_element_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -2393,7 +2393,7 @@ void js_upcall_set_form_element_value(void *bidak, long document_id, long ksunt_
 	struct f_data_c *fd;
 	struct hopla_mladej *hopla;
 
-	if (!js_ctx)internal("js_upcall_set_form_element_value called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_set_form_element_value called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd)){if (name)mem_free(name);return;}
 
@@ -2436,7 +2436,7 @@ void js_upcall_click(void *bidak, long document_id, long elem_id)
 	struct f_data_c *js_ctx=(struct f_data_c*)bidak;
 	struct f_data_c *fd;
 
-	if (!js_ctx)internal("js_upcall_click called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_click called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
 
@@ -2499,7 +2499,7 @@ void js_upcall_focus(void *bidak, long document_id, long elem_id)
 	struct f_data_c *js_ctx=(struct f_data_c*)bidak;
 	struct f_data_c *fd;
 
-	if (!js_ctx)internal("js_upcall_focus called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_focus called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
 
@@ -2567,7 +2567,7 @@ void js_upcall_blur(void *bidak, long document_id, long elem_id)
 	struct f_data_c *js_ctx=(struct f_data_c*)bidak;
 	struct f_data_c *fd;
 
-	if (!js_ctx)internal("js_upcall_blur called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_blur called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
 
@@ -2620,7 +2620,7 @@ void js_upcall_submit(void *bidak, long document_id, long form_id)
 	int has_onsubmit;
 	unsigned char *u;
 
-	if (!js_ctx)internal("js_upcall_submit called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_submit called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
 
@@ -2647,7 +2647,7 @@ void js_upcall_reset(void *bidak, long document_id, long form_id)
 	struct f_data_c *js_ctx=(struct f_data_c*)bidak;
 	struct f_data_c *fd;
 
-	if (!js_ctx)internal("js_upcall_reset called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_reset called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return;
 	if ((form_id&JS_OBJ_MASK)!=JS_OBJ_T_FORM)return;
@@ -2672,7 +2672,7 @@ int js_upcall_get_radio_length(void *p, long document_id, long radio_id)
 	struct form_control *radio;
 	int count=0;
 
-	if (!js_ctx)internal("js_upcall_get_radio_length called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_radio_length called with NULL context pointer\n");
 	if ((radio_id&JS_OBJ_MASK)!=JS_OBJ_T_RADIO) return -1;
 	fd=jsint_find_document(document_id);
 	if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return -1;
@@ -2698,7 +2698,7 @@ int js_upcall_get_select_length(void *p, long document_id, long select_id)
 	struct f_data_c *fd;
 	struct hopla_mladej *hopla;
 
-	if (!js_ctx)internal("js_upcall_get_select_length called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_select_length called with NULL context pointer\n");
 	if ((select_id&JS_OBJ_MASK)!=JS_OBJ_T_SELECT) return -1;
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -2726,7 +2726,7 @@ struct js_select_item* js_upcall_get_select_options(void *p, long document_id, l
 	int ukazme_si_na_nej;
 
 	*n=0;
-	if (!js_ctx)internal("js_upcall_get_select_length called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_select_length called with NULL context pointer\n");
 	if ((select_id&JS_OBJ_MASK)!=JS_OBJ_T_SELECT) return NULL;
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
@@ -2759,7 +2759,7 @@ int js_upcall_get_select_index(void *p, long document_id, long select_id)
 	struct hopla_mladej *hopla;
 	int l;
 
-	if (!js_ctx)internal("js_upcall_get_select_length called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_select_length called with NULL context pointer\n");
 	if ((select_id&JS_OBJ_MASK)!=JS_OBJ_T_SELECT) return -1;
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -2854,7 +2854,7 @@ void js_upcall_goto_url(void * data)
 	/* kill timer, that called me */
 	js_spec_vykill_timer(fd->js->ctx,0);
 
-	if (!s)internal("js_upcall_goto_url called with NULL pointer\n");
+	if (!s)internal_error("js_upcall_goto_url called with NULL pointer\n");
 
 	if (!s->string){js_mem_free(data);goto goto_url_failed;}
 	if (fd->loc&&fd->loc->url) dest_url=join_urls(fd->loc->url,s->string);
@@ -2931,7 +2931,7 @@ int js_upcall_get_history_length(void *context)
 {
 	struct f_data_c *fd=(struct f_data_c*)context;
 
-	if (!fd)internal("PerMe, PerMe, ja si te podam!\n");
+	if (!fd)internal_error("PerMe, PerMe, ja si te podam!\n");
 
 	return (int)list_size(&fd->ses->history);
 }
@@ -2990,9 +2990,9 @@ void js_upcall_goto_history(void * data)
 	/* kill timer, that called me */
 	js_spec_vykill_timer(fd->js->ctx,0);
 
-	if (!s)internal("Hele, tyhle prasarny si zkousej na nekoho jinyho, jo?!\n");
-	if (!(s->num)&&!(s->string))internal("Tak tohle na mne nezkousej, bidaku!\n");
-	if ((s->num)&&(s->string))internal("Ta sedla!\n");
+	if (!s)internal_error("Hele, tyhle prasarny si zkousej na nekoho jinyho, jo?!\n");
+	if (!(s->num)&&!(s->string))internal_error("Tak tohle na mne nezkousej, bidaku!\n");
+	if ((s->num)&&(s->string))internal_error("Ta sedla!\n");
 
 	/* find the history item */
 	if (s->num)	/* goto n-th item */
@@ -3075,7 +3075,7 @@ void js_upcall_set_default_status(void *context, unsigned char *tak_se_ukaz_Kolb
 	struct f_data_c *fd=(struct f_data_c*)context;
 	unsigned char *trouba;
 
-	if (!fd)internal("Tak tohle teda ne, bobanku!\n");
+	if (!fd)internal_error("Tak tohle teda ne, bobanku!\n");
 
 	if (!(*tak_se_ukaz_Kolbene)){mem_free(tak_se_ukaz_Kolbene);tak_se_ukaz_Kolbene=NULL;} /* Ale to hlavni jsme se nedozvedeli - s tim chrapanim jste mi neporadil... */
 
@@ -3107,7 +3107,7 @@ unsigned char* js_upcall_get_default_status(void *context)
 	unsigned char *tak_se_ukaz_Danku=NULL;
 	unsigned char *trouba;
 
-	if (!fd)internal("Ale hovno!\n");
+	if (!fd)internal_error("Ale hovno!\n");
 
 	if (fd->ses->default_status&&(*fd->ses->default_status))tak_se_ukaz_Danku=stracpy(fd->ses->default_status);
 	skip_nonprintable(tak_se_ukaz_Danku);
@@ -3135,7 +3135,7 @@ void js_upcall_set_status(void *context, unsigned char *tak_se_ukaz_Kolbene)
 	struct f_data_c *fd=(struct f_data_c*)context;
 	unsigned char *trouba;
 
-	if (!fd)internal("To leda tak -PRd!\n");
+	if (!fd)internal_error("To leda tak -PRd!\n");
 
 	if (!(*tak_se_ukaz_Kolbene)){mem_free(tak_se_ukaz_Kolbene);tak_se_ukaz_Kolbene=NULL;}
 
@@ -3165,7 +3165,7 @@ unsigned char* js_upcall_get_status(void *context)
 	unsigned char *tak_se_ukaz_Danku=NULL;
 	unsigned char *trouba;
 
-	if (!fd)internal("To leda tak hovno!\n");
+	if (!fd)internal_error("To leda tak hovno!\n");
 
 	if (fd->ses->st&&(*fd->ses->st))tak_se_ukaz_Danku=stracpy(fd->ses->st);
 	skip_nonprintable(tak_se_ukaz_Danku);
@@ -3197,7 +3197,7 @@ unsigned char * js_upcall_get_cookies(void *context)
 	struct c_domain *cd;
 	struct list_head *lcd;
 
-	if (!fd)internal("Tak tomu rikam selhani komunikace...\n");
+	if (!fd)internal_error("Tak tomu rikam selhani komunikace...\n");
 
 	/* zavolame set_cookies, ten zparsuje fd->js->ctx->cookies a necha tam nezparsovatelnej zbytek */
 
@@ -3298,7 +3298,7 @@ static void add_all_recursive_in_fd(long **field, int *len, struct f_data_c *fd,
 				case FC_RESET:		tak_mu_to_ukaz|=JS_OBJ_T_RESET ; break;
 				case FC_HIDDEN:		tak_mu_to_ukaz|=JS_OBJ_T_HIDDEN ; break;
 				case FC_BUTTON:		tak_mu_to_ukaz|=JS_OBJ_T_BUTTON ; break;
-				default:/* internal("Invalid form element type.\n"); */
+				default:/* internal_error("Invalid form element type.\n"); */
 				tak_mu_to_ukaz=0;break;
 			}
 			if (tak_mu_to_ukaz&&!((*field)=add_fd_id(*field,len,js_upcall_get_frame_id(fd),tak_mu_to_ukaz,fc->name)))return;
@@ -3325,7 +3325,7 @@ long * js_upcall_get_all(void *chuligane, long document_id, int *len)
 	long *pole_neorane; /* Premysle Zavoraci, kde se flakas? Zase forbesis, co? */
 	struct f_data_c *fd;
 
-	if (!js_ctx)internal("js_upcall_get_all called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_all called with NULL context pointer\n");
 	fd=jsint_find_document(document_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -3360,7 +3360,7 @@ long *js_upcall_get_images(void *chuligane, long document_id, int *len)
 		struct g_object_image *gi;
 		struct list_head *lgi;
 
-		if (!js_ctx)internal("js_upcall_get_images called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_images called with NULL context pointer\n");
 		fd=jsint_find_document(document_id);
 		if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return NULL;
 
@@ -3397,7 +3397,7 @@ int js_upcall_get_image_width(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_width called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_width called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3427,7 +3427,7 @@ int js_upcall_get_image_height(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_height called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_height called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3457,7 +3457,7 @@ int js_upcall_get_image_border(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_border called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_border called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3487,7 +3487,7 @@ int js_upcall_get_image_vspace(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_vspace called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_vspace called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3517,7 +3517,7 @@ int js_upcall_get_image_hspace(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_hspace called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_hspace called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3547,7 +3547,7 @@ unsigned char * js_upcall_get_image_name(void *chuligane, long document_id, long
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_name called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_name called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return NULL;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
@@ -3577,7 +3577,7 @@ unsigned char * js_upcall_get_image_alt(void *chuligane, long document_id, long 
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_alt called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_alt called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return NULL;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
@@ -3609,7 +3609,7 @@ void js_upcall_set_image_name(void *chuligane, long document_id, long image_id, 
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_set_image_name called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_set_image_name called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return;
@@ -3645,7 +3645,7 @@ void js_upcall_set_image_alt(void *chuligane, long document_id, long image_id, u
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_set_image_alt called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_set_image_alt called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return;
 		fd=jsint_find_document(document_id);
 		if (!fd||!fd->f_data||!jsint_can_access(js_ctx,fd))return;
@@ -3689,7 +3689,7 @@ unsigned char * js_upcall_get_image_src(void *chuligane, long document_id, long 
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_get_image_src called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_get_image_src called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return NULL;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
@@ -3729,8 +3729,8 @@ void js_upcall_set_image_src(void *chuligane)
 	{
 		js_ctx=(struct f_data_c*)fax->ident;
 		js_spec_vykill_timer(js_ctx->js->ctx,0);
-		if (!chuligane)internal("js_upcall_set_image_src called with NULL argument\n");
-		if (!js_ctx)internal("js_upcall_set_image_src called with NULL context pointer\n");
+		if (!chuligane)internal_error("js_upcall_set_image_src called with NULL argument\n");
+		if (!js_ctx)internal_error("js_upcall_set_image_src called with NULL context pointer\n");
 		image_id=fax->obj_id;
 		document_id=fax->doc_id;
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)goto abych_tu_nepovecerel;
@@ -3755,9 +3755,9 @@ void js_upcall_set_image_src(void *chuligane)
 #endif
 	{
 		js_ctx=(struct f_data_c*)fax->ident;
-		if (!js_ctx)internal("js_upcall_set_image_src called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_set_image_src called with NULL context pointer\n");
 		js_spec_vykill_timer(js_ctx->js->ctx,0);
-		if (!chuligane)internal("js_upcall_set_image_src called with NULL argument\n");
+		if (!chuligane)internal_error("js_upcall_set_image_src called with NULL argument\n");
 	}
 	zvrat=stracpy(fax->string);
 	js_mem_free(fax->string);
@@ -3776,7 +3776,7 @@ int js_upcall_image_complete(void *chuligane, long document_id, long image_id)
 
 	if (F)
 	{
-		if (!js_ctx)internal("js_upcall_image_complete called with NULL context pointer\n");
+		if (!js_ctx)internal_error("js_upcall_image_complete called with NULL context pointer\n");
 		if ((image_id&JS_OBJ_MASK)!=JS_OBJ_T_IMAGE)return -1;
 		fd=jsint_find_document(document_id);
 		if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3804,7 +3804,7 @@ long js_upcall_get_parent(void *chuligane, long frame_id)
 	struct f_data_c *fd, *ff;
 	struct f_data_c *js_ctx=(struct f_data_c*)chuligane;
 
-	if (!js_ctx)internal("js_upcall_get_parent called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_parent called with NULL context pointer\n");
 	if ((frame_id&JS_OBJ_MASK)!=JS_OBJ_T_FRAME&&(frame_id&JS_OBJ_MASK)!=JS_OBJ_T_DOCUMENT)return -1;
 	fd=jsint_find_document(frame_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3823,7 +3823,7 @@ long js_upcall_get_frame_top(void *chuligane, long frame_id)
 	struct f_data_c *fd, *ff;
 	struct f_data_c *js_ctx=(struct f_data_c*)chuligane;
 
-	if (!js_ctx)internal("js_upcall_get_frame_top called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_frame_top called with NULL context pointer\n");
 	if ((frame_id&JS_OBJ_MASK)!=JS_OBJ_T_FRAME&&(frame_id&JS_OBJ_MASK)!=JS_OBJ_T_DOCUMENT)return -1;
 	fd=jsint_find_document(frame_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return -1;
@@ -3852,7 +3852,7 @@ long * js_upcall_get_subframes(void *chuligane, long frame_id, int *count)
 	long *pole;
 	*count=0;
 
-	if (!js_ctx)internal("js_upcall_get_subframes called with NULL context pointer\n");
+	if (!js_ctx)internal_error("js_upcall_get_subframes called with NULL context pointer\n");
 	if ((frame_id&JS_OBJ_MASK)!=JS_OBJ_T_FRAME&&(frame_id&JS_OBJ_MASK)!=JS_OBJ_T_DOCUMENT)return NULL;
 	fd=jsint_find_document(frame_id);
 	if (!fd||!jsint_can_access(js_ctx,fd))return NULL;
