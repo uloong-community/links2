@@ -102,7 +102,6 @@
 #define COLOR_TITLE			COL(007)
 #define COLOR_STATUS			COL(070)
 
-#define G_BFU_DEFAULT_FONT		"century-medium-roman-serif-vari"
 #define G_BFU_DEFAULT_FONT_SIZE		16
 #define G_DEFAULT_BFU_FG_COLOR		0x000000
 #define G_DEFAULT_BFU_BG_COLOR		0xe0e0e0
@@ -139,8 +138,10 @@
 #define G_DIALOG_BUTTON_L		"[ "
 #define G_DIALOG_BUTTON_R		" ]"
 
-#define G_LEFT_ARROW			" \342\206\220 "
-#define MENU_SUBMENU			(!F ? cast_uchar ">" : cast_uchar "\342\206\222")
+#define G_LEFT_ARROW			"\342\206\220"
+#define G_RIGHT_ARROW			"\342\206\222"
+#define MENU_SUBMENU			(!F ? cast_uchar ">" : cast_uchar G_RIGHT_ARROW)
+#define CERT_RIGHT_ARROW		(!F ? cast_uchar " -> " : cast_uchar " " G_RIGHT_ARROW " ")
 
 #define G_SCROLL_BAR_WIDTH		12
 #define G_SCROLL_BAR_MIN_SIZE		20
@@ -194,7 +195,7 @@
 #define HTML_DEFAULT_TEXTAREA_WIDTH	40
 #define HTML_DEFAULT_TEXTAREA_HEIGHT	7
 
-#define MAX_INPUT_URL_LEN		4096
+#define MAX_INPUT_URL_LEN		65536
 
 #ifdef DOS
 #define SPD_DISP_TIME			1000
@@ -212,9 +213,11 @@
  * (draw_bfu_element function in listedit.c)
  * BFU_ELEMENT_WIDTH is a size of one bfu element (doesn't depend on graphical/text mode)
  */
-#define BFU_GRX_WIDTH                 (G_BFU_FONT_SIZE>>1)
-#define BFU_ELEMENT_WIDTH             (gf_val(5,5*BFU_GRX_WIDTH))
-#define BFU_GRX_HEIGHT                        G_BFU_FONT_SIZE
+#define BFU_GRX_WIDTH			(G_BFU_FONT_SIZE >> 1)
+#define BFU_ELEMENT_WIDTH		(gf_val(5,5 * BFU_GRX_WIDTH))
+#define BFU_GRX_HEIGHT			G_BFU_FONT_SIZE
+
+#define USE_ITALIC
 
 /* higher number=more sensitive scrolling */
 /* used in list_event_handler in listedit.c */

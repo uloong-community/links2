@@ -32,6 +32,7 @@ static unsigned char * const version_texts[] = {
 #endif
 	TEXT_(T_GRAPHICS_MODE),
 #ifdef G
+	TEXT_(T_FONT_RENDERING),
 	TEXT_(T_IMAGE_LIBRARIES),
 	TEXT_(T_OPENMP),
 #endif
@@ -85,11 +86,11 @@ static void menu_version(void *term_)
 
 	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
 	add_to_str(&s, &l, get_text_translation(TEXT_(T_MEMORY), term));
-	add_to_str(&s, &l, cast_uchar " ");
+	add_chr_to_str(&s, &l, ' ');
 	add_num_to_str(&s, &l, sizeof(void *) * 8);
 	add_to_str(&s, &l, cast_uchar "-bit, ");
 	add_to_str(&s, &l, get_text_translation(TEXT_(T_FILE_SIZE), term));
-	add_to_str(&s, &l, cast_uchar " ");
+	add_chr_to_str(&s, &l, ' ');
 	add_num_to_str(&s, &l, sizeof(off_t) * 8 /*- ((off_t)-1 < 0)*/);
 	add_to_str(&s, &l, cast_uchar "-bit");
 	add_to_str(&s, &l, cast_uchar "\n");
@@ -130,7 +131,7 @@ static void menu_version(void *term_)
 #ifndef HAVE_SSL_CERTIFICATES
 	add_to_str(&s, &l, cast_uchar " (");
 	add_to_str(&s, &l, get_text_translation(TEXT_(T_NO_CERTIFICATE_VERIFICATION), term));
-	add_to_str(&s, &l, cast_uchar ")");
+	add_chr_to_str(&s, &l, ')');
 #endif
 #else
 	add_to_str(&s, &l, get_text_translation(TEXT_(T_NO), term));
@@ -183,6 +184,16 @@ static void menu_version(void *term_)
 
 #ifdef G
 	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
+#ifndef HAVE_FREETYPE
+	add_to_str(&s, &l, get_text_translation(TEXT_(T_INTERNAL), term));
+#else
+	add_freetype_version(&s, &l);
+	add_to_str(&s, &l, cast_uchar ", ");
+	add_fontconfig_version(&s, &l);
+#endif
+	add_to_str(&s, &l, cast_uchar "\n");
+	
+	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
 	add_png_version(&s, &l);
 #ifdef HAVE_JPEG
 	add_to_str(&s, &l, cast_uchar ", ");
@@ -212,7 +223,7 @@ static void menu_version(void *term_)
 		int thr = omp_start();
 		omp_end();
 		add_num_to_str(&s, &l, thr);
-		add_to_str(&s, &l, cast_uchar " ");
+		add_chr_to_str(&s, &l, ' ');
 		if (thr == 1) add_to_str(&s, &l, get_text_translation(TEXT_(T_THREAD), term));
 		else if (thr >= 2 && thr <= 4) add_to_str(&s, &l, get_text_translation(TEXT_(T_THREADS), term));
 		else add_to_str(&s, &l, get_text_translation(TEXT_(T_THREADS5), term));
@@ -233,7 +244,7 @@ static void menu_version(void *term_)
 
 	s[l - 1] = 0;
 	if (*text_ptr)
-		internal("menu_version: text mismatched");
+		internal_error("menu_version: text mismatched");
 
 	msg_box(term, getml(s, NULL), TEXT_(T_VERSION_INFORMATION), AL_LEFT | AL_MONO, s, MSG_BOX_END, NULL, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
 }
@@ -391,49 +402,49 @@ static int resource_info(struct terminal *term, struct refresh *r2)
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_RESOURCES), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, select_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_HANDLES), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, select_info(CI_TIMERS));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_TIMERS), term));
 	add_to_str(&a, &l, cast_uchar ".\n");
 
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_CONNECTIONS), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, connect_info(CI_FILES) - connect_info(CI_CONNECTING) - connect_info(CI_TRANSFER));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_WAITING), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, connect_info(CI_CONNECTING));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_CONNECTING), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, connect_info(CI_TRANSFER));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_tRANSFERRING), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, connect_info(CI_KEEP));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_KEEPALIVE), term));
 	add_to_str(&a, &l, cast_uchar ".\n");
 
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_MEMORY_CACHE), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, cache_info(CI_BYTES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_BYTES), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, cache_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_FILES), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, cache_info(CI_LOCKED));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_LOCKED), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, cache_info(CI_LOADING));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_LOADING), term));
 	add_to_str(&a, &l, cast_uchar ".\n");
 
@@ -441,15 +452,15 @@ static int resource_info(struct terminal *term, struct refresh *r2)
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_DECOMPRESSED_CACHE), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, decompress_info(CI_BYTES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_BYTES), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, decompress_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_FILES), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, decompress_info(CI_LOCKED));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_LOCKED), term));
 	add_to_str(&a, &l, cast_uchar ".\n");
 #endif
@@ -459,26 +470,26 @@ static int resource_info(struct terminal *term, struct refresh *r2)
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_IMAGE_CACHE), term));
 		add_to_str(&a, &l, cast_uchar ": ");
 		add_unsigned_long_num_to_str(&a, &l, imgcache_info(CI_BYTES));
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_BYTES), term));
 		add_to_str(&a, &l, cast_uchar ", ");
 		add_unsigned_long_num_to_str(&a, &l, imgcache_info(CI_FILES));
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_IMAGES), term));
 		add_to_str(&a, &l, cast_uchar ", ");
 		add_unsigned_long_num_to_str(&a, &l, imgcache_info(CI_LOCKED));
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_LOCKED), term));
 		add_to_str(&a, &l, cast_uchar ".\n");
 
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_FONT_CACHE), term));
 		add_to_str(&a, &l, cast_uchar ": ");
 		add_unsigned_long_num_to_str(&a, &l, fontcache_info(CI_BYTES));
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_BYTES), term));
 		add_to_str(&a, &l, cast_uchar ", ");
 		add_unsigned_long_num_to_str(&a, &l, fontcache_info(CI_FILES));
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_LETTERS), term));
 		add_to_str(&a, &l, cast_uchar ".\n");
 	}
@@ -487,28 +498,28 @@ static int resource_info(struct terminal *term, struct refresh *r2)
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_FORMATTED_DOCUMENT_CACHE), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, formatted_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_DOCUMENTS), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, formatted_info(CI_LOCKED));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_LOCKED), term));
 	add_to_str(&a, &l, cast_uchar ".\n");
 
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_DNS_CACHE), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, dns_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_SERVERS), term));
 #ifdef SSL_SESSION_RESUME
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_TLS_SESSION_CACHE), term));
 	add_to_str(&a, &l, cast_uchar ": ");
 	add_unsigned_long_num_to_str(&a, &l, session_info(CI_FILES));
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_SERVERS), term));
 #endif
-	add_to_str(&a, &l, cast_uchar ".");
+	add_chr_to_str(&a, &l, '.');
 
 	if (r2 && !strcmp(cast_const_char a, cast_const_char *(unsigned char **)((struct dialog_data *)r2->win->data)->dlg->udata)) {
 		mem_free(a);
@@ -546,44 +557,44 @@ static int memory_info(struct terminal *term, struct refresh *r2)
 	a = init_str();
 
 	add_unsigned_long_num_to_str(&a, &l, mem_amount);
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_MEMORY_ALLOCATED), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, mem_blocks);
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_BLOCKS_ALLOCATED), term));
-	add_to_str(&a, &l, cast_uchar ".");
+	add_chr_to_str(&a, &l, '.');
 
 #ifdef MEMORY_BIGALLOC
 	add_to_str(&a, &l, cast_uchar "\n");
 	add_unsigned_long_num_to_str(&a, &l, mem_bigalloc);
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_MEMORY_LARGE_BLOCKS), term));
 	add_to_str(&a, &l, cast_uchar ", ");
 	add_unsigned_long_num_to_str(&a, &l, blocks_bigalloc);
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_BLOCKS_LARGE_BLOCKS), term));
-	add_to_str(&a, &l, cast_uchar ".");
+	add_chr_to_str(&a, &l, '.');
 #endif
 #ifdef MEMORY_REQUESTED
 	if (mem_requested && blocks_requested) {
 		add_to_str(&a, &l, cast_uchar "\n");
 		add_unsigned_long_num_to_str(&a, &l, mem_requested);
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_MEMORY_REQUESTED), term));
 		add_to_str(&a, &l, cast_uchar ", ");
 		add_unsigned_long_num_to_str(&a, &l, blocks_requested);
-		add_to_str(&a, &l, cast_uchar " ");
+		add_chr_to_str(&a, &l, ' ');
 		add_to_str(&a, &l, get_text_translation(TEXT_(T_BLOCKS_REQUESTED), term));
-		add_to_str(&a, &l, cast_uchar ".");
+		add_chr_to_str(&a, &l, '.');
 	}
 #endif
 #ifdef JS
 	add_to_str(&a, &l, cast_uchar "\n");
 	add_unsigned_long_num_to_str(&a, &l, js_zaflaknuto_pameti);
-	add_to_str(&a, &l, cast_uchar " ");
+	add_chr_to_str(&a, &l, ' ');
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_JS_MEMORY_ALLOCATED), term));
-	add_to_str(&a, &l, cast_uchar ".");
+	add_chr_to_str(&a, &l, '.');
 #endif
 
 	if (r2 && !strcmp(cast_const_char a, cast_const_char *(unsigned char **)((struct dialog_data *)r2->win->data)->dlg->udata)) {
@@ -648,7 +659,7 @@ static_const struct menu_item no_hist_menu[] = {
 static void add_history_menu_entry(struct terminal *term, struct menu_item **mi, int *n, struct location *l)
 {
 	unsigned char *url;
-	if (!*mi) *mi = new_menu(3);
+	if (!*mi) *mi = new_menu(MENU_FREE_ITEMS | MENU_FREE_TEXT);
 	url = display_url(term, l->url, 1);
 	add_to_menu(mi, url, cast_uchar "", cast_uchar "", go_backwards, (void *)(my_intptr_t)l->location_id, 0, *n);
 	(*n)++;
@@ -688,7 +699,7 @@ static void downloads_menu(struct terminal *term, void *ddd, void *ses_)
 	int n = 0;
 	foreachback(struct download, d, ld, downloads) {
 		unsigned char *f, *ff;
-		if (!mi) mi = new_menu(7);
+		if (!mi) mi = new_menu(MENU_FREE_ITEMS | MENU_FREE_TEXT | MENU_FREE_RTEXT);
 		f = !d->prog ? d->orig_file : d->url;
 		for (ff = f; *ff; ff++)
 			if ((dir_sep(ff[0])
@@ -725,7 +736,7 @@ static void window_switch(struct terminal *term, void *nump, void *ses)
 static void windows_menu(struct terminal *term, void *xxx, void *ses_)
 {
 	struct session *ses = (struct session *)ses_;
-	struct menu_item *mi = new_menu(15);
+	struct menu_item *mi = new_menu(MENU_FREE_ITEMS | MENU_FREE_TEXT | MENU_FREE_RTEXT | MENU_FREE_HOTKEY);
 	int i;
 	int selected = 0;
 	int pos = 0;
@@ -738,7 +749,7 @@ static void windows_menu(struct terminal *term, void *xxx, void *ses_)
 			unsigned char *l = init_str(), *r = init_str(), *h = init_str();
 			int ll = 0, rr = 0, hh = 0;
 			add_num_to_str(&l, &ll, i + 1);
-			add_to_str(&l, &ll, cast_uchar ".");
+			add_chr_to_str(&l, &ll, '.');
 			foreach(struct session, xs, ls, sessions) if ((void *)xs->term == virtual_devices[i]->user_data) {
 				if (xs->screen && xs->screen->f_data && xs->screen->f_data->title) {
 					add_chr_to_str(&l, &ll, ' ');
@@ -771,9 +782,9 @@ static void windows_menu(struct terminal *term, void *xxx, void *ses_)
 	}
 	if ((o = can_open_in_new(term)) && have_free_slot) {
 		add_to_menu(&mi, cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, pos++);
-		mi[pos - 1].free_i = 1;
+		mi[pos - 1].free_i = MENU_FREE_ITEMS;
 		add_to_menu(&mi, TEXT_(T_NEW_WINDOW), cast_uchar "", TEXT_(T_HK_NEW_WINDOW), open_in_new_window, (void *)&send_open_new_xterm_ptr, o - 1, pos++);
-		mi[pos - 1].free_i = 1;
+		mi[pos - 1].free_i = MENU_FREE_ITEMS;
 	}
 	do_menu_selected(term, mi, ses, selected, NULL, NULL);
 }
@@ -855,7 +866,7 @@ static void load_clipboard(void *ses_, unsigned char *file)
 	f = translate_download_file(file);
 	c = read_config_file(f);
 	if (!c) {
-		unsigned char *emsg = stracpy(cast_uchar strerror(errno));
+		unsigned char *emsg = strerror_alloc(errno, ses->term);
 		if (wd) set_cwd(wd), mem_free(wd);
 		msg_box(
 			ses->term,
@@ -907,7 +918,7 @@ static void charset_sel_list(struct terminal *term, int ini, void (*set)(struct 
 #ifdef OS_NO_SYSTEM_CHARSET
 	def = 0;
 #endif
-	mi = new_menu(5);
+	mi = new_menu(MENU_FREE_ITEMS | MENU_FREE_RTEXT);
 	for (i = -def; (n = get_cp_name(i)); i++) {
 		unsigned char *n, *r, *p;
 		if (!utf && i == utf8_table) continue;
@@ -1283,11 +1294,14 @@ static void reinit_video(void)
 	init_dither(drv->depth);
 
 	shutdown_bfu();
+	freetype_reload();
 	init_bfu();
 	init_grview();
 
 	/* Redraw all terminals */
 	cls_redraw_all_terminals();
+
+	shrink_format_cache(SH_FREE_ALL);
 }
 
 #define video_msg_0	TEXT_(T_VIDEO_OPTIONS_TEXT)
@@ -1362,11 +1376,11 @@ static void videoopt_fn(struct dialog_data *dlg)
 	if (w < 1) w = 1;
 	rw = 0;
 	dlg_format_text(dlg, NULL, video_msg_0, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	did = dlg->items;
 	dlg_format_group(dlg, NULL, video_msg_1, did, array_elements(video_msg_1), 0, &y, w, &rw);
 	did += array_elements(video_msg_1);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_checkboxes(dlg, NULL, did, array_elements(video_msg_2), dlg->x + DIALOG_LB, &y, w, &rw, video_msg_2);
 	did += array_elements(video_msg_2);
 	if (video_option_select_palette) {
@@ -1381,7 +1395,7 @@ static void videoopt_fn(struct dialog_data *dlg)
 		dlg_format_checkboxes(dlg, NULL, did, array_elements(video_msg_scrolling), dlg->x + DIALOG_LB, &y, w, &rw, video_msg_scrolling);
 		did += array_elements(video_msg_scrolling);
 	}
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, NULL, did, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = w + 2 * DIALOG_LB;
@@ -1390,11 +1404,11 @@ static void videoopt_fn(struct dialog_data *dlg)
 	draw_dlg(dlg);
 	y = dlg->y + DIALOG_TB;
 	dlg_format_text(dlg, term, video_msg_0, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(2, G_BFU_FONT_SIZE);
+	y += LL;
 	did = dlg->items;
 	dlg_format_group(dlg, term, video_msg_1, did, array_elements(video_msg_1), dlg->x + DIALOG_LB, &y, w, NULL);
 	did += array_elements(video_msg_1);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_checkboxes(dlg, term, did, array_elements(video_msg_2), dlg->x + DIALOG_LB, &y, w, NULL, video_msg_2);
 	did += array_elements(video_msg_2);
 	if (video_option_select_palette) {
@@ -1409,7 +1423,7 @@ static void videoopt_fn(struct dialog_data *dlg)
 		dlg_format_checkboxes(dlg, term, did, array_elements(video_msg_scrolling), dlg->x + DIALOG_LB, &y, w, NULL, video_msg_scrolling);
 		did += array_elements(video_msg_scrolling);
 	}
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, term, dlg->items+dlg->n-2, 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
@@ -1638,13 +1652,15 @@ static void dlg_net_options(struct terminal *term, void *xxx, void *yyy)
 	d->items[a++].gnum = 9999;
 #ifdef USE_GETADDRINFO
 	net_msg[a] = TEXT_(T_TIMEOUT_WHEN_TRYING_MULTIPLE_ADDRESSES);
+#else
+	net_msg[a] = TEXT_(T_TIMEOUT_WHEN_TRYING_KEEPALIVE_CONNECTION);
+#endif
 	d->items[a].type = D_FIELD;
 	d->items[a].data = addrtime_str;
 	d->items[a].dlen = 4;
 	d->items[a].fn = check_number;
 	d->items[a].gid = 1;
 	d->items[a++].gnum = 999;
-#endif
 	net_msg[a] = TEXT_(T_BIND_TO_LOCAL_IP_ADDRESS);
 	d->items[a].type = D_FIELD;
 	d->items[a].data = bind_ip_address;
@@ -1757,7 +1773,7 @@ static void proxy_fn(struct dialog_data *dlg)
 	int w, rw;
 	int i;
 	int y = gf_val(-1, -G_BFU_FONT_SIZE);
-	if (dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (dlg->win->term->spec->braille) y += LL;
 	for (i = 0; i < N_N; i++) {
 		max_text_width(term, proxy_msg[i], &max, AL_LEFT);
 		min_text_width(term, proxy_msg[i], &min, AL_LEFT);
@@ -1774,10 +1790,10 @@ static void proxy_fn(struct dialog_data *dlg)
 	rw = 0;
 	for (i = 0; i < N_N; i++) {
 		dlg_format_text_and_field(dlg, NULL, proxy_msg[i], &dlg->items[i], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-		if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+		if (!dlg->win->term->spec->braille) y += LL;
 	}
 	dlg_format_group(dlg, NULL, proxy_msg + N_N, dlg->items + N_N, dlg->n - 2 - N_N, 0, &y, w, &rw);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = w + 2 * DIALOG_LB;
@@ -1785,13 +1801,13 @@ static void proxy_fn(struct dialog_data *dlg)
 	center_dlg(dlg);
 	draw_dlg(dlg);
 	y = dlg->y + DIALOG_TB;
-	if (dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (dlg->win->term->spec->braille) y += LL;
 	for (i = 0; i < N_N; i++) {
 		dlg_format_text_and_field(dlg, term, proxy_msg[i], &dlg->items[i], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-		if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+		if (!dlg->win->term->spec->braille) y += LL;
 	}
 	dlg_format_group(dlg, term, proxy_msg + N_N, &dlg->items[N_N], dlg->n - 2 - N_N, dlg->x + DIALOG_LB, &y, w, NULL);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, term, &dlg->items[dlg->n - 2], 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
@@ -2170,28 +2186,28 @@ static void ssl_options_fn(struct dialog_data *dlg)
 	if (w < 5) w = 5;
 	rw = 0;
 	dlg_format_checkboxes(dlg, NULL, dlg->items, dlg->n - 5, 0, &y, w, &rw, dlg->dlg->udata);
-	y += gf_val(1, 1 * G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_text_and_field(dlg, NULL, ssl_labels[dlg->n - 5], dlg->items + dlg->n - 5, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, ssl_labels[dlg->n - 4], dlg->items + dlg->n - 4, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, ssl_labels[dlg->n - 3], dlg->items + dlg->n - 3, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, 1 * G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = rw + 2 * DIALOG_LB;
 	dlg->yw = y + 2 * DIALOG_TB;
 	center_dlg(dlg);
 	draw_dlg(dlg);
-	y = dlg->y + DIALOG_TB + gf_val(1, G_BFU_FONT_SIZE);
+	y = dlg->y + DIALOG_TB + LL;
 	dlg_format_checkboxes(dlg, term, dlg->items, dlg->n - 5, dlg->x + DIALOG_LB, &y, w, NULL, dlg->dlg->udata);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_text_and_field(dlg, term, ssl_labels[dlg->n - 5], dlg->items + dlg->n - 5, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, ssl_labels[dlg->n - 4], dlg->items + dlg->n - 4, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, ssl_labels[dlg->n - 3], dlg->items + dlg->n - 3, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 2, 2, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
 }
 
@@ -2295,28 +2311,28 @@ static void httpheadopt_fn(struct dialog_data *dlg)
 	if (w < 5) w = 5;
 	rw = 0;
 	dlg_format_checkboxes(dlg, NULL, dlg->items, dlg->n - 5, 0, &y, w, &rw, dlg->dlg->udata);
-	y += gf_val(1, 1 * G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_text_and_field(dlg, NULL, http_header_labels[dlg->n - 5], dlg->items + dlg->n - 5, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, http_header_labels[dlg->n - 4], dlg->items + dlg->n - 4, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, http_header_labels[dlg->n - 3], dlg->items + dlg->n - 3, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, 1 * G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = rw + 2 * DIALOG_LB;
 	dlg->yw = y + 2 * DIALOG_TB;
 	center_dlg(dlg);
 	draw_dlg(dlg);
-	y = dlg->y + DIALOG_TB + gf_val(1, G_BFU_FONT_SIZE);
+	y = dlg->y + DIALOG_TB + LL;
 	dlg_format_checkboxes(dlg, term, dlg->items, dlg->n - 5, dlg->x + DIALOG_LB, &y, w, NULL, dlg->dlg->udata);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_text_and_field(dlg, term, http_header_labels[dlg->n - 5], dlg->items + dlg->n - 5, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, http_header_labels[dlg->n - 4], dlg->items + dlg->n - 4, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	if (!dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE * 1);
+	if (!dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, http_header_labels[dlg->n - 3], dlg->items + dlg->n - 3, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 2, 2, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
 }
 
@@ -2450,7 +2466,7 @@ static void ftpopt_fn(struct dialog_data *dlg)
 	int max = 0, min = 0;
 	int w, rw;
 	int y = 0;
-	if (dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (dlg->win->term->spec->braille) y += LL;
 	max_text_width(term, ftp_texts[0], &max, AL_LEFT);
 	min_text_width(term, ftp_texts[0], &min, AL_LEFT);
 	checkboxes_width(term, ftp_texts + 1, dlg->n - 3, &max, max_text_width);
@@ -2465,7 +2481,7 @@ static void ftpopt_fn(struct dialog_data *dlg)
 	rw = 0;
 	dlg_format_text_and_field(dlg, NULL, ftp_texts[0], dlg->items, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	dlg_format_checkboxes(dlg, NULL, dlg->items + 1, dlg->n - 3, 0, &y, w, &rw, ftp_texts + 1);
-	y += gf_val(1, 1 * G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = rw + 2 * DIALOG_LB;
@@ -2473,11 +2489,11 @@ static void ftpopt_fn(struct dialog_data *dlg)
 	center_dlg(dlg);
 	draw_dlg(dlg);
 	y = dlg->y + DIALOG_TB;
-	if (dlg->win->term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (dlg->win->term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, ftp_texts[0], dlg->items, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_checkboxes(dlg, term, dlg->items + 1, dlg->n - 3, dlg->x + DIALOG_LB, &y, w, NULL, ftp_texts + 1);
-	y += gf_val(1, G_BFU_FONT_SIZE);
+	y += LL;
 	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 2, 2, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
 }
 
@@ -2603,30 +2619,30 @@ static void netprog_fn(struct dialog_data *dlg)
 	if (w < 1) w = 1;
 	rw = 0;
 	a=0;
-	if (term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 #ifdef G
 	if (have_extra_exec()) {
 		dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 		a++;
-		if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+		if (!term->spec->braille) y += LL;
 	}
 #endif
-	if (term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (term->spec->braille) y += LL;
 	dlg_format_buttons(dlg, NULL, dlg->items + a, 2, 0, &y, w, &rw, AL_CENTER);
 	w = rw;
 	dlg->xw = w + 2 * DIALOG_LB;
@@ -2634,31 +2650,31 @@ static void netprog_fn(struct dialog_data *dlg)
 	center_dlg(dlg);
 	draw_dlg(dlg);
 	y = dlg->y + DIALOG_TB;
-	if (term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (term->spec->braille) y += LL;
 	a=0;
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
-	if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (!term->spec->braille) y += LL;
 #ifdef G
 	if (have_extra_exec()) {
 		dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 		a++;
-		if (!term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+		if (!term->spec->braille) y += LL;
 	}
 #endif
-	if (term->spec->braille) y += gf_val(1, G_BFU_FONT_SIZE);
+	if (term->spec->braille) y += LL;
 	dlg_format_buttons(dlg, term, &dlg->items[a], 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
@@ -3074,7 +3090,7 @@ static void select_color(struct terminal *term, int n, int *ptr)
 {
 	int i;
 	struct menu_item *mi;
-	mi = new_menu(1);
+	mi = new_menu(MENU_FREE_ITEMS);
 	for (i = 0; i < n; i++) {
 		add_to_menu(&mi, TEXT_(T_COLOR_0 + i), cast_uchar "", cast_uchar "", set_val, (void *)(unsigned long)i, 0, i);
 	}
@@ -3274,20 +3290,20 @@ static void miscopt_fn(struct dialog_data *dlg)
 	if (F)
 	{
 		dlg_format_group(dlg, NULL, labels, dlg->items,1,dlg->x + DIALOG_LB, &y, w, &rw);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_text(dlg, NULL, labels[1], dlg->x + DIALOG_LB, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_group(dlg, NULL, labels+2, dlg->items+1,5,dlg->x + DIALOG_LB, &y, w, &rw);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 	}
 #endif
 	if (bmk)
 	{
 		dlg_format_text_and_field(dlg, NULL, labels[F?7:0], dlg->items + dlg->n - 4 - a - bmk, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 	}
 	if (bmk) {
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 3 - a - bmk, 1, 0, &y, w, &rw, AL_LEFT);
 	}
 	if (a) dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 3 - bmk, 1, 0, &y, w, &rw, AL_LEFT);
@@ -3302,28 +3318,28 @@ static void miscopt_fn(struct dialog_data *dlg)
 #ifdef G
 	if (F)
 	{
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_group(dlg, term, labels, dlg->items,1,dlg->x + DIALOG_LB, &y, w, NULL);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_text(dlg, term, labels[1], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_group(dlg, term, labels+2, dlg->items+1,5,dlg->x + DIALOG_LB, &y, w, NULL);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 	} else
 #endif
 	{
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 	}
 	if (bmk)
 	{
 		dlg_format_text_and_field(dlg, term, labels[F?7:0], dlg->items + dlg->n - 4 - a - bmk, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 		dlg_format_buttons(dlg, term, dlg->items + dlg->n - 3 - a - bmk, 1, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 	}
 	if (a) dlg_format_buttons(dlg, term, dlg->items + dlg->n - 3 - bmk, 1, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 	if (bmk) {
 		dlg_format_checkboxes(dlg, term, dlg->items + dlg->n - 3, 1, dlg->x + DIALOG_LB, &y, w, NULL, miscopt_checkbox_labels);
-		y += gf_val(1, G_BFU_FONT_SIZE);
+		y += LL;
 	}
 	dlg_format_buttons(dlg, term, dlg->items+dlg->n-2, 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
@@ -3455,6 +3471,182 @@ static void miscelaneous_options(struct terminal *term, void *xxx, void *ses_)
 	do_dialog(term, d, getml(d, NULL));
 }
 
+#ifdef HAVE_FREETYPE
+
+static void refresh_fonts(void *x)
+{
+	reinit_video();
+}
+
+static void font_selected(struct terminal *term, void *ip, void *d)
+{
+	safe_strncpy(d, ip, MAX_STR_LEN);
+}
+
+static void free_fonts(void *fonts_)
+{
+	fontconfig_free_fonts((struct list_of_fonts *)fonts_);
+}
+
+static int select_font(struct dialog_data *dlg, struct dialog_item_data *di)
+{
+	struct list_of_fonts *fonts;
+	int n_fonts;
+	int i;
+	struct menu_item *mi;
+	int monospaced = di->item->data == font_file_m || di->item->data == font_file_m_b
+#ifdef USE_ITALIC
+		|| di->item->data == font_file_i_m || di->item->data == font_file_i_m_b
+#endif
+		;
+	int bold = di->item->data == font_file_b || di->item->data == font_file_m_b
+#ifdef USE_ITALIC
+		|| di->item->data == font_file_i_b || di->item->data == font_file_i_m_b
+#endif
+		;
+	int current_font = 0;
+
+	/*debug("select font: %s", di->cdata);*/
+
+	fontconfig_list_fonts(&fonts, &n_fonts, monospaced);
+
+	mi = new_menu(MENU_FREE_ITEMS | MENU_FONT_LIST | (bold * MENU_FONT_LIST_BOLD) | (monospaced * MENU_FONT_LIST_MONO));
+
+	add_to_menu(&mi, TEXT_(T_BUILT_IN_FONT), cast_uchar "", cast_uchar "", font_selected, cast_uchar "", 0, 0);
+	for (i = 0; i < n_fonts; i++) {
+		if (!strcmp(cast_const_char fonts[i].file, cast_const_char di->cdata))
+			current_font = i + 1;
+		add_to_menu(&mi, fonts[i].name, cast_uchar "", cast_uchar "", font_selected, fonts[i].file, 0, i + 1);
+	}
+
+	do_menu_selected(dlg->win->term, mi, di->cdata, current_font, free_fonts, fonts);
+
+	return 0;
+}
+
+static unsigned char * const font_labels[] = { cast_uchar "", cast_uchar "", cast_uchar "", cast_uchar "", cast_uchar "", cast_uchar "", cast_uchar "", cast_uchar "" };
+
+static void fonts_fn(struct dialog_data *dlg)
+{
+	struct terminal *term = dlg->win->term;
+	int step = (dlg->n - 2) / 2;
+	int max = 0, min = 0;
+	int w, rw;
+	int y = 0;
+	max_buttons_width(term, dlg->items, step, &max);
+	min_buttons_width(term, dlg->items, step, &min);
+	max_buttons_width(term, dlg->items + step, step, &max);
+	min_buttons_width(term, dlg->items + step, step, &min);
+	max_buttons_width(term, dlg->items + dlg->n - 2, 2, &max);
+	min_buttons_width(term, dlg->items + dlg->n - 2, 2, &min);
+	w = term->x * 9 / 10 - 2 * DIALOG_LB;
+	if (w > max) w = max;
+	if (w < min) w = min;
+	if (w > term->x - 2 * DIALOG_LB) w = term->x - 2 * DIALOG_LB;
+	if (w < 1) w = 1;
+	rw = 0;
+	dlg_format_buttons(dlg, NULL, dlg->items, step, 0, &y, w, &rw, AL_CENTER);
+	dlg_format_buttons(dlg, NULL, dlg->items + step, step, 0, &y, w, &rw, AL_CENTER);
+	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
+	w = rw;
+	dlg->xw = rw + 2 * DIALOG_LB;
+	dlg->yw = y + 2 * DIALOG_TB;
+	center_dlg(dlg);
+	draw_dlg(dlg);
+	y = dlg->y + DIALOG_TB + LL;
+	dlg_format_buttons(dlg, term, dlg->items, step, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
+	dlg_format_buttons(dlg, term, dlg->items + step, step, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
+	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 2, 2, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
+}
+
+static void font_options(struct terminal *term, void *xxx, void *ses_)
+{
+	struct dialog *d;
+	int a;
+
+	d = mem_calloc(sizeof(struct dialog) + (2 + FF_SHAPES) * sizeof(struct dialog_item));
+	d->title = TEXT_(T_FONTS);
+	d->fn = fonts_fn;
+	d->udata = (void *)font_labels;
+	d->refresh = refresh_fonts;
+
+	a = 0;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_REGULAR_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_BOLD_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_b;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_MONOSPACED_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_m;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_MONOSPACED_BOLD_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_m_b;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+#ifdef USE_ITALIC
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_ITALIC_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_i;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_ITALIC_BOLD_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_i_b;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_MONOSPACED_ITALIC_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_i_m;
+	d->items[a++].dlen = MAX_STR_LEN;
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].text = TEXT_(T_MONOSPACED_ITALIC_BOLD_FONT);
+	d->items[a].fn = select_font;
+	d->items[a].data = font_file_i_m_b;
+	d->items[a++].dlen = MAX_STR_LEN;
+#endif
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ENTER;
+	d->items[a].fn = ok_dialog;
+	d->items[a++].text = TEXT_(T_OK);
+
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ESC;
+	d->items[a].fn = cancel_dialog;
+	d->items[a++].text = TEXT_(T_CANCEL);
+
+	d->items[a].type = D_END;
+
+	do_dialog(term, d, getml(d, NULL));
+}
+
+#endif
+
 static void menu_set_language(struct terminal *term, void *pcp, void *ptr)
 {
 	set_language((int)(my_intptr_t)pcp);
@@ -3470,7 +3662,7 @@ static void menu_language_list(struct terminal *term, void *xxx, void *ses_)
 #endif
 	int i, sel;
 	struct menu_item *mi;
-	mi = new_menu(1);
+	mi = new_menu(MENU_FREE_ITEMS);
 	for (i = -def; i < n_languages(); i++) {
 		unsigned char *n, *r;
 		if (i == -1) {
@@ -3588,7 +3780,7 @@ static_const struct menu_item file_menu211_clipb[] = {
 #endif
 
 static_const struct menu_item file_menu22[] = {
-	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 1} ,
+	{ cast_uchar "", cast_uchar "", M_BAR, NULL, NULL, 0, 1},
 	{ TEXT_(T_KILL_BACKGROUND_CONNECTIONS), cast_uchar "", TEXT_(T_HK_KILL_BACKGROUND_CONNECTIONS), menu_kill_background_connections, NULL, 0, 1 },
 	{ TEXT_(T_KILL_ALL_CONNECTIONS), cast_uchar "", TEXT_(T_HK_KILL_ALL_CONNECTIONS), menu_kill_all_connections, NULL, 0, 1 },
 	{ TEXT_(T_FLUSH_ALL_CACHES), cast_uchar "", TEXT_(T_HK_FLUSH_ALL_CACHES), flush_caches, NULL, 0, 1 },
@@ -3868,7 +4060,13 @@ static_const struct menu_item setup_menu_6[] = {
 	{ TEXT_(T_MISCELANEOUS_OPTIONS), cast_uchar "", TEXT_(T_HK_MISCELANEOUS_OPTIONS), miscelaneous_options, NULL, 0, 1 },
 };
 
+#ifdef HAVE_FREETYPE
 static_const struct menu_item setup_menu_7[] = {
+	{ TEXT_(T_FONTS), cast_uchar "", TEXT_(T_HK_FONTS), font_options, NULL, 0, 1 },
+};
+#endif
+
+static_const struct menu_item setup_menu_8[] = {
 #ifdef JS
 	{ TEXT_(T_JAVASCRIPT_OPTIONS), cast_uchar "", TEXT_(T_HK_JAVASCRIPT_OPTIONS), javascript_options, NULL, 0, 1 },
 #endif
@@ -3881,7 +4079,7 @@ static_const struct menu_item setup_menu_7[] = {
 	{ TEXT_(T_SAVE_OPTIONS), cast_uchar "", TEXT_(T_HK_SAVE_OPTIONS), menu_write_config, NULL, 0, 1 },
 };
 
-static_const struct menu_item setup_menu_8[] = {
+static_const struct menu_item setup_menu_9[] = {
 	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
 };
 
@@ -3898,8 +4096,11 @@ static void do_setup_menu(struct terminal *term, void *xxx, void *ses_)
 		sizeof(setup_menu_4) +
 		sizeof(setup_menu_5) +
 		sizeof(setup_menu_6) +
+#ifdef HAVE_FREETYPE
 		sizeof(setup_menu_7) +
-		sizeof(setup_menu_8);
+#endif
+		sizeof(setup_menu_8) +
+		sizeof(setup_menu_9);
 	setup_menu = mem_alloc(size);
 	e = setup_menu;
 	memcpy(e, setup_menu_1, sizeof(setup_menu_1));
@@ -3929,12 +4130,18 @@ static void do_setup_menu(struct terminal *term, void *xxx, void *ses_)
 		memcpy(e, setup_menu_6, sizeof(setup_menu_6));
 		e += sizeof(setup_menu_6) / sizeof(struct menu_item);
 	}
-	if (!anonymous) {
+#ifdef HAVE_FREETYPE
+	if (F) {
 		memcpy(e, setup_menu_7, sizeof(setup_menu_7));
 		e += sizeof(setup_menu_7) / sizeof(struct menu_item);
 	}
-	memcpy(e, setup_menu_8, sizeof(setup_menu_8));
-	e += sizeof(setup_menu_8) / sizeof(struct menu_item);
+#endif
+	if (!anonymous) {
+		memcpy(e, setup_menu_8, sizeof(setup_menu_8));
+		e += sizeof(setup_menu_8) / sizeof(struct menu_item);
+	}
+	memcpy(e, setup_menu_9, sizeof(setup_menu_9));
+	e += sizeof(setup_menu_9) / sizeof(struct menu_item);
 	do_menu(term, setup_menu, ses);
 }
 

@@ -68,6 +68,18 @@
 /* Define if you have the ASN1_STRING_to_UTF8 function.  */
 #undef HAVE_ASN1_STRING_TO_UTF8
 
+/* Define if you have the FT_Init_FreeType function.  */
+#undef HAVE_FT_INIT_FREETYPE
+
+/* Define if you have the FT_Library_Version function.  */
+#undef HAVE_FT_LIBRARY_VERSION
+
+/* Define if you have the FcGetVersion function.  */
+#undef HAVE_FCGETVERSION
+
+/* Define if you have the FcInit function.  */
+#undef HAVE_FCINIT
+
 /* Define if you have the Gpm_GetLibVersion function.  */
 #undef HAVE_GPM_GETLIBVERSION
 
@@ -97,6 +109,9 @@
 
 /* Define if you have the SSL_SESSION_is_resumable function.  */
 #undef HAVE_SSL_SESSION_IS_RESUMABLE
+
+/* Define if you have the SSL_get0_verified_chain function.  */
+#undef HAVE_SSL_GET0_VERIFIED_CHAIN
 
 /* Define if you have the SSL_get1_session function.  */
 #undef HAVE_SSL_GET1_SESSION
@@ -227,6 +242,9 @@
 /* Define if you have the freeaddrinfo function.  */
 #undef HAVE_FREEADDRINFO
 
+/* Define if you have the freelocale function.  */
+#undef HAVE_FREELOCALE
+
 /* Define if you have the gai_strerror function.  */
 #undef HAVE_GAI_STRERROR
 
@@ -298,6 +316,9 @@
 
 /* Define if you have the mouse_getposition_6d function.  */
 #undef HAVE_MOUSE_GETPOSITION_6D
+
+/* Define if you have the newlocale function.  */
+#undef HAVE_NEWLOCALE
 
 /* Define if you have the nl_langinfo function.  */
 #undef HAVE_NL_LANGINFO
@@ -412,6 +433,9 @@
 
 /* Define if you have the strerror function.  */
 #undef HAVE_STRERROR
+
+/* Define if you have the strerror_l function.  */
+#undef HAVE_STRERROR_L
 
 /* Define if you have the strlen function.  */
 #undef HAVE_STRLEN
@@ -547,6 +571,12 @@
 
 /* Define if you have the <fcntl.h> header file.  */
 #undef HAVE_FCNTL_H
+
+/* Define if you have the <fontconfig/fontconfig.h> header file.  */
+#undef HAVE_FONTCONFIG_FONTCONFIG_H
+
+/* Define if you have the <ft2build.h> header file.  */
+#undef HAVE_FT2BUILD_H
 
 /* Define if you have the <gpm.h> header file.  */
 #undef HAVE_GPM_H
@@ -787,6 +817,9 @@
 
 /* Define if you have the fontconfig library (-lfontconfig).  */
 #undef HAVE_LIBFONTCONFIG
+
+/* Define if you have the freetype library (-lfreetype).  */
+#undef HAVE_LIBFREETYPE
 
 /* Define if you have the gpm library (-lgpm).  */
 #undef HAVE_LIBGPM
@@ -1088,6 +1121,9 @@
 
 /* */
 #undef GRDRV_GRX
+
+/* Have freetype */
+#undef HAVE_FREETYPE
 
 /* Jpeg by Clock */
 #undef HAVE_JPEG

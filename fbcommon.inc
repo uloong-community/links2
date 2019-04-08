@@ -280,7 +280,7 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 	9: " : "=q"(tmp), "=D"(dest), "=S"(src), "=c"(len) : "D"(dest), "S"(src), "c"(len) : "cc", "memory");
 	return;
 #endif
-#if defined(__aarch64__)
+#if defined(__aarch64__) && defined(__ARM_FEATURE_UNALIGNED)
 #define memcpy_to_fb_implemented
 	/*
 	 * This is not faster than the glibc memcpy, but there's some problem

@@ -74,7 +74,7 @@ static int can_do_io(int fd, int wr, int sec)
 	int rs;
 
 	if (fd < 0)
-		internal("can_do_io: handle %d", fd);
+		internal_error("can_do_io: handle %d", fd);
 
 #if defined(USE_POLL)
 	{
@@ -176,7 +176,7 @@ unsigned long select_info(int type)
 		case CI_TIMERS:
 			return list_size(&timers);
 		default:
-			internal("select_info_info: bad request");
+			internal_error("select_info_info: bad request");
 	}
 	return 0;
 }
@@ -290,7 +290,7 @@ static void event_callback(int h, short ev, void *data)
 		fatal_exit("ERROR: event_add failed: %s", strerror(errno));
 #endif
 	if (!(ev & EV_READ) == !(ev & EV_WRITE))
-		internal("event_callback: invalid flags %d on handle %d", (int)ev, h);
+		internal_error("event_callback: invalid flags %d on handle %d", (int)ev, h);
 	if (ev & EV_READ) {
 #if defined(HAVE_LIBEV)
 		/* Old versions of libev badly interact with fork and fire
@@ -470,13 +470,13 @@ void add_event_string(unsigned char **s, int *l, struct terminal *term)
 	add_to_str(s, l, cast_uchar "LibEvent");
 #endif
 #ifdef HAVE_EVENT_GET_VERSION
-	add_to_str(s, l, cast_uchar " ");
+	add_chr_to_str(s, l, ' ');
 	{
 #if defined(HAVE_LIBEV)
 				/* old libev report bogus version */
 		if (!casestrcmp(cast_uchar event_get_version(), cast_uchar "EV_VERSION_MAJOR.EV_VERSION_MINOR")) {
 			add_num_to_str(s, l, ev_version_major());
-			add_to_str(s, l, cast_uchar ".");
+			add_chr_to_str(s, l, '.');
 			add_num_to_str(s, l, ev_version_minor());
 		} else
 #endif
@@ -484,15 +484,15 @@ void add_event_string(unsigned char **s, int *l, struct terminal *term)
 	}
 #endif
 	if (!event_enabled) {
-		add_to_str(s, l, cast_uchar " ");
+		add_chr_to_str(s, l, ' ');
 		add_to_str(s, l, get_text_translation(TEXT_(T_dISABLED), term));
-		add_to_str(s, l, cast_uchar ")");
+		add_chr_to_str(s, l, ')');
 	} else {
 #if defined(HAVE_EVENT_BASE_GET_METHOD)
-		add_to_str(s, l, cast_uchar " ");
+		add_chr_to_str(s, l, ' ');
 		add_to_str(s, l, cast_uchar event_base_get_method(event_base));
 #elif defined(HAVE_EVENT_GET_METHOD)
-		add_to_str(s, l, cast_uchar " ");
+		add_chr_to_str(s, l, ' ');
 		add_to_str(s, l, cast_uchar event_get_method());
 #endif
 	}
@@ -582,21 +582,21 @@ void kill_timer(struct timer *tm)
 void (*get_handler(int fd, int tp))(void *)
 {
 	if (fd < 0)
-		internal("get_handler: handle %d", fd);
+		internal_error("get_handler: handle %d", fd);
 	if (fd >= w_max)
 		return NULL;
 	switch (tp) {
 		case H_READ:	return threads[fd].read_func;
 		case H_WRITE:	return threads[fd].write_func;
 	}
-	internal("get_handler: bad type %d", tp);
+	internal_error("get_handler: bad type %d", tp);
 	return NULL;
 }
 
 void *get_handler_data(int fd)
 {
 	if (fd < 0)
-		internal("get_handler: handle %d", fd);
+		internal_error("get_handler: handle %d", fd);
 	if (fd >= w_max)
 		return NULL;
 	return threads[fd].data;
@@ -662,7 +662,7 @@ void set_handlers_file_line(int fd, void (*read_func)(void *), void (*write_func
 	return;
 
 invl:
-	internal("invalid set_handlers call at %s:%d: %d, %p, %p, %p", sh_file, sh_line, fd, read_func, write_func, data);
+	internal_error("invalid set_handlers call at %s:%d: %d, %p, %p, %p", sh_file, sh_line, fd, read_func, write_func, data);
 }
 
 void clear_events(int h, int blocking)
@@ -750,7 +750,7 @@ void install_signal_handler(int sig, void (*fn)(void *), void *data, int critica
 	struct sigaction sa = sa_zero;
 	/*debug("install (%d) -> %p,%d", sig, fn, critical);*/
 	if (sig >= NUM_SIGNALS || sig < 0) {
-		internal("bad signal number: %d", sig);
+		internal_error("bad signal number: %d", sig);
 		return;
 	}
 	if (!fn) sa.sa_handler = SIG_IGN;
@@ -779,7 +779,7 @@ void interruptible_signal(int sig, int in)
 	struct sigaction sa = sa_zero;
 	int rs;
 	if (sig >= NUM_SIGNALS || sig < 0) {
-		internal("bad signal number: %d", sig);
+		internal_error("bad signal number: %d", sig);
 		return;
 	}
 	if (!signal_handlers[sig].fn) return;

@@ -791,8 +791,8 @@ struct graphics_driver directfb_driver =
   directfb_scroll,
   directfb_set_clip_area,
   directfb_flush,
-  dummy_block,
-  dummy_unblock,
+  NULL,	 /*  block */
+  NULL,	 /*  unblock */
   NULL,	 /*  set_palette */
   NULL,	 /*  get_real_colors */
   NULL,	 /*  set_title  */

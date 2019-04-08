@@ -74,10 +74,7 @@ File links.crt
 File links.exe
 File links-g.exe
 File dll\cygwin1.dll
-File c:\cygwin64\bin\cygEGL-1.dll
-File c:\cygwin64\bin\cygGL-1.dll
 File c:\cygwin64\bin\cygX11-6.dll
-File c:\cygwin64\bin\cygX11-xcb-1.dll
 File c:\cygwin64\bin\cygXau-6.dll
 File c:\cygwin64\bin\cygXdmcp-6.dll
 File c:\cygwin64\bin\cygXext-6.dll
@@ -85,7 +82,7 @@ File c:\cygwin64\bin\cygXrender-1.dll
 File c:\cygwin64\bin\cygbz2-1.dll
 File c:\cygwin64\bin\cygcairo-2.dll
 File c:\cygwin64\bin\cygcroco-0.6-3.dll
-File c:\cygwin64\bin\cygcrypto-1.0.0.dll
+File c:\cygwin64\bin\cygcrypto-1.1.dll
 File c:\cygwin64\bin\cygdatrie-1.dll
 File c:\cygwin64\bin\cygevent-2-0-5.dll
 File c:\cygwin64\bin\cygexpat-1.dll
@@ -95,7 +92,6 @@ File c:\cygwin64\bin\cygfreetype-6.dll
 File c:\cygwin64\bin\cyggcc_s-seh-1.dll
 File c:\cygwin64\bin\cyggdk_pixbuf-2.0-0.dll
 File c:\cygwin64\bin\cyggio-2.0-0.dll
-File c:\cygwin64\bin\cygglapi-0.dll
 File c:\cygwin64\bin\cygglib-2.0-0.dll
 File c:\cygwin64\bin\cyggmodule-2.0-0.dll
 File c:\cygwin64\bin\cyggobject-2.0-0.dll
@@ -114,12 +110,11 @@ File c:\cygwin64\bin\cygpcre-1.dll
 File c:\cygwin64\bin\cygpixman-1-0.dll
 File c:\cygwin64\bin\cygpng16-16.dll
 File c:\cygwin64\bin\cygrsvg-2-2.dll
-File c:\cygwin64\bin\cygssl-1.0.0.dll
+File c:\cygwin64\bin\cygssl-1.1.dll
 File c:\cygwin64\bin\cygstdc++-6.dll
 File c:\cygwin64\bin\cygthai-0.dll
 File c:\cygwin64\bin\cygtiff-6.dll
 File c:\cygwin64\bin\cygxcb-1.dll
-File c:\cygwin64\bin\cygxcb-glx-0.dll
 File c:\cygwin64\bin\cygxcb-render-0.dll
 File c:\cygwin64\bin\cygxcb-shm-0.dll
 File c:\cygwin64\bin\cygxml2-2.dll
@@ -167,10 +162,7 @@ Delete "$INSTDIR\README"
 Delete "$INSTDIR\links.crt"
 Delete "$INSTDIR\links.exe"
 Delete "$INSTDIR\links-g.exe"
-Delete "$INSTDIR\cygEGL-1.dll"
-Delete "$INSTDIR\cygGL-1.dll"
 Delete "$INSTDIR\cygX11-6.dll"
-Delete "$INSTDIR\cygX11-xcb-1.dll"
 Delete "$INSTDIR\cygXau-6.dll"
 Delete "$INSTDIR\cygXdmcp-6.dll"
 Delete "$INSTDIR\cygXext-6.dll"
@@ -178,7 +170,7 @@ Delete "$INSTDIR\cygXrender-1.dll"
 Delete "$INSTDIR\cygbz2-1.dll"
 Delete "$INSTDIR\cygcairo-2.dll"
 Delete "$INSTDIR\cygcroco-0.6-3.dll"
-Delete "$INSTDIR\cygcrypto-1.0.0.dll"
+Delete "$INSTDIR\cygcrypto-1.1.dll"
 Delete "$INSTDIR\cygdatrie-1.dll"
 Delete "$INSTDIR\cygevent-2-0-5.dll"
 Delete "$INSTDIR\cygexpat-1.dll"
@@ -188,7 +180,6 @@ Delete "$INSTDIR\cygfreetype-6.dll"
 Delete "$INSTDIR\cyggcc_s-seh-1.dll"
 Delete "$INSTDIR\cyggdk_pixbuf-2.0-0.dll"
 Delete "$INSTDIR\cyggio-2.0-0.dll"
-Delete "$INSTDIR\cygglapi-0.dll"
 Delete "$INSTDIR\cygglib-2.0-0.dll"
 Delete "$INSTDIR\cyggmodule-2.0-0.dll"
 Delete "$INSTDIR\cyggobject-2.0-0.dll"
@@ -207,13 +198,12 @@ Delete "$INSTDIR\cygpcre-1.dll"
 Delete "$INSTDIR\cygpixman-1-0.dll"
 Delete "$INSTDIR\cygpng16-16.dll"
 Delete "$INSTDIR\cygrsvg-2-2.dll"
-Delete "$INSTDIR\cygssl-1.0.0.dll"
+Delete "$INSTDIR\cygssl-1.1.dll"
 Delete "$INSTDIR\cygstdc++-6.dll"
 Delete "$INSTDIR\cygthai-0.dll"
 Delete "$INSTDIR\cygtiff-6.dll"
 Delete "$INSTDIR\cygwin1.dll"
 Delete "$INSTDIR\cygxcb-1.dll"
-Delete "$INSTDIR\cygxcb-glx-0.dll"
 Delete "$INSTDIR\cygxcb-render-0.dll"
 Delete "$INSTDIR\cygxcb-shm-0.dll"
 Delete "$INSTDIR\cygxml2-2.dll"

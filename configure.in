@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.18)
+AM_INIT_AUTOMAKE(links, 2.19)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -305,7 +305,7 @@ dnl Checks for library functions.
 AC_TYPE_SIGNAL
 AC_FUNC_STRFTIME
 AC_FUNC_VPRINTF
-AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate getcwd getgrgid getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strptime strtod strtoimax strtol strtoll strtoq strtoul sysconf tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _msize _ucreate _udefault _udestroy _uopen __strtoll)
+AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate freelocale getcwd getgrgid getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime newlocale nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strerror_l strptime strtod strtoimax strtol strtoll strtoq strtoul sysconf tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _msize _ucreate _udefault _udestroy _uopen __strtoll)
 
 
 AC_HAVE_FUNCS(strlen)
@@ -900,7 +900,7 @@ if test -z "$disable_ssl"; then
 		if test "$cf_result" = nss; then
 			AC_DEFINE(HAVE_NSS)
 		fi
-		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip)
+		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get0_verified_chain SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip)
 		AC_CACHE_CHECK([for CRYPTO_set_mem_functions without file/line], ac_cv_have_crypto_set_mem_functions_1,
 			AC_TRY_LINK([#include <openssl/crypto.h>
 			static int csmf(void *(*m)(size_t), void *(*r)(void *, size_t), void (*f)(void *)) { return 0; }
@@ -1265,6 +1265,46 @@ if test "$disable_grx" != yes -a "$ac_cv_have_djgpp" = yes; then
 	fi
 fi
 
+
+	AC_ARG_WITH(freetype, [  --without-freetype      compile without freetype support],[if test "$withval" = no; then disable_freetype=yes; else disable_freetype=no; fi])
+	font_rendering=INTERNAL
+	if test "$disable_freetype" != yes; then
+		CPPFLAGS_X="$CPPFLAGS"
+		LIBS_X="$LIBS"
+		AC_ARG_ENABLE(freetype-pkgconfig, [  --disable-freetype-pkgconfig don't use pkgconfig when searching for libfreetype], cf_libfreetype_pkgconfig="$enableval", cf_libfreetype_pkgconfig=yes)
+		if test "$cf_libfreetype_pkgconfig" != no; then
+			PKG_CHECK_MODULES(LIBFREETYPE, freetype2 fontconfig, pkgconfig_libfreetype=yes, pkgconfig_libfreetype=no)
+			if test "$PKG_CONFIG" != no -a "$pkgconfig_libfreetype" = no; then
+				AC_MSG_RESULT(no)
+			fi
+			if test "$pkgconfig_libfreetype" = "yes"; then
+				CPPFLAGS="$CPPFLAGS $LIBFREETYPE_CFLAGS"
+				LIBS="$LIBFREETYPE_LIBS $LIBS"
+			fi
+		fi
+
+		AC_CHECK_HEADERS(fontconfig/fontconfig.h ft2build.h)
+		AC_HAVE_FUNCS(FcInit FT_Init_FreeType)
+		if test "$ac_cv_func_FT_Init_FreeType" != yes; then
+			AC_CHECK_LIB(freetype, FT_Init_FreeType)
+		fi
+		if test "$ac_cv_func_FcInit" != yes; then
+			AC_CHECK_LIB(fontconfig, FcInit)
+		fi
+		if test "$ac_cv_header_ft2build_h" = yes -a "$ac_cv_header_fontconfig_fontconfig_h" = yes &&
+		   test "$ac_cv_func_FT_Init_FreeType" = yes -o "$ac_cv_lib_freetype_FT_Init_FreeType" = yes &&
+		   test "$ac_cv_func_FcInit" = yes -o "$ac_cv_lib_fontconfig_FcInit" = yes; then
+			AC_CHECK_FUNCS(FcGetVersion FT_Library_Version)
+			AC_DEFINE(HAVE_FREETYPE)
+			font_rendering=FREETYPE
+		else
+			CPPFLAGS="$CPPFLAGS_X"
+			LIBS="$LIBS_X"
+		fi
+	fi
+
+
+
 	AC_ARG_ENABLE(png-pkgconfig, [  --disable-png-pkgconfig don't use pkgconfig when searching for libpng], cf_libpng_pkgconfig="$enableval", cf_libpng_pkgconfig=yes)
 
 	if test "$static_link" != 0; then
@@ -1339,7 +1379,7 @@ fi
 
 	AC_ARG_WITH(librsvg, [  --without-librsvg       compile without SVG support],[if test "$withval" = no; then disable_svg=yes; else disable_svg=no; fi])
 	cf_have_svg=no
-	if test "$disable_svg" != yes; then
+	if test "$disable_svg" != yes && test "$font_rendering" = FREETYPE; then
 		CPPFLAGS_X="$CPPFLAGS"
 		LIBS_X="$LIBS"
 		AC_ARG_ENABLE(svg-pkgconfig, [  --disable-svg-pkgconfig don't use pkgconfig when searching for librsvg], cf_librsvg_pkgconfig="$enableval", cf_librsvg_pkgconfig=yes)
@@ -1363,7 +1403,6 @@ fi
 			AC_DEFINE(HAVE_SVG)
 			cf_have_svg=yes
 			image_formats="$image_formats SVG"
-			AC_CHECK_LIB(fontconfig, FcConfigAppFontAddDir)
 		else
 			CPPFLAGS="$CPPFLAGS_X"
 			LIBS="$LIBS_X"
@@ -1430,6 +1469,7 @@ fi
 if test "$cf_use_graphics" != no; then
 	echo "Graphics enabled:	YES"
 	echo "Graphics drivers:	`echo "$drivers"|sed 's/^ //'`"
+	echo "Font rendering:		$font_rendering"
 	echo "Image formats:		$image_formats"
 	echo "OpenMP:			`echo $cf_have_openmp|tr abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ`"
 else echo "Graphics enabled:	NO"; fi

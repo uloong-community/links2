@@ -198,7 +198,7 @@ static void block_edit_item(struct dialog_data *dlg, struct list *data, void (*o
 			break;
 
 		default:
-			internal("Unsupported dialog title.\n");
+			internal_error("Unsupported dialog title.\n");
 	}
 
 	d->udata = neww;

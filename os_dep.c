@@ -546,7 +546,7 @@ static void terminal_resize_fn(void *p)
 static void terminal_resize_poll(int x, int y)
 {
 	if (terminal_resize_timer)
-		internal("terminal_resize_poll: timer already active");
+		internal_error("terminal_resize_poll: timer already active");
 	old_xsize = x;
 	old_ysize = y;
 #ifdef OS2
@@ -1224,7 +1224,7 @@ unsigned char *os_conv_to_external_path(unsigned char *file, unsigned char *prog
 			 * Unix shell hates backslash and Windows applications
 			 * accept '/'
 			 */
-			if (*p == '\\') add_to_str(&newstr, &newstrl, cast_uchar "/");
+			if (*p == '\\') add_chr_to_str(&newstr, &newstrl, '/');
 			else add_chr_to_str(&newstr, &newstrl, *p);
 		}
 		return newstr;
@@ -2481,7 +2481,7 @@ static void dec_thread_count(void)
 #ifndef OPENVMS
 	fd_lock();
 	if (!thread_count)
-		internal("thread_count underflow");
+		internal_error("thread_count underflow");
 	thread_count--;
 	fd_unlock();
 #endif
@@ -2852,7 +2852,7 @@ void add_gpm_version(unsigned char **s, int *l)
 #ifdef HAVE_GPM_GETLIBVERSION
 	add_to_str(s, l, cast_uchar " (");
 	add_to_str(s, l, cast_uchar Gpm_GetLibVersion(NULL));
-	add_to_str(s, l, cast_uchar ")");
+	add_chr_to_str(s, l, ')');
 #endif
 }
 

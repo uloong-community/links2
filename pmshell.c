@@ -1340,6 +1340,15 @@ static void pm_dispatcher(void *p)
 #endif
 #endif
 #ifdef WIN
+	{
+		unsigned long (WINAPI *f_SetThreadDpiAwarenessContext)(unsigned long ctx);
+		f_SetThreadDpiAwarenessContext = (void *)GetProcAddress(GetModuleHandleA("user32.dll"), "SetThreadDpiAwarenessContext");
+		/*debug("result: %p", f_SetThreadDpiAwarenessContext);*/
+		if (f_SetThreadDpiAwarenessContext) {
+			f_SetThreadDpiAwarenessContext(-3);
+		}
+	}
+
 	pm_cp = get_windows_cp(0);
 
 	hcursor = LoadCursorA(0, (void *)IDC_ARROW);
@@ -2018,7 +2027,7 @@ static void pm_shutdown_driver(void)
 	if (!WinTerminate(hab))
 		error("WinTerminate failed: %lx", WinGetLastError(hab));
 #endif
-	if (pm_bitmap_count) internal("pm_shutdown_driver: %d bitmaps leaked", pm_bitmap_count);
+	if (pm_bitmap_count) internal_error("pm_shutdown_driver: %d bitmaps leaked", pm_bitmap_count);
 }
 
 #ifdef OS2
@@ -2426,7 +2435,7 @@ static void *pm_prepare_strip(struct bitmap *bmp, int top, int lines)
 		return NULL;
 	}
 	if (bmp->data)
-		internal("pm_prepare_strip: bmp->data should not be set here");
+		internal_error("pm_prepare_strip: bmp->data should not be set here");
 	if (-bmp->skip && (unsigned)-bmp->skip * (unsigned)lines / (unsigned)-bmp->skip != (unsigned)lines) goto over;
 	if ((unsigned)-bmp->skip * (unsigned)lines > MAXINT) goto over;
 	bmp->data = pm_alloc(-bmp->skip * lines, PM_ALLOC_MAYFAIL);
@@ -2474,7 +2483,7 @@ static void pm_unregister_bitmap(struct bitmap *bmp)
 #ifdef OS2
 	if ((HBITMAP)bmp->flags != GPI_ERROR) {
 		if (bmp->data)
-			internal("pm_unregister_bitmap: bmp->data should not be set here");
+			internal_error("pm_unregister_bitmap: bmp->data should not be set here");
 		if (!GpiDeleteBitmap((HBITMAP)bmp->flags))
 			error("GpiDeleteBitmap failed: %lx", WinGetLastError(hab));
 	} else
@@ -2877,8 +2886,8 @@ struct graphics_driver pmshell_driver = {
 	pm_scroll,
 	NULL,
 	pm_flush,
-	dummy_block,
-	dummy_unblock,
+	NULL, /* block */
+	NULL, /* unblock */
 	pm_set_palette,
 	NULL, /* get_real_colors */
 	pm_set_window_title,

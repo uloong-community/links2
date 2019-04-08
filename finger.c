@@ -30,7 +30,7 @@ static void finger_send_request(struct connection *c)
 	unsigned char *user;
 	add_to_str(&req, &rl, cast_uchar "/W");
 	if ((user = get_user_name(c->url))) {
-		add_to_str(&req, &rl, cast_uchar " ");
+		add_chr_to_str(&req, &rl, ' ');
 		add_to_str(&req, &rl, user);
 		mem_free(user);
 	}

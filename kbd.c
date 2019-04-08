@@ -72,8 +72,8 @@ static void write_ev_queue(void *itrm_)
 {
 	struct itrm *itrm = (struct itrm *)itrm_;
 	int l, to_write;
-	if (!itrm->eqlen) internal("event queue empty");
-	to_write = itrm->eqlen > 128 ? 128 : itrm->eqlen;
+	if (!itrm->eqlen) internal_error("event queue empty");
+	to_write = itrm->eqlen;
 retry:
 	EINTRLOOP(l, (int)write(itrm->sock_out, itrm->ev_queue, to_write));
 	if (l <= 0) {
@@ -635,7 +635,7 @@ static void kbd_timeout(void *itrm_)
 		return;
 	}
 	if (!itrm->qlen) {
-		internal("timeout on empty queue");
+		internal_error("timeout on empty queue");
 		return;
 	}
 	if (itrm->kqueue[0] != 27) {
@@ -1279,7 +1279,7 @@ do_alt:
 	}
 	l1:
 	if (itrm->qlen < el) {
-		internal("event queue underflow");
+		internal_error("event queue underflow");
 		itrm->qlen = el;
 	}
 	if (ev.x != -1) {

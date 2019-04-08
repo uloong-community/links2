@@ -91,7 +91,7 @@ static inline int compute_width(int ix, int iy, int required_height)
 
 	reg=(unsigned long)aspect*(unsigned long)required_height;
 
-	if (reg>=0x1000000UL){
+	if (reg>=0x1000000UL) {
 		/* It's big */
 		reg=(reg+32768)>>16;
 		width=(int)((reg*ix+(iy>>1))/iy);
@@ -137,7 +137,7 @@ typedef unsigned long scale_t;
 static void add_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restrict ptr, int
 		line_skip, int n, unsigned weight)
 {
-	for (;n;n--){
+	for (;n;n--) {
 		*col_buf+=weight*(*ptr);
 		ptr+=line_skip;
 		col_buf++;
@@ -148,7 +148,7 @@ static void add_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restri
 static void add_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restrict ptr, int n,
 	unsigned weight)
 {
-	for (;n;n--){
+	for (;n;n--) {
 		*row_buf+=weight**ptr;
 		ptr++;
 		row_buf++;
@@ -170,7 +170,7 @@ static void add_col_color(scale_t *my_restrict col_buf, unsigned short *my_restr
 #ifndef USE_FP_SCALE
 	if (weight < 0x10000) {
 		unsigned short weight_16 = (unsigned short)weight;
-		for (;n;n--){
+		for (;n;n--) {
 			col_buf[0]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[0]);
 			col_buf[1]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[1]);
 			col_buf[2]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[2]);
@@ -181,7 +181,7 @@ static void add_col_color(scale_t *my_restrict col_buf, unsigned short *my_restr
 #endif
 	{
 		scale_t w = (scale_t)(longlong)weight;
-		for (;n;n--){
+		for (;n;n--) {
 			col_buf[0]+=w*ptr[0];
 			col_buf[1]+=w*ptr[1];
 			col_buf[2]+=w*ptr[2];
@@ -200,7 +200,7 @@ static void add_row_color(scale_t *my_restrict row_buf, unsigned short *my_restr
 #ifndef USE_FP_SCALE
 	if (weight < 0x10000) {
 		unsigned short weight_16 = (unsigned short)weight;
-		for (;n;n--){
+		for (;n;n--) {
 			row_buf[0]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[0]);
 			row_buf[1]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[1]);
 			row_buf[2]+=(scale_t)((unsigned)weight_16*(unsigned)ptr[2]);
@@ -211,7 +211,7 @@ static void add_row_color(scale_t *my_restrict row_buf, unsigned short *my_restr
 #endif
 	{
 		scale_t w = (scale_t)(longlong)weight;
-		for (;n;n--){
+		for (;n;n--) {
 			row_buf[0]+=w*ptr[0];
 			row_buf[1]+=w*ptr[1];
 			row_buf[2]+=w*ptr[2];
@@ -227,7 +227,7 @@ static void emit_and_bias_col_gray(unsigned *my_restrict col_buf, unsigned char 
 {
 	unsigned half=weight>>1;
 
-	for (;n;n--){
+	for (;n;n--) {
 		*out=*col_buf/weight;
 		out+=line_skip;
 		*col_buf++=half;
@@ -240,7 +240,7 @@ static void emit_and_bias_row_gray(unsigned *my_restrict row_buf, unsigned char 
 {
 	unsigned half=weight>>1;
 
-	for (;n;n--){
+	for (;n;n--) {
 		*out++=*row_buf/weight;
 		*row_buf++=half;
 	}
@@ -255,7 +255,7 @@ static void bias_buf_gray(unsigned *my_restrict col_buf, int n, unsigned half)
 /* We assume unsigned holds at least 32 bits */
 static void bias_buf_color(scale_t *my_restrict col_buf, int n, scale_t half)
 {
-	for (;n;n--){
+	for (;n;n--) {
 		col_buf[0]=half;
 		col_buf[1]=half;
 		col_buf[2]=half;
@@ -280,7 +280,7 @@ static void emit_and_bias_col_color(scale_t *my_restrict col_buf,
 #ifdef USE_FP_SCALE
 	scale_t inv_weight = (scale_t)1 / weight;
 #endif
-	for (;n;n--){
+	for (;n;n--) {
 		out[0]=(unsigned short)op(col_buf[0]);
 		col_buf[0]=half;
 		out[1]=(unsigned short)op(col_buf[1]);
@@ -307,7 +307,7 @@ static void emit_and_bias_row_color(scale_t *my_restrict row_buf,
 #ifdef USE_FP_SCALE
 	scale_t inv_weight = (scale_t)1 / weight;
 #endif
-	for (;n;n--){
+	for (;n;n--) {
 		out[0]=(unsigned short)op(row_buf[0]);
 		row_buf[0]=half;
 		out[1]=(unsigned short)op(row_buf[1]);
@@ -339,9 +339,9 @@ static void enlarge_gray_horizontal(unsigned char *in, int ix, int y,
 	outptr=mem_alloc(ox*y);
 	inptr=in;
 	*out=outptr;
-	if (ix==1){
+	if (ix==1) {
 		/* Dull copying */
-		for (;y;y--){
+		for (;y;y--) {
 			memset(outptr,*inptr,ox);
 			outptr+=ox;
 			inptr++;
@@ -362,11 +362,11 @@ static void enlarge_gray_horizontal(unsigned char *in, int ix, int y,
 		emit_and_bias_col_gray(col_buf,outptr,ox,y,ox-1);
 		outptr++;
 		out_pos+=ix-1;
-		if (out_pos>in_end){
+		if (out_pos>in_end) {
 			in_pos=in_end;
 			inptr++;
 		}
-		if (out_pos>total){
+		if (out_pos>total) {
 			mem_free(in);
 			mem_free(col_buf);
 			return;
@@ -419,7 +419,7 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 		return;
 	}
 
-	if (ix==ox){
+	if (ix==ox) {
 		*outa=in;
 		return;
 	}
@@ -431,9 +431,9 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 		mem_free(in);
 		return;
 	}
-	if (ix==1){
+	if (ix==1) {
 		unsigned short *inp = in;
-		for (;y;y--,inp+=3) for (a=ox;a;a--,out+=3){
+		for (;y;y--,inp+=3) for (a=ox;a;a--,out+=3) {
 			out[0]=inp[0];
 			out[1]=inp[1];
 			out[2]=inp[2];
@@ -506,10 +506,10 @@ static void scale_gray_horizontal(unsigned char *in, int ix, int y,
 	unsigned char *outptr;
 	unsigned char *inptr;
 
-	if (ix<ox){
+	if (ix<ox) {
 		enlarge_gray_horizontal(in,ix,y,out,ox);
 		return;
-	}else if (ix==ox){
+	}else if (ix==ox) {
 		*out=in;
 		return;
 	}
@@ -531,11 +531,11 @@ static void scale_gray_horizontal(unsigned char *in, int ix, int y,
 	if (in_end>out_end)in_end=out_end;
 	add_col_gray(col_buf,inptr,ix,y,in_end-in_begin);
 	in_end=in_pos+ox;
-	if (out_end>=in_end){
+	if (out_end>=in_end) {
 		in_pos=in_end;
 		inptr++;
 	}
-	if (out_end<=in_end){
+	if (out_end<=in_end) {
 			emit_and_bias_col_gray(col_buf,outptr,ox,y,ix);
 			out_pos=out_pos+ix;
 			outptr++;
@@ -571,11 +571,11 @@ static void scale_color_horizontal(unsigned short *in, int ix, int y,
 		return;
 	}
 
-	if (ix==ox){
+	if (ix==ox) {
 		*outa=in;
 		return;
 	}
-	if (ix<ox){
+	if (ix<ox) {
 		enlarge_color_horizontal(in,ix,y,outa,ox);
 		return;
 	}
@@ -646,7 +646,7 @@ skip_omp:
 /* For magnification only. Does linear filtering. */
 /* We assume unsigned holds at least 32 bits */
 static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
-	unsigned char ** out ,int oy)
+	unsigned char **out, int oy)
 {
 	unsigned *row_buf;
 	int total;
@@ -655,7 +655,7 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 	unsigned char *outptr;
 	unsigned char *inptr;
 
-	if (iy==1){
+	if (iy==1) {
 		if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
 		if ((unsigned)x * (unsigned)oy > MAXINT) overalloc();
 		outptr=mem_alloc(oy*x);
@@ -664,7 +664,7 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 			memcpy(outptr,in,x);
 		mem_free(in);
 	}
-	else if (iy==oy){
+	else if (iy==oy) {
 		*out=in;
 	}else{
 		if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
@@ -686,11 +686,11 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 		emit_and_bias_row_gray(row_buf, outptr, x, oy-1);
 		outptr+=x;
 		out_pos+=iy-1;
-		if (out_pos>in_end){
+		if (out_pos>in_end) {
 			in_pos=in_end;
 			inptr+=x;
 		}
-		if (out_pos>total){
+		if (out_pos>total) {
 			mem_free(in);
 			mem_free(row_buf);
 			return;
@@ -702,7 +702,7 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 /* For magnification only. Does linear filtering */
 /* We assume unsigned holds at least 32 bits */
 static void enlarge_color_vertical(unsigned short *in, int x, int iy,
-	unsigned short **outa ,int oy)
+	unsigned short **outa, int oy)
 {
 #ifdef HAVE_OPENMP
 	int use_omp;
@@ -717,7 +717,7 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 		return;
 	}
 
-	if (iy==oy){
+	if (iy==oy) {
 		*outa=in;
 		return;
 	}
@@ -730,8 +730,8 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 		mem_free(in);
 		return;
 	}
-	if (iy==1){
-		for (;oy;oy--){
+	if (iy==1) {
+		for (;oy;oy--) {
 			memcpy(out,in,3*x*sizeof(*out));
 			out+=3*x;
 		}
@@ -804,11 +804,11 @@ static void scale_gray_vertical(unsigned char *in, int x, int iy,
 	unsigned char *inptr;
 
 	/* Snow White, Snow White... */
-	if (iy<oy){
+	if (iy<oy) {
 		enlarge_gray_vertical(in,x,iy,out,oy);
 		return;
 	}
-	if (iy==oy){
+	if (iy==oy) {
 		*out=in;
 		return;
 	}
@@ -830,16 +830,16 @@ static void scale_gray_vertical(unsigned char *in, int x, int iy,
 	if (in_end>out_end)in_end=out_end;
 	add_row_gray(row_buf,inptr,x,in_end-in_begin);
 	in_end=in_pos+oy;
-	if (out_end>=in_end){
+	if (out_end>=in_end) {
 		in_pos=in_end;
 		inptr+=x;
 	}
-	if (out_end<=in_end){
+	if (out_end<=in_end) {
 			emit_and_bias_row_gray(row_buf,outptr,x,iy);
 			out_pos=out_pos+iy;
 			outptr+=x;
 	}
-	if (out_pos==total){
+	if (out_pos==total) {
 		mem_free(in);
 		mem_free(row_buf);
 		return;
@@ -868,11 +868,11 @@ static void scale_color_vertical(unsigned short *in, int x, int iy,
 		return;
 	}
 
-	if (iy==oy){
+	if (iy==oy) {
 		*outa=in;
 		return;
 	}
-	if (iy<oy){
+	if (iy<oy) {
 		enlarge_color_vertical(in,x,iy,outa,oy);
 		return;
 	}
@@ -949,14 +949,14 @@ static void scale_gray(unsigned char *in, int ix, int iy,
 {
 	unsigned char *intermediate_buffer;
 
-	if (!ix||!iy){
+	if (!ix||!iy) {
 		if (in) mem_free(in);
 		if (ox && (unsigned)ox * (unsigned)oy / (unsigned)ox != (unsigned)oy) overalloc();
 		if ((unsigned)ox * (unsigned)oy > MAXINT) overalloc();
 		*out=mem_calloc(ox*oy);
 		return;
 	}
-	if (ix*oy<ox*iy){
+	if (ix*oy<ox*iy) {
 		scale_gray_vertical(in,ix,iy,&intermediate_buffer,oy);
 		scale_gray_horizontal(intermediate_buffer,ix,oy,out,ox);
 	}else{
@@ -984,21 +984,21 @@ static void decimate_3(unsigned short **data0, int x, int y)
 	futuresize=x*y*3*(int)sizeof(**data0);
 
 #ifdef DEBUG
-	if (!(x>0&&y>0)) internal("zero width or height in decimate_3");
+	if (!(x>0&&y>0)) internal_error("zero width or height in decimate_3");
 #endif /* #Ifdef DEBUG */
-	if (display_optimize==1){
-		if (x==1){
-			for (;y;y--,ahead+=9,data+=3){
+	if (display_optimize==1) {
+		if (x==1) {
+			for (;y;y--,ahead+=9,data+=3) {
 				data[0]=(ahead[0]+ahead[0]+ahead[3])/3;
 				data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 				data[2]=(ahead[5]+ahead[8]+ahead[8])/3;
 			}
 		}else{
-			for (;y;y--){
+			for (;y;y--) {
 				data[0]=(ahead[0]+ahead[0]+ahead[3])/3;
 				data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 				data[2]=(ahead[5]+ahead[8]+ahead[11])/3;
-				for (ahead+=9,data+=3,i=x-2;i;i--,ahead+=9,data+=3){
+				for (ahead+=9,data+=3,i=x-2;i;i--,ahead+=9,data+=3) {
 					data[0]=(ahead[-3]+ahead[0]+ahead[3])/3;
 					data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 					data[2]=(ahead[5]+ahead[8]+ahead[11])/3;
@@ -1011,18 +1011,18 @@ static void decimate_3(unsigned short **data0, int x, int y)
 		}
 	}else{
 		/* display_optimize==2 */
-		if (x==1){
-			for (;y;y--,ahead+=9,data+=3){
+		if (x==1) {
+			for (;y;y--,ahead+=9,data+=3) {
 				data[0]=(ahead[3]+ahead[6]+ahead[6])/3;
 				data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 				data[2]=(ahead[2]+ahead[2]+ahead[5])/3;
 			}
 		}else{
-			for (;y;y--){
+			for (;y;y--) {
 				data[0]=(ahead[3]+ahead[6]+ahead[9])/3;
 				data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 				data[2]=(ahead[2]+ahead[2]+ahead[5])/3;
-				for (ahead+=9,data+=3,i=x-2;i;i--,ahead+=9,data+=3){
+				for (ahead+=9,data+=3,i=x-2;i;i--,ahead+=9,data+=3) {
 					data[0]=(ahead[3]+ahead[6]+ahead[9])/3;
 					data[1]=(ahead[1]+ahead[4]+ahead[7])/3;
 					data[2]=(ahead[-1]+ahead[2]+ahead[5])/3;
@@ -1050,19 +1050,19 @@ void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
 	int do_optimize;
 	int ox0=ox;
 
-	if (!ix||!iy){
+	if (!ix||!iy) {
 		if (in) mem_free(in);
 		if (ox && (unsigned)ox * (unsigned)oy / (unsigned)ox != (unsigned)oy) overalloc();
 		if ((unsigned)ox * (unsigned)oy > MAXINT / 3 / sizeof(**out)) overalloc();
 		*out=mem_calloc_mayfail(ox*oy*sizeof(**out)*3);
 		return;
 	}
-	if (display_optimize&&ox*3<=ix){
+	if (display_optimize&&ox*3<=ix) {
 		do_optimize=1;
 		ox0=ox;
 		ox*=3;
 	}else do_optimize=0;
-	if (ix*oy<ox*iy){
+	if (ix*oy<ox*iy) {
 		scale_color_vertical(in,ix,iy,&intermediate_buffer,oy);
 		scale_color_horizontal(intermediate_buffer,ix,oy,out,ox);
 	}else{
@@ -1078,7 +1078,7 @@ void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
 void mix_one_color_24(unsigned char *my_restrict dest, int length,
 		   unsigned char r, unsigned char g, unsigned char b)
 {
-	for (;length;length--){
+	for (;length;length--) {
 		dest[0]=r;
 		dest[1]=g;
 		dest[2]=b;
@@ -1093,7 +1093,7 @@ void mix_one_color_24(unsigned char *my_restrict dest, int length,
 void mix_one_color_48(unsigned short *my_restrict dest, int length,
 		   unsigned short r, unsigned short g, unsigned short b)
 {
-	for (;length;length--){
+	for (;length;length--) {
 		dest[0]=r;
 		dest[1]=g;
 		dest[2]=b;
@@ -1109,20 +1109,20 @@ void mix_one_color_48(unsigned short *my_restrict dest, int length,
  * We assume unsigned short holds at least 16 bits.
  */
 static void mix_two_colors(unsigned short *my_restrict dest, unsigned char *my_restrict alpha,
-	int length ,unsigned short r0, unsigned short g0, unsigned short b0,
+	int length, unsigned short r0, unsigned short g0, unsigned short b0,
 	unsigned short r255, unsigned short g255, unsigned short b255)
 {
 	unsigned char mask, cmask;
 
-	for (;length;length--){
+	for (;length;length--) {
 		mask=*alpha++;
-		if (((mask+1)&255)>=2){
+		if (((mask+1)&255)>=2) {
 			cmask=255-mask;
 			dest[0]=(mask*r255+cmask*r0+127)/255;
 			dest[1]=(mask*g255+cmask*g0+127)/255;
 			dest[2]=(mask*b255+cmask*b0+127)/255;
 		}else{
-			if (mask){
+			if (mask) {
 				dest[0]=r255;
 				dest[1]=g255;
 				dest[2]=b255;
@@ -1151,13 +1151,13 @@ void agx_and_uc_32_to_48_table(unsigned short *my_restrict dest,
 		bi=table[src[2]+512];
 		alpha=src[3];
 		src+=4;
-		if (((alpha+1)&255)>=2){
+		if (((alpha+1)&255)>=2) {
 			calpha=255-alpha;
 			dest[0]=(ri*alpha+calpha*rb+127)/255;
 			dest[1]=(gi*alpha+calpha*gb+127)/255;
 			dest[2]=(bi*alpha+calpha*bb+127)/255;
 		}else{
-			if (alpha){
+			if (alpha) {
 				dest[0]=ri;
 				dest[1]=gi;
 				dest[2]=bi;
@@ -1206,13 +1206,13 @@ void agx_and_uc_32_to_48(unsigned short *my_restrict dest,
 		cmd_limit_16(ri);
 		cmd_limit_16(gi);
 		cmd_limit_16(bi);
-		if (((alpha+1)&255)>=2){
+		if (((alpha+1)&255)>=2) {
 			calpha=255-alpha;
 			dest[0]=(unsigned short)((ri*alpha+calpha*rb+127U)/255U);
 			dest[1]=(unsigned short)((gi*alpha+calpha*gb+127U)/255U);
 			dest[2]=(unsigned short)((bi*alpha+calpha*bb+127U)/255U);
 		}else{
-			if (alpha){
+			if (alpha) {
 				dest[0]=ri;
 				dest[1]=gi;
 				dest[2]=bi;
@@ -1260,13 +1260,13 @@ void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
 		cmd_limit_16(ri);
 		cmd_limit_16(gi);
 		cmd_limit_16(bi);
-		if (((alpha+1)&65535)>=2){
+		if (((alpha+1)&65535)>=2) {
 			calpha=65535-alpha;
 			dest[0]=(unsigned short)((ri*alpha+calpha*rb+32767U)/65535U);
 			dest[1]=(unsigned short)((gi*alpha+calpha*gb+32767U)/65535U);
 			dest[2]=(unsigned short)((bi*alpha+calpha*bb+32767U)/65535U);
 		}else{
-			if (alpha){
+			if (alpha) {
 				dest[0]=ri;
 				dest[1]=gi;
 				dest[2]=bi;
@@ -1299,13 +1299,13 @@ void agx_and_uc_64_to_48_table(unsigned short *my_restrict dest,
 		bi=gamma_table[src[2]+131072];
 		alpha=src[3];
 		src+=4;
-		if (((alpha+1)&65535)>=2){
+		if (((alpha+1)&65535)>=2) {
 			calpha=65535-alpha;
 			dest[0]=(ri*alpha+calpha*rb+32767)/65535;
 			dest[1]=(gi*alpha+calpha*gb+32767)/65535;
 			dest[2]=(bi*alpha+calpha*bb+32767)/65535;
 		}else{
-			if (alpha){
+			if (alpha) {
 				dest[0]=ri;
 				dest[1]=gi;
 				dest[2]=bi;
@@ -1410,21 +1410,21 @@ void make_gamma_table(struct cached_image *cimg)
 	const float_double inv_255=(float_double)(1/255.);
 	const float_double inv_65535=(float_double)(1/65535.);
 
-	if (cimg->buffer_bytes_per_pixel<=4){
+	if (cimg->buffer_bytes_per_pixel<=4) {
 		/* 8-bit */
 		ptr_16=mem_alloc(768*sizeof(*(cimg->gamma_table)));
 		cimg->gamma_table=ptr_16;
-		for (a=0;a<256;a++,ptr_16++){
+		for (a=0;a<256;a++,ptr_16++) {
 			last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_255,rg)+(float_double)0.5);
 			cmd_limit_16(last_val);
 			*ptr_16 = last_val;
 		}
-		for (a=0;a<256;a++,ptr_16++){
+		for (a=0;a<256;a++,ptr_16++) {
 			last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_255,gg)+(float_double)0.5);
 			cmd_limit_16(last_val);
 			*ptr_16 = last_val;
 		}
-		for (a=0;a<256;a++,ptr_16++){
+		for (a=0;a<256;a++,ptr_16++) {
 			last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_255,bg)+(float_double)0.5);
 			cmd_limit_16(last_val);
 			*ptr_16 = last_val;
@@ -1439,21 +1439,21 @@ void make_gamma_table(struct cached_image *cimg)
 		/* 16-bit */
 		ptr_16=mem_alloc(196608*sizeof(*(cimg->gamma_table)));
 		cimg->gamma_table=ptr_16;
-		for (a=0;a<0x10000;a++,ptr_16++){
+		for (a=0;a<0x10000;a++,ptr_16++) {
 			if (!x_slow_fpu || !(a & 0xff)) {
 				last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_65535,rg)+(float_double)0.5);
 				cmd_limit_16(last_val);
 			}
 			*ptr_16 = last_val;
 		}
-		for (a=0;a<0x10000;a++,ptr_16++){
+		for (a=0;a<0x10000;a++,ptr_16++) {
 			if (!x_slow_fpu || !(a & 0xff)) {
 				last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_65535,gg)+(float_double)0.5);
 				cmd_limit_16(last_val);
 			}
 			*ptr_16 = last_val;
 		}
-		for (a=0;a<0x10000;a++,ptr_16++){
+		for (a=0;a<0x10000;a++,ptr_16++) {
 			if (!x_slow_fpu || !(a & 0xff)) {
 				last_val = (unsigned short)(65535*fd_pow((float_double)a*inv_65535,bg)+(float_double)0.5);
 				cmd_limit_16(last_val);
@@ -1519,44 +1519,49 @@ unsigned short ags_16_to_16(unsigned short input, float gamma)
 	return retval;
 }
 
+#define FONT_NORMAL		1
+#define FONT_BOLD		2
+#define FONT_MONOSPACED		3
+
 /* Returns a pointer to a structure describing the letter found or NULL
  * if the letter is not found. Tries all possibilities in the style table
  * before returning NULL.
  */
-static struct letter *find_stored_letter(int *style_table, int letter_number)
+static struct letter *find_stored_letter(struct style *style, int letter_number)
 {
-	int first, last, half, diff, font_index, font_number;
-
-	for (font_index=n_fonts-1;font_index;font_index--)
-	{
-		font_number=*style_table++;
-
-		first=font_table[font_number].begin;
-		last=font_table[font_number].length+first-1;
-
-		while(first<=last){
-			half=(first+last)>>1;
-			diff=letter_data[half].code-letter_number;
-			if (diff>=0){
-				if (diff==0){
-					return letter_data+half;
-				}else{
-					/* Value in table is bigger */
-					last=half-1;
-				}
-			}else{
-				/* Value in the table is smaller */
-				first=half+1;
-			}
+	int tries[3];
+	int try;
+	if (style->flags & FF_MONOSPACED) {
+		tries[0] = FONT_MONOSPACED;
+		if (style->flags & FF_BOLD) {
+			tries[1] = FONT_BOLD;
+			tries[2] = FONT_NORMAL;
+		} else {
+			tries[1] = FONT_NORMAL;
+			tries[2] = FONT_BOLD;
+		}
+	} else {
+		if (style->flags & FF_BOLD) {
+			tries[0] = FONT_BOLD;
+			tries[1] = FONT_NORMAL;
+			tries[2] = FONT_MONOSPACED;
+		} else {
+			tries[0] = FONT_NORMAL;
+			tries[1] = FONT_MONOSPACED;
+			tries[2] = FONT_BOLD;
 		}
 	}
-
-	/* 0 is system font, 0 is blotch char. This must be present
-	 * or we segfault :) */
-#ifdef REPORT_UNKNOWN
-	fprintf(stderr,"letter 0x%04x not found\n",letter_number);
-#endif /* #ifdef REPORT_UNKNOWN */
-	return letter_data+font_table[0].begin;
+	for (try = 0; try < 3; try++) {
+		struct font *font = &font_table[tries[try]];
+		int start = font->begin;
+		int result;
+#define EQ(v, key)	(letter_data[start + v].code == key)
+#define AB(v, key)	(letter_data[start + v].code > key)
+		BIN_SEARCH(font->length, EQ, AB, letter_number, result);
+		if (result >= 0)
+			return letter_data + start + result;
+	}
+	return letter_data + font_table[0].begin;
 }
 
 struct read_work {
@@ -1594,17 +1599,25 @@ static void my_png_error(png_structp a, png_const_charp error_string)
 /* Loads width and height of the PNG (nothing is scaled). Style table is
  * already incremented.
  */
-static void load_metric(int *x, int *y, int char_number, int *style_table)
+static void load_metric(struct style *style, int char_number, int *x, int *y)
 {
 	struct letter *l;
 
-	l=find_stored_letter(style_table,char_number);
-	if (!l){
-		*x=0;
-		*y=0;
-	}else{
-		*x=l->xsize;
-		*y=l->ysize;
+#ifdef HAVE_FREETYPE
+	if (style->ft_face) {
+		*y = style->height;
+		if (!freetype_load_metric_cached(style, char_number, x, *y))
+			return;
+	}
+#endif
+
+	l = find_stored_letter(style, char_number);
+	if (!l) {
+		*x = 0;
+		*y = 0;
+	} else {
+		*x = l->xsize;
+		*y = l->ysize;
 	}
 	return;
 }
@@ -1651,11 +1664,11 @@ static void load_char(unsigned char **dest, int *x, int *y, const unsigned char 
 
 	retry1:
 #ifdef PNG_USER_MEM_SUPPORTED
-	png_ptr=png_create_read_struct_2(PNG_LIBPNG_VER_STRING,
+	png_ptr = png_create_read_struct_2(PNG_LIBPNG_VER_STRING,
 			NULL, my_png_error, my_png_warning,
 			NULL, my_png_alloc, my_png_free);
 #else
-	png_ptr=png_create_read_struct(PNG_LIBPNG_VER_STRING,
+	png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING,
 			NULL, my_png_error, my_png_warning);
 #endif
 	if (!png_ptr) {
@@ -1663,31 +1676,31 @@ static void load_char(unsigned char **dest, int *x, int *y, const unsigned char 
 		fatal_exit("png_create_read_struct failed");
 	}
 	retry2:
-	info_ptr=png_create_info_struct(png_ptr);
+	info_ptr = png_create_info_struct(png_ptr);
 	if (!info_ptr) {
 		if (out_of_memory(0, NULL, 0)) goto retry2;
 		fatal_exit("png_create_info_struct failed");
 	}
 	png_set_read_fn(png_ptr, &work, (png_rw_ptr)read_stored_data);
 	png_read_info(png_ptr, info_ptr);
-	*x=(int)png_get_image_width(png_ptr,info_ptr);
-	*y=(int)png_get_image_height(png_ptr,info_ptr);
+	*x = (int)png_get_image_width(png_ptr, info_ptr);
+	*y = (int)png_get_image_height(png_ptr, info_ptr);
 	dip_set_gamma(png_ptr, info_ptr);
 	{
 		int bit_depth;
 		int color_type;
 
-		color_type=png_get_color_type(png_ptr, info_ptr);
-		bit_depth=png_get_bit_depth(png_ptr, info_ptr);
-		if (color_type==PNG_COLOR_TYPE_GRAY){
-			if (bit_depth<8){
+		color_type = png_get_color_type(png_ptr, info_ptr);
+		bit_depth = png_get_bit_depth(png_ptr, info_ptr);
+		if (color_type == PNG_COLOR_TYPE_GRAY) {
+			if (bit_depth < 8) {
 				 png_set_expand(png_ptr);
 			}
-			if (bit_depth==16){
+			if (bit_depth == 16) {
 				 png_set_strip_16(png_ptr);
 			}
 		}
-		if (color_type==PNG_COLOR_TYPE_PALETTE){
+		if (color_type == PNG_COLOR_TYPE_PALETTE) {
 			png_set_expand(png_ptr);
 #ifdef HAVE_PNG_SET_RGB_TO_GRAY
 			png_set_rgb_to_gray(png_ptr, 1, -1, -1);
@@ -1695,11 +1708,11 @@ static void load_char(unsigned char **dest, int *x, int *y, const unsigned char 
 			goto end;
 #endif
 		}
-		if (color_type & PNG_COLOR_MASK_ALPHA){
+		if (color_type & PNG_COLOR_MASK_ALPHA) {
 			png_set_strip_alpha(png_ptr);
 		}
-		if (color_type==PNG_COLOR_TYPE_RGB ||
-			color_type==PNG_COLOR_TYPE_RGB_ALPHA){
+		if (color_type == PNG_COLOR_TYPE_RGB ||
+			color_type == PNG_COLOR_TYPE_RGB_ALPHA) {
 #ifdef HAVE_PNG_SET_RGB_TO_GRAY
 			png_set_rgb_to_gray(png_ptr, 1, -1, -1);
 #else
@@ -1710,15 +1723,15 @@ static void load_char(unsigned char **dest, int *x, int *y, const unsigned char 
 	/* If the depth is different from 8 bits/gray, make the libpng expand
 	 * it to 8 bit gray.
 	 */
-	number_of_passes=png_set_interlace_handling(png_ptr);
-	png_read_update_info(png_ptr,info_ptr);
+	number_of_passes = png_set_interlace_handling(png_ptr);
+	png_read_update_info(png_ptr, info_ptr);
 	if (*x && (unsigned)*x * (unsigned)*y / (unsigned)*x != (unsigned)*y) overalloc();
 	if ((unsigned)*x * (unsigned)*y > MAXINT) overalloc();
-	*dest=mem_alloc(*x*(*y));
+	*dest = mem_alloc(*x * *y);
 	if ((unsigned)*y > MAXINT / sizeof(*ptrs)) overalloc();
-	ptrs=mem_alloc(*y*sizeof(*ptrs));
-	for (y1=0;y1<*y;y1++) ptrs[y1]=*dest+*x*y1;
-	for (;number_of_passes;number_of_passes--){
+	ptrs = mem_alloc(*y * sizeof(*ptrs));
+	for (y1 = 0; y1 < *y; y1++) ptrs[y1] = *dest + *x * y1;
+	for (;number_of_passes; number_of_passes--) {
 		png_read_rows(png_ptr, ptrs, NULL, *y);
 	}
 	png_read_end(png_ptr, NULL);
@@ -1729,7 +1742,7 @@ static void load_char(unsigned char **dest, int *x, int *y, const unsigned char 
 	end:
 	if (*x && (unsigned)*x * (unsigned)*y / (unsigned)*x != (unsigned)*y) overalloc();
 	if ((unsigned)*x * (unsigned)*y > MAXINT) overalloc();
-	*dest=mem_calloc(*x*(*y));
+	*dest=mem_calloc(*x * *y));
 	return;
 #endif
 }
@@ -1797,7 +1810,7 @@ static struct font_cache_entry *locked_color_entry = NULL;
 
 /* Adds required entry into font_cache and returns pointer to the entry.
  */
-ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct style *style, struct letter *letter)
+ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct style *style, struct letter *letter, int char_number)
 {
 	int found_x, found_y;
 	unsigned char *found_data;
@@ -1807,9 +1820,17 @@ ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct st
 	unsigned bytes_consumed;
 
 	found_y = style->height;
-	load_scaled_char(&found_data, &found_x, found_y, letter->begin, letter->length, style);
+#ifdef HAVE_FREETYPE
+	if (!letter) {
+		if (freetype_type_character(style, char_number, &found_data, &found_x, found_y))
+			return NULL;
+	} else
+#endif
+	{
+		load_scaled_char(&found_data, &found_x, found_y, letter->begin, letter->length, style);
+	}
 
-	neww = mem_alloc(sizeof(*neww));
+	neww = mem_alloc(sizeof(struct font_cache_entry));
 	locked_color_entry = neww;
 	neww->bitmap.x = found_x;
 	neww->bitmap.y = found_y;
@@ -1819,8 +1840,13 @@ ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct st
 	neww->r1 = style->r1;
 	neww->g1 = style->g1;
 	neww->b1 = style->b1;
+	neww->flags = style->flags;
+	neww->char_number = char_number;
 	neww->mono_space = style->mono_space;
 	neww->mono_height = style->mono_height;
+#ifdef HAVE_FREETYPE
+	neww->font = freetype_get_allocated_font_name(style);
+#endif
 
 	if (neww->bitmap.x && (unsigned)neww->bitmap.x * (unsigned)neww->bitmap.y / (unsigned)neww->bitmap.x != (unsigned)neww->bitmap.y) overalloc();
 	if ((unsigned)neww->bitmap.x * (unsigned)neww->bitmap.y > MAXINT / 3 / sizeof(*primary_data)) overalloc();
@@ -1857,16 +1883,28 @@ ATTR_NOINLINE static struct font_cache_entry *supply_color_cache_entry(struct st
 	/* Number of bytes per pixel in passed bitmaps */
 	bytes_consumed += (int)sizeof(*neww);
 	bytes_consumed += (int)sizeof(struct lru_entry);
-	lru_insert(&font_cache, neww, &letter->color_list, bytes_consumed);
+
+#ifdef HAVE_FREETYPE
+	if (!letter) {
+		lru_insert(&font_cache, neww, &freetype_cache[char_number & (sizeof_freetype_cache - 1)], bytes_consumed);
+	} else
+#endif
+	{
+		lru_insert(&font_cache, neww, &letter->color_list, bytes_consumed);
+	}
+
 	return neww;
 }
 
 static int destroy_font_cache_bottom(void)
 {
 	struct font_cache_entry *bottom;
-	bottom=lru_get_bottom(&font_cache);
+	bottom = lru_get_bottom(&font_cache);
 	if (!bottom) return 0;
 	if (bottom == locked_color_entry) return 0;
+#ifdef HAVE_FREETYPE
+	if (bottom->font) mem_free(bottom->font);
+#endif
 	drv->unregister_bitmap(&bottom->bitmap);
 	mem_free(bottom);
 	lru_destroy_bottom(&font_cache);
@@ -1898,24 +1936,49 @@ static inline int print_letter(struct graphics_device *device, int x, int y, str
 	struct font_cache_entry templat;
 	struct letter *letter;
 
-	/* Find a suitable letter */
-	letter = find_stored_letter(style->table, char_number);
-#ifdef DEBUG
-	if (!letter) internal("print_letter could not find a letter - even not the blotch!");
-#endif /* #ifdef DEBUG */
 	templat.r0 = style->r0;
 	templat.r1 = style->r1;
 	templat.g0 = style->g0;
 	templat.g1 = style->g1;
 	templat.b0 = style->b0;
 	templat.b1 = style->b1;
-	templat.bitmap.y = style->height;
+	templat.flags = style->flags;
+	templat.char_number = char_number;
 	templat.mono_space = style->mono_space;
 	templat.mono_height = style->mono_height;
+	templat.bitmap.y = style->height;
+#ifdef HAVE_FREETYPE
+	templat.font = freetype_get_allocated_font_name(style);
+#endif
 
-	found = lru_lookup(&font_cache, &templat, &letter->color_list);
-	if (!found) found = supply_color_cache_entry(style, letter);
-	else locked_color_entry = found;
+#ifdef HAVE_FREETYPE
+	if (style->ft_face) {
+		found = lru_lookup(&font_cache, &templat, &freetype_cache[char_number & (sizeof_freetype_cache - 1)]);
+		letter = NULL;
+	} else
+bypass_freetype:
+#endif
+	{
+		/* Find a suitable letter */
+		letter = find_stored_letter(style, char_number);
+#ifdef DEBUG
+		if (!letter) internal_error("print_letter could not find a letter - even not the blotch!");
+#endif /* #ifdef DEBUG */
+		found = lru_lookup(&font_cache, &templat, &letter->color_list);
+	}
+
+	if (!found) {
+		found = supply_color_cache_entry(style, letter, char_number);
+#ifdef HAVE_FREETYPE
+		if (!found)
+			goto bypass_freetype;
+#endif
+	} else {
+		locked_color_entry = found;
+	}
+#ifdef HAVE_FREETYPE
+	if (templat.font) mem_free(templat.font);
+#endif
 #if 0
 	drv->fill_area(device, x, y, x + found->bitmap.x, y + found->bitmap.y, drv->get_color(0xff0000));
 	if (drv->flush) drv->flush(device);
@@ -1923,7 +1986,7 @@ static inline int print_letter(struct graphics_device *device, int x, int y, str
 #endif
 	drv->draw_bitmap(device, &found->bitmap, x, y);
 	xw = found->bitmap.x;
-	if (locked_color_entry != found) internal("bad letter lock");
+	if (locked_color_entry != found) internal_error("bad letter lock");
 	locked_color_entry = NULL;
 	prune_font_cache();
 	return xw;
@@ -1949,12 +2012,13 @@ static void get_underline_pos(int height, int *top, int *bottom)
 /* *width will be advanced by the width of the text */
 void g_print_text(struct graphics_device *device, int x, int y, struct style *style, unsigned char *text, int *width)
 {
-	int original_flags, top_underline, bottom_underline, original_width, my_width;
+	int top_underline, bottom_underline, original_width, my_width;
+	unsigned char original_flags;
 	struct rect saved_clip;
 
 	if (y + style->height <= device->clip.y1 || y >= device->clip.y2)
 		goto o;
-	if (style->flags) {
+	if (style->flags & FF_UNDERLINE) {
 		/* Underline */
 		if (!width) {
 		       width = &my_width;
@@ -1962,7 +2026,7 @@ void g_print_text(struct graphics_device *device, int x, int y, struct style *st
 		}
 		original_flags = style->flags;
 		original_width = *width;
-		style->flags = 0;
+		style->flags &= ~FF_UNDERLINE;
 		get_underline_pos(style->height, &top_underline, &bottom_underline);
 		restrict_clip_area(device, &saved_clip, 0, 0, device->size.x2, y + top_underline);
 		g_print_text(device, x, y, style, text, width);
@@ -2032,8 +2096,8 @@ o:
 /* 0=equality 1=inequality */
 static int compare_font_entries(void *entry, void *templat)
 {
-	struct font_cache_entry*e1=entry;
-	struct font_cache_entry*e2=templat;
+	struct font_cache_entry *e1 = entry;
+	struct font_cache_entry *e2 = templat;
 
 	if (e1->r0 != e2->r0) return 1;
 	if (e1->g0 != e2->g0) return 1;
@@ -2041,11 +2105,17 @@ static int compare_font_entries(void *entry, void *templat)
 	if (e1->r1 != e2->r1) return 1;
 	if (e1->g1 != e2->g1) return 1;
 	if (e1->b1 != e2->b1) return 1;
-	if (e1->bitmap.y != e2->bitmap.y) return 1;
+	if (e1->flags != e2->flags) return 1;
+	if (e1->char_number != e2->char_number) return 1;
 	if (e1->mono_space != e2->mono_space) return 1;
 	if (e1->mono_space >= 0) {
 		if (e1->mono_height != e2->mono_height) return 1;
 	}
+	if (e1->bitmap.y != e2->bitmap.y) return 1;
+#ifdef HAVE_FREETYPE
+	if (!e1->font != !e2->font) return 1;
+	if (e1->font && strcmp(cast_const_char e1->font, cast_const_char e2->font)) return 1;
+#endif
 	return 0;
 }
 
@@ -2066,7 +2136,7 @@ static void destroy_font_cache(void)
 	while (destroy_font_cache_bottom())
 		;
 	if (lru_get_bottom(&font_cache))
-		internal("destroy_font_cache: cache not freed due to locks");
+		internal_error("destroy_font_cache: cache not freed due to locks");
 }
 
 /* Returns 0 in case the char is not found. */
@@ -2076,12 +2146,12 @@ static inline int g_get_width(struct style *style, unsigned charcode)
 
 	if (!charcode || charcode == 0xad) return 0;
 	if (charcode == 0x01 || charcode == 0xa0) charcode = ' ';
-	if (style->mono_space>=0){
-		x=style->mono_space;
-		y=style->mono_height;
-	}else load_metric(&x,&y,charcode,style->table);
-	if (!(x&&y)) width=0;
-	else width=compute_width(x,y,style->height);
+	if (style->mono_space >= 0) {
+		x = style->mono_space;
+		y = style->mono_height;
+	} else load_metric(style, charcode, &x, &y);
+	if (!(x && y)) width = 0;
+	else width = compute_width(x, y, style->height);
 	return width;
 }
 
@@ -2160,7 +2230,7 @@ my_uintptr_t fontcache_info(int type)
 		case CI_FILES:
 			return font_cache.items;
 		default:
-			internal("fontcache_info: query %d", type);
+			internal_error("fontcache_info: query %d", type);
 			return 0;
 	}
 }
@@ -2191,128 +2261,28 @@ void init_dip(void)
 	register_cache_upcall(shrink_font_cache, MF_GPI, cast_uchar "fontcache");
 }
 
-static void recode_font_name(unsigned char **name)
-{
-	int dashes=0;
-	unsigned char *p;
-
-	if (!strcmp(cast_const_char *name,"monospaced")) *name=cast_uchar "courier-medium-roman-serif-mono";
-	if (!strcmp(cast_const_char *name,"monospace")) *name=cast_uchar "courier-medium-roman-serif-mono";
-	else if (!strcmp(cast_const_char *name,"")) *name=cast_uchar "century_school-medium-roman-serif-vari";
-	p=*name;
-	while(*p){
-		if (*p=='-')dashes++;
-		p++;
-	}
-	if (dashes!=4) *name=cast_uchar "century_school-medium-roman-serif-vari";
-}
-
-/* Compares single=a multi=b-c-a as matching.
- * 0 matches
- * 1 doesn't match
- */
-static int compare_family(unsigned char *single, unsigned char *multi)
-{
-	unsigned char *p,*r;
-	int single_length=(int)strlen(cast_const_char single);
-
-	r=multi;
-	while(1){
-		p=r;
-		while (*r&&*r!='-')r++;
-		if ((r-p==single_length)&&!strncmp(cast_const_char single,cast_const_char p,r-p)) return 0;
-		if (!*r) break;
-		r++;
-	}
-	return 1;
-}
-
-/* Input name must contain exactly 4 dashes, otherwise the
- * result is undefined (parsing into weight, slant, adstyl, spacing
- * will result deterministically random results).
- * Returns 1 if the font is monospaced or 0 if not.
- */
-static int fill_style_table(int * table, unsigned char *name)
-{
-	unsigned char *p;
-	unsigned char *family, *weight, *slant, *adstyl, *spacing;
-	int pass,result,f;
-	int masks[6]={0x1f,0x1f,0xf,0x7,0x3,0x1};
-	int xors[6]={0,0x10,0x8,0x4,0x2,0x1};
-	/* Top bit of the values belongs to family, bottom to spacing */
-	int monospaced;
-
-	/* Parse the name */
-	recode_font_name(&name);
-	family=stracpy(name);
-	p=family;
-	while(*p&&*p!='-') p++;
-	*p=0;
-	p++;
-	weight=p;
-	while(*p&&*p!='-') p++;
-	*p=0;
-	p++;
-	slant=p;
-	while(*p&&*p!='-') p++;
-	*p=0;
-	p++;
-	adstyl=p;
-	while(*p&&*p!='-') p++;
-	*p=0;
-	p++;
-	spacing=p;
-	monospaced=!strcmp(cast_const_char spacing,"mono");
-
-	for (pass=0;pass<6;pass++){
-		for (f=1;f<n_fonts;f++){
-			/* Font 0 must not be int style_table */
-			result=compare_family(family,font_table[f].family);
-			result<<=1;
-			result|=!!strcmp(cast_const_char weight,cast_const_char font_table[f].weight);
-			result<<=1;
-			result|=!!strcmp(cast_const_char slant,cast_const_char font_table[f].slant);
-			result<<=1;
-			result|=!!strcmp(cast_const_char adstyl,cast_const_char font_table[f].adstyl);
-			result<<=1;
-			result|=!!strcmp(cast_const_char spacing,cast_const_char font_table[f].spacing);
-			result^=xors[pass];
-			result&=masks[pass];
-			if (!result) /* Fot complies */
-				*table++=f;
-		}
-	}
-	mem_free(family);
-	return monospaced;
-}
-
 struct style *g_invert_style(struct style *old)
 {
-	int length;
-
 	struct style *st;
 	st = mem_alloc(sizeof(struct style));
-	st->refcount=1;
-	st->r0=old->r1;
-	st->g0=old->g1;
-	st->b0=old->b1;
-	st->r1=old->r0;
-	st->g1=old->g0;
-	st->b1=old->b0;
-	st->height=old->height;
-	st->flags=old->flags;
-	if (st->flags)
-	{
+	st->refcount = 1;
+	st->r0 = old->r1;
+	st->g0 = old->g1;
+	st->b0 = old->b1;
+	st->r1 = old->r0;
+	st->g1 = old->g0;
+	st->b1 = old->b0;
+	st->height = old->height;
+	st->flags = old->flags;
+#ifdef HAVE_FREETYPE
+	st->ft_face = old->ft_face;
+#endif
+	if (st->flags & FF_UNDERLINE) {
 		/* We have to get a foreground color for underlining */
-		st->underline_color=dip_get_color_sRGB(
-			(st->r1<<16)|(st->g1<<8)|(st->b1));
+		st->underline_color = dip_get_color_sRGB((st->r1 << 16) | (st->g1 << 8) | (st->b1));
 	}
-	if ((unsigned)n_fonts > MAXINT / sizeof(*st->table)) overalloc();
-	length=(int)sizeof(*st->table)*(n_fonts-1);
-	st->table=mem_alloc(length);
-	memcpy(st->table,old->table,length);
-	st->mono_space=old->mono_space;
-	st->mono_height=old->mono_height;
+	st->mono_space = old->mono_space;
+	st->mono_height = old->mono_height;
 	return st;
 }
 
@@ -2332,14 +2302,13 @@ int hack_rgb(int rgb)
 }
 
 /* Never returns NULL. */
-struct style *g_get_style(int fg, int bg, int size, unsigned char *font, int flags)
+struct style *g_get_style_font(int fg, int bg, int size, int fflags, unsigned char *font)
 {
 	struct style *st;
 
 	bg = hack_rgb(bg);
 
 	st = mem_alloc(sizeof(struct style));
-	/* strcpy(st->font, font); */
 	st->refcount = 1;
 	st->r0 = bg >> 16;
 	st->g0 = (bg >> 8) & 255;
@@ -2347,21 +2316,30 @@ struct style *g_get_style(int fg, int bg, int size, unsigned char *font, int fla
 	st->r1 = fg >> 16;
 	st->g1 = (fg >> 8) & 255;
 	st->b1 = fg & 255;
-	if (size<=0) size=1;
+	if (size <= 0) size = 1;
 	st->height = size;
-	st->flags=flags&FF_UNDERLINE;
-	if (st->flags)
-	{
-		/* We have to get a foreground color for underlining */
-		st->underline_color=dip_get_color_sRGB(fg);
-	}
-	if ((unsigned)n_fonts > MAXINT / sizeof(*st->table)) overalloc();
-	st->table=mem_alloc(sizeof(*st->table)*(n_fonts-1));
-	if(fill_style_table(st->table, font))
-		load_metric(&st->mono_space, &st->mono_height, ' ', st->table);
+	st->flags = (unsigned char)fflags;
+#ifdef HAVE_FREETYPE
+	if (!font)
+		st->ft_face = freetype_flags_to_face(fflags);
 	else
-		st->mono_space=-1;
+		st->ft_face = freetype_get_font(font);
+#endif
+	if (fflags & FF_UNDERLINE) {
+		/* We have to get a foreground color for underlining */
+		st->underline_color = dip_get_color_sRGB(fg);
+	}
+	if (fflags & FF_MONOSPACED)
+		load_metric(st, ' ', &st->mono_space, &st->mono_height);
+	else
+		st->mono_space = -1;
+
 	return st;
+}
+
+struct style *g_get_style(int fg, int bg, int size, int fflags)
+{
+	return g_get_style_font(fg, bg, size, fflags, NULL);
 }
 
 struct style *g_clone_style(struct style *st)
@@ -2373,7 +2351,10 @@ struct style *g_clone_style(struct style *st)
 void g_free_style(struct style *st)
 {
 	if (--st->refcount) return;
-	mem_free(st->table);
+#ifdef HAVE_FREETYPE
+	if (st->ft_face)
+		freetype_free_font(st->ft_face);
+#endif
 	mem_free(st);
 }
 
@@ -2468,7 +2449,7 @@ void q_palette(unsigned size, unsigned color, unsigned scale, unsigned rgb[3])
 			qb_palette(255, 255, 255, color >> 16, (color >> 8) & 255, color & 255, scale, rgb);
 			break;
 		default:
-			internal("q_palette: invalid size %u", size);
+			internal_error("q_palette: invalid size %u", size);
 	}
 }
 

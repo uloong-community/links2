@@ -1,3 +1,20 @@
+links2 (2.19-1) experimental; urgency=low
+
+  * Import new upstream release 2.19.
+    + Add build-dependencies on libfreetype6-dev and libfontconfig1-dev.
+    + Drop cherry-picked patch fix-crash-on-invalid-idn-url.patch.
+    + Add more lintian overrides for false-postives due to translations.
+  * Upload to experimental only during Buster freeze.
+
+ -- Axel Beckert <abe@debian.org>  Mon, 08 Apr 2019 21:58:25 +0200
+
+links2 (2.18-2) unstable; urgency=low
+
+  * Cherry-pick patch from upstream to fix crash on invalid IDN
+    URL. (Closes: #926674)
+
+ -- Axel Beckert <abe@debian.org>  Mon, 08 Apr 2019 21:28:08 +0200
+
 links2 (2.18-1) unstable; urgency=medium
 
   * Import new upstream release 2.18.
