@@ -170,8 +170,8 @@ static int x_default_window_height;
 
 static long (*x_get_color_function)(int);
 
-static void x_translate_colors(unsigned char *data, int x, int y, int skip);
-static void x_convert_to_216(unsigned char *data, int x, int y, int skip);
+static void x_translate_colors(unsigned char *data, int x, int y, ssize_t skip);
+static void x_convert_to_216(unsigned char *data, int x, int y, ssize_t skip);
 static void selection_request(XEvent *event);
 
 #ifdef OPENVMS_64BIT
@@ -1191,8 +1191,8 @@ static int x_decode_button(int b)
 {
 	switch (b) {
 		case 1: return B_LEFT;
-		case 3: return B_RIGHT;
 		case 2: return B_MIDDLE;
+		case 3: return B_RIGHT;
 		case 4: return B_WHEELUP;
 		case 5: return B_WHEELDOWN;
 		case 6: return B_WHEELLEFT;
@@ -1525,6 +1525,12 @@ static void x_process_events(void *data)
 #endif
 }
 
+
+static void x_after_fork(void)
+{
+	int rs;
+	EINTRLOOP(rs, close(x_fd));
+}
 
 /* returns pointer to string with driver parameter or NULL */
 static unsigned char *x_get_driver_param(void)
@@ -1997,7 +2003,8 @@ static struct graphics_device *x_init_device(void)
 		XImage_p img;
 		unsigned char *data;
 		char_p xx_data;
-		int w, h, skip;
+		int w, h;
+		ssize_t skip;
 
 		get_links_icon(&data, &w, &h, &skip, x_bitmap_scanline_pad);
 		x_convert_to_216(data, w, h, skip);
@@ -2006,7 +2013,7 @@ static struct graphics_device *x_init_device(void)
 		mem_free(data);
 
 retry:
-		img = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, xx_data, w, h, x_bitmap_scanline_pad << 3, skip);
+		img = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, xx_data, w, h, x_bitmap_scanline_pad << 3, (int)skip);
 		if (!img) {
 			if (out_of_memory(0, NULL, 0))
 				goto retry;
@@ -2164,7 +2171,7 @@ static unsigned short *x_get_real_colors(void)
 	return v;
 }
 
-static void x_translate_colors(unsigned char *data, int x, int y, int skip)
+static void x_translate_colors(unsigned char *data, int x, int y, ssize_t skip)
 {
 	int i, j;
 
@@ -2222,7 +2229,7 @@ static void x_translate_colors(unsigned char *data, int x, int y, int skip)
 	}
 }
 
-static void x_convert_to_216(unsigned char *data, int x, int y, int skip)
+static void x_convert_to_216(unsigned char *data, int x, int y, ssize_t skip)
 {
 	unsigned char color_table[256];
 	int i, j;
@@ -2270,7 +2277,7 @@ static int x_get_empty_bitmap(struct bitmap *bmp)
 		return -1;
 	pad = x_bitmap_scanline_pad - ((bmp->x * x_bitmap_bpp) % x_bitmap_scanline_pad);
 	if (pad == x_bitmap_scanline_pad) pad = 0;
-	bmp->skip = bmp->x * x_bitmap_bpp + pad;
+	bmp->skip = (ssize_t)bmp->x * x_bitmap_bpp + pad;
 	if (bmp->skip > MAXINT / bmp->y)
 		return -1;
 	bmp->data = x_malloc(bmp->skip * bmp->y, 1);
@@ -2297,7 +2304,7 @@ static void x_register_bitmap(struct bitmap *bmp)
 
 	/* alloc XImage in client's memory */
 	retry:
-	image = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, (char_p)bmp->data, bmp->x, bmp->y, x_bitmap_scanline_pad<<3, bmp->skip);
+	image = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, (char_p)bmp->data, bmp->x, bmp->y, x_bitmap_scanline_pad << 3, (int)bmp->skip);
 	if (!image) {
 		if (out_of_memory(0, NULL, 0))
 			goto retry;
@@ -2400,7 +2407,7 @@ static long x_get_color(int rgb)
 					return (unsigned)b[0] | ((unsigned)b[1] << 8);
 				else
 					return (unsigned)b[1] | ((unsigned)b[0] << 8);
-		case 3:		
+		case 3:
 				if (x_bitmap_bit_order == LSBFirst)
 					return (unsigned)b[0] | ((unsigned)b[1] << 8) | ((unsigned)b[2] << 16);
 				else
@@ -2566,7 +2573,7 @@ static void *x_prepare_strip(struct bitmap *bmp, int top, int lines)
 			}
 
 			retry2:
-			image = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, x_data, bmp->x, lines, x_bitmap_scanline_pad << 3, bmp->skip);
+			image = XCreateImage(x_display, x_default_visual, x_depth, ZPixmap, 0, x_data, bmp->x, lines, x_bitmap_scanline_pad << 3, (int)bmp->skip);
 			if (!image) {
 				if (out_of_memory(0, NULL, 0))
 					goto retry2;
@@ -2954,66 +2961,6 @@ no_new_sel:
 	return stracpy(x_my_clipboard);
 }
 
-/* This is executed in a helper thread, so we must not use mem_alloc */
-
-static void addchr(unsigned char **str, size_t *l, unsigned char c)
-{
-	unsigned char *s;
-	if (!*str) return;
-	if ((*str)[*l]) *l = strlen(cast_const_char *str);
-	if (*l > MAXINT - 2) overalloc();
-	s = realloc(*str, *l + 2);
-	if (!s) {
-		free(*str);
-		*str = NULL;
-		return;
-	}
-	*str = s;
-	s[(*l)++] = c;
-	s[*l] = 0;
-}
-
-static int x_exec(unsigned char *command, int fg)
-{
-	unsigned char *pattern, *final;
-	size_t i, j, l;
-	int retval;
-
-	if (!fg) {
-		retval = system(cast_const_char command);
-		return retval;
-	}
-
-	l = 0;
-	if (*x_driver.param->shell_term) {
-		pattern = cast_uchar strdup(cast_const_char x_driver.param->shell_term);
-	} else {
-		pattern = cast_uchar strdup(cast_const_char links_xterm());
-		if (*command) {
-			addchr(&pattern, &l, ' ');
-			addchr(&pattern, &l, '%');
-		}
-	}
-	if (!pattern) return -1;
-
-	final = cast_uchar strdup("");
-	l = 0;
-	for (i = 0; pattern[i]; i++) {
-		if (pattern[i] == '%') {
-			for (j = 0; j < strlen(cast_const_char command); j++)
-				addchr(&final, &l, command[j]);
-		} else {
-			addchr(&final, &l, pattern[i]);
-		}
-	}
-	free(pattern);
-	if (!final) return -1;
-
-	retval = system(cast_const_char final);
-	free(final);
-	return retval;
-}
-
 struct graphics_driver x_driver = {
 	cast_uchar "x",
 	x_init_driver,
@@ -3021,7 +2968,7 @@ struct graphics_driver x_driver = {
 	x_shutdown_device,
 	x_shutdown_driver,
 	NULL,
-	NULL,
+	x_after_fork,
 	x_get_driver_param,
 	x_get_af_unix_name,
 	NULL,

@@ -707,11 +707,11 @@ static inline void paged_memcpy(int lina, unsigned char *src, int len)
 	remains = 65536 - paga;
 	again:
 	if (remains >= len) {
-		memcpy_to_fb_inline(my_graph_mem + paga, src, len);
+		memcpy_to_fb_inline(my_graph_mem + paga, src, len, 0);
 		vga_page = page;
 		return;
 	}else{
-		memcpy_to_fb(my_graph_mem + paga, src, remains);
+		memcpy_to_fb(my_graph_mem + paga, src, remains, 0);
 		paga = 0;
 		src += remains;
 		len -= remains;
@@ -763,7 +763,7 @@ static inline void draw_bitmap_linear(struct graphics_device *dev,struct bitmap 
 	scr_start = my_graph_mem + y * vga_linewidth + x * vga_bytes;
 	copy_len = xs * fb_pixelsize;
 	for (; ys; ys--) {
-		memcpy_to_fb_inline(scr_start, data, copy_len);
+		memcpy_to_fb_inline(scr_start, data, copy_len, 0);
 		data += bmp->skip;
 		scr_start += vga_linewidth;
 	}
@@ -838,7 +838,7 @@ static void pixel_set_paged(int lina, int len, void * color)
 		pixel_set(my_graph_mem+paga,done,color0+offset);
 		paga+=done;
 		if (done<len)
-			memcpy_to_fb(my_graph_mem+paga,color0+offset,len-done);
+			memcpy_to_fb(my_graph_mem+paga,color0+offset,len-done, 0);
 		vga_page=page;
 		return;
 	}else{
@@ -846,7 +846,7 @@ static void pixel_set_paged(int lina, int len, void * color)
 		pixel_set(my_graph_mem+paga,done,color0+offset);
 		paga+=done;
 		if (done<remains)
-			memcpy_to_fb(my_graph_mem+paga,color0+offset,remains-done);
+			memcpy_to_fb(my_graph_mem+paga,color0+offset,remains-done, 0);
 		offset+=(remains-done);
 		if (offset>=vga_bytes) offset-=vga_bytes;
 		len-=remains;
@@ -939,7 +939,7 @@ static void draw_vline_linear(struct graphics_device *dev, int x, int y1, int y2
 	SYNC
 	dest=my_graph_mem+y1*vga_linewidth+x*vga_bytes;
 	for (y=(y2-y1);y;y--){
-		memcpy_to_fb(dest, (unsigned char *)&color, vga_bytes);
+		memcpy_to_fb(dest, (unsigned char *)&color, vga_bytes, 0);
 		dest+=vga_linewidth;
 	}
 	END_MOUSE
@@ -1080,7 +1080,7 @@ static void draw_vline_paged_aligned(struct graphics_device *dev, int x, int y1,
 	remains=(65536-paga-vga_bytes)/vga_linewidth+1;
 	if (remains >= n){
 		for (; n; n--){
-			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes);
+			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes, 0);
 			paga += vga_linewidth;
 		}
 		vga_page = page;
@@ -1090,7 +1090,7 @@ static void draw_vline_paged_aligned(struct graphics_device *dev, int x, int y1,
 		dest += remains * vga_linewidth;
 		n -= remains;
 		for (; remains; remains--) {
-			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes);
+			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes, 0);
 			paga += vga_linewidth;
 		}
 		vga_setpage(++page);
@@ -1122,9 +1122,9 @@ static void draw_vline_paged(struct graphics_device *dev, int x, int y1, int y2,
 	paga=lina&0xffff;
 	remains=65536-paga;
 	if (remains<vga_bytes){
-		memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, remains);
+		memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, remains, 0);
 		vga_setpage(++page);
-		memcpy_to_fb(my_graph_mem, (unsigned char *)&color + remains, vga_bytes - remains);
+		memcpy_to_fb(my_graph_mem, (unsigned char *)&color + remains, vga_bytes - remains, 0);
 		lina+=vga_linewidth;
 		n--;
 		if (!n) goto end;
@@ -1133,7 +1133,7 @@ static void draw_vline_paged(struct graphics_device *dev, int x, int y1, int y2,
 	remains=(remains-vga_bytes)/vga_linewidth+1;
 	if (remains>=n){
 		for (;n;n--){
-			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes);
+			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes, 0);
 			paga+=vga_linewidth;
 		}
 end:
@@ -1144,7 +1144,7 @@ end:
 		lina+=remains*vga_linewidth;
 		n-=remains;
 		for (;remains;remains--){
-			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes);
+			memcpy_to_fb(my_graph_mem + paga, (unsigned char *)&color, vga_bytes, 0);
 			paga+=vga_linewidth;
 		}
 		if (paga>=65536)vga_setpage(++page);
@@ -1223,7 +1223,7 @@ static int scroll_linear(struct graphics_device *dev, struct rect_set **ignore, 
 		dest += dest_off;
 		src += src_off;
 		for (y = dev->clip.y2 - dev->clip.y1 - scy; y; y--) {
-			memcpy(dest, src, len);
+			memcpy_to_fb(dest, src, len, 1);
 			dest -= vga_linewidth;
 			src -= vga_linewidth;
 		}
@@ -1235,9 +1235,9 @@ static int scroll_linear(struct graphics_device *dev, struct rect_set **ignore, 
 		src += src_off;
 		for (y = dev->clip.y2 - dev->clip.y1 + scy; y; y--) {
 			if (scy)
-				memcpy(dest, src, len);
+				memcpy_to_fb(dest, src, len, 1);
 			else
-				memmove(dest, src, len);
+				memmove_in_fb(dest, src, len);
 			dest += vga_linewidth;
 			src += vga_linewidth;
 		}
@@ -1349,7 +1349,7 @@ static int drawscansegment_linear(unsigned char *colors, int x, int y, int lengt
 {
 	unsigned char *ptr = my_graph_mem + vga_linewidth * y + vga_bytes * x;
 
-	memcpy_to_fb(ptr, colors, length);
+	memcpy_to_fb(ptr, colors, length, 0);
 	return 0;
 }
 
@@ -1360,7 +1360,7 @@ static int getscansegment_linear(unsigned char *colors, int x, int y, int length
 {
 	unsigned char *ptr = my_graph_mem + vga_linewidth * y + vga_bytes*x;
 
-	memcpy(colors, ptr, length);
+	memcpy_to_fb(colors, ptr, length, 1);
 	return 0;
 }
 

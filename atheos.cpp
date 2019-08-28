@@ -78,12 +78,12 @@ class LinksView : public View {
 #define lock_dev0(dev) do { if (lv(dev)->win->Lock()) return 0; } while (0)
 #define unlock_dev(dev) do { lv(dev)->win->Unlock(); } while (0)
 
-LinksApplication *ath_links_app;
-Locker *ath_lock = NULL;
+static LinksApplication *ath_links_app;
+static Locker *ath_lock = NULL;
 
-int msg_pipe[2];
+static int msg_pipe[2];
 
-thread_id ath_app_thread_id;
+static thread_id ath_app_thread_id;
 
 #define rpipe (msg_pipe[0])
 #define wpipe (msg_pipe[1])
@@ -91,13 +91,13 @@ thread_id ath_app_thread_id;
 #define small_color (sizeof(Color32_s) <= sizeof(long))
 #define get_color32(c, rgb) Color32_s c((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255)
 
-color_space ath_cs_desktop, ath_cs_bmp;
+static color_space ath_cs_desktop, ath_cs_bmp;
 
-int ath_x_size, ath_y_size;
-int ath_y_panel;
+static int ath_x_size, ath_y_size;
+static int ath_y_panel;
 
-int ath_win_x_size, ath_win_y_size;
-int ath_win_x_pos, ath_win_y_pos;
+static int ath_win_x_size, ath_win_y_size;
+static int ath_win_x_pos, ath_win_y_pos;
 
 LinksWindow::LinksWindow(Rect r):Window(r, "links_wnd", "Links")
 {
@@ -129,7 +129,7 @@ bool LinksWindow::OkToQuit()
 	return false;
 }
 
-void do_flush(void *p_dev)
+static void do_flush(void *p_dev)
 {
 	struct graphics_device *dev = (struct graphics_device *)p_dev;
 	LinksView *v = lv(dev);
@@ -176,14 +176,14 @@ int ath_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *t)
 	return v;
 }
 
-void ath_get_event(void *dummy)
+static void ath_get_event(void *dummy)
 {
 	char dummy_buffer[256];
 	read(rpipe, dummy_buffer, 256);
 	debug2("GETE\n");
 }
 
-void ath_get_size(struct graphics_device *dev)
+static void ath_get_size(struct graphics_device *dev)
 {
 	Rect r = lv(dev)->GetBounds();
 	dev->size.x1 = dev->size.y1 = 0;
@@ -291,14 +291,14 @@ void LinksView::KeyDown(const char *s, const char *rs, uint32 q)
 	/*debug2("key: :%s: :%s: %d %d\n", s, rs, q, c);*/
 }
 
-uint32 ath_app_thread(void *p)
+static uint32 ath_app_thread(void *p)
 {
 	ath_links_app->Run();
 	delete ath_links_app;
 	return 0;
 }
 
-unsigned char *ath_init_driver(unsigned char *param, unsigned char *display)
+static unsigned char *ath_init_driver(unsigned char *param, unsigned char *display)
 {
 	Desktop *d;
 	ath_links_app = new LinksApplication();
@@ -315,13 +315,14 @@ unsigned char *ath_init_driver(unsigned char *param, unsigned char *display)
 		delete ath_links_app;
 		return stracpy((unsigned char *)"Could not create pipe.\n");
 	}
-	fcntl(rpipe, F_SETFL, O_NONBLOCK);
-	fcntl(wpipe, F_SETFL, O_NONBLOCK);
+	set_nonblock(rpipe);
+	set_nonblock(wpipe);
 	set_handlers(rpipe, ath_get_event, NULL, NULL);
 	ath_app_thread_id = spawn_thread("links_app", (void *)ath_app_thread, 0, 0, NULL);
 	if (ath_app_thread_id == -1) {
-		close(rpipe);
-		close(wpipe);
+		int r;
+		EINTRLOOP(r, close(rpipe));
+		EINTRLOOP(r, close(wpipe));
 		delete ath_lock; ath_lock = NULL;
 		delete ath_links_app;
 		return stracpy((unsigned char *)"Could not spawn thread.\n");
@@ -370,12 +371,13 @@ unsigned char *ath_init_driver(unsigned char *param, unsigned char *display)
 	return NULL;
 }
 
-void ath_shutdown_driver()
+static void ath_shutdown_driver()
 {
+	int r;
 	debug((unsigned char *)"D");
 	set_handlers(rpipe, NULL, NULL, NULL);
-	close(rpipe);
-	close(wpipe);
+	EINTRLOOP(r, close(rpipe));
+	EINTRLOOP(r, close(wpipe));
 	ath_lock->Unlock();
 	debug((unsigned char *)"DD");
 	ath_links_app->PostMessage(M_TERMINATE);
@@ -384,13 +386,14 @@ void ath_shutdown_driver()
 	debug((unsigned char *)"F");
 }
 
-void ath_after_fork()
+static void ath_after_fork()
 {
-	close(rpipe);
-	close(wpipe);
+	int r;
+	EINTRLOOP(r, close(rpipe));
+	EINTRLOOP(r, close(wpipe));
 }
 
-struct graphics_device *ath_init_device()
+static struct graphics_device *ath_init_device()
 {
 	LinksView *view;
 	LinksWindow *win;
@@ -435,7 +438,7 @@ struct graphics_device *ath_init_device()
 	return dev;
 }
 
-void ath_shutdown_device(struct graphics_device *dev)
+static void ath_shutdown_device(struct graphics_device *dev)
 {
 	LinksWindow *win = lv(dev)->win;
 	unregister_bottom_half(do_flush, dev);
@@ -444,7 +447,7 @@ void ath_shutdown_device(struct graphics_device *dev)
 	mem_free(dev);
 }
 
-void ath_set_title(struct graphics_device *dev, unsigned char *title)
+static void ath_set_title(struct graphics_device *dev, unsigned char *title)
 {
 	LinksWindow *win = lv(dev)->win;
 	lock_dev(dev);
@@ -453,7 +456,7 @@ void ath_set_title(struct graphics_device *dev, unsigned char *title)
 	unlock_dev(dev);
 }
 
-int ath_get_empty_bitmap(struct bitmap *bmp)
+static int ath_get_empty_bitmap(struct bitmap *bmp)
 {
 	debug2("bmp\n");
 	Bitmap *b;
@@ -472,14 +475,14 @@ int ath_get_empty_bitmap(struct bitmap *bmp)
 	return 0;
 }
 
-void ath_register_bitmap(struct bitmap *bmp)
+static void ath_register_bitmap(struct bitmap *bmp)
 {
 	Bitmap *b = (Bitmap *)bmp->flags;
 	if (!b) return;
 	b->UnlockRaster();
 }
 
-void *ath_prepare_strip(struct bitmap *bmp, int top, int lines)
+static void *ath_prepare_strip(struct bitmap *bmp, int top, int lines)
 {
 	debug2("preps\n");
 	Bitmap *b = (Bitmap *)bmp->flags;
@@ -489,14 +492,14 @@ void *ath_prepare_strip(struct bitmap *bmp, int top, int lines)
 	return ((char *)bmp->data) + bmp->skip * top;
 }
 
-void ath_commit_strip(struct bitmap *bmp, int top, int lines)
+static void ath_commit_strip(struct bitmap *bmp, int top, int lines)
 {
 	Bitmap *b = (Bitmap *)bmp->flags;
 	if (!b) return;
 	b->UnlockRaster();
 }
 
-void ath_unregister_bitmap(struct bitmap *bmp)
+static void ath_unregister_bitmap(struct bitmap *bmp)
 {
 	debug2("unb\n");
 	Bitmap *b = (Bitmap *)bmp->flags;
@@ -504,7 +507,7 @@ void ath_unregister_bitmap(struct bitmap *bmp)
 	delete b;
 }
 
-void ath_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int x, int y)
+static void ath_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int x, int y)
 {
 	debug2("drawb\n");
 	Bitmap *b = (Bitmap *)bmp->flags;
@@ -516,7 +519,7 @@ void ath_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int x, int
 	unlock_dev(dev);
 }
 
-long ath_get_color(int rgb)
+static long ath_get_color(int rgb)
 {
 	if (small_color) {
 		get_color32(c, rgb);
@@ -524,7 +527,7 @@ long ath_get_color(int rgb)
 	} else return rgb & 0xffffff;
 }
 
-void ath_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, long color)
+static void ath_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, long color)
 {
 	debug2("fill\n");
 	CLIP_FILL_AREA
@@ -537,7 +540,7 @@ void ath_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, 
 	unlock_dev(dev);
 }
 
-void ath_draw_hline(struct graphics_device *dev, int x1, int y, int x2, long color)
+static void ath_draw_hline(struct graphics_device *dev, int x1, int y, int x2, long color)
 {
 	debug2("hline\n");
 	CLIP_DRAW_HLINE
@@ -551,7 +554,7 @@ void ath_draw_hline(struct graphics_device *dev, int x1, int y, int x2, long col
 	unlock_dev(dev);
 }
 
-void ath_draw_vline(struct graphics_device *dev, int x, int y1, int y2, long color)
+static void ath_draw_vline(struct graphics_device *dev, int x, int y1, int y2, long color)
 {
 	debug2("vline\n");
 	CLIP_DRAW_VLINE
@@ -565,7 +568,7 @@ void ath_draw_vline(struct graphics_device *dev, int x, int y1, int y2, long col
 	unlock_dev(dev);
 }
 
-int ath_scroll(struct graphics_device *dev, struct rect_set **ignore, int scx, int scy)
+static int ath_scroll(struct graphics_device *dev, struct rect_set **ignore, int scx, int scy)
 {
 	debug2("hscroll\n");
 	lock_dev0(dev);
@@ -584,7 +587,7 @@ int ath_scroll(struct graphics_device *dev, struct rect_set **ignore, int scx, i
 	return 1;
 }
 
-void ath_set_clip_area(struct graphics_device *dev)
+static void ath_set_clip_area(struct graphics_device *dev)
 {
 	debug2("setc\n");
 	lock_dev(dev);
@@ -592,7 +595,7 @@ void ath_set_clip_area(struct graphics_device *dev)
 	unlock_dev(dev);
 }
 
-void ath_flush(struct graphics_device *dev)
+static void ath_flush(struct graphics_device *dev)
 {
 	unregister_bottom_half(do_flush, dev);
 	do_flush(dev);

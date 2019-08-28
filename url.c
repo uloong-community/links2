@@ -423,15 +423,71 @@ static unsigned char *rewrite_url(unsigned char *n)
 	return n;
 }
 
+static int test_qualified_name(unsigned char *host, unsigned char *hostname)
+{
+	unsigned char *c;
+	if (!casestrcmp(host, hostname))
+		return 1;
+	c = cast_uchar strchr(cast_const_char hostname, '.');
+	if (c) {
+		*c = 0;
+		if (!casestrcmp(host, hostname))
+			return 1;
+	}
+	return 0;
+}
+
+static int is_local_host(unsigned char *host)
+{
+	if (!*host)
+		return 1;
+	if (!casestrcmp(host, cast_uchar "localhost"))
+		return 1;
+#if defined(HAVE_GETHOSTNAME)
+	{
+		int rs;
+		unsigned char n[4096];
+		n[0] = 0;
+		EINTRLOOP(rs, gethostname(cast_char n, sizeof n));
+		n[sizeof n - 1] = 0;
+		if (!rs && strlen(cast_const_char n) < sizeof n - 1) {
+			if (test_qualified_name(host, n))
+				return 1;
+		}
+	}
+#elif defined(HAVE_SYS_UTSNAME_H) && defined(HAVE_UNAME)
+	{
+		int rs;
+		struct utsname name;
+		memset(&name, 0, sizeof name);
+		EINTRLOOP(rs, uname(&name));
+		if (!rs) {
+			if (test_qualified_name(host, cast_uchar name.nodename))
+				return 1;
+		}
+	}
+#endif
+	return 0;
+}
+
 static void insert_wd(unsigned char **up, unsigned char *cwd)
 {
 	unsigned char *u = *up;
 	unsigned char *cw;
 	unsigned char *url;
+	unsigned char *host;
 	int url_l;
+	int i;
 	if (!u || !cwd || !*cwd) return;
 	if (casecmp(u, cast_uchar "file://", 7)) return;
-	if (dir_sep(u[7])) return;
+	for (i = 7; u[i] && !dir_sep(u[i]); i++) ;
+	host = memacpy(u + 7, i - 7);
+	if (is_local_host(host)) {
+		mem_free(host);
+		memmove(u + 7, u + i, strlen(cast_const_char (u + i)) + 1);
+		return;
+	}
+	mem_free(host);
 #ifdef DOS_FS
 	if (upcase(u[7]) >= 'A' && upcase(u[7]) <= 'Z' && u[8] == ':' && dir_sep(u[9])) return;
 #endif

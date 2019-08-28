@@ -155,7 +155,7 @@ static void tiff_error_handler(const char* module, const char* fmt, va_list ap)
 {
 }
 
-static void flip_buffer(void *buf,int width,int height)
+static void flip_buffer(void *buf, int width, int height)
 {
 	if (!big_endian) {	/* little endian --- ja to chci na intelu rychly!!! */
 #ifdef t4c
@@ -218,7 +218,7 @@ static void flip_buffer(void *buf,int width,int height)
 void tiff_finish(struct cached_image *cimg)
 {
 	struct tiff_decoder *deco=(struct tiff_decoder*)cimg->decoder;
-	int bla;
+	int bla, x, y;
 	TIFF *t;
 
 	if (!deco->tiff_size){img_end(cimg);return;}
@@ -237,24 +237,27 @@ void tiff_finish(struct cached_image *cimg)
 			(TIFFMapFileProc)tiff_mmap,
 			(TIFFUnmapFileProc)tiff_munmap
 		);
-	if (!t){img_end(cimg);return;}
-	bla=TIFFGetField(t, TIFFTAG_IMAGEWIDTH, &(cimg->width));
-	if (!bla){TIFFClose(t);img_end(cimg);return;}
-	bla=TIFFGetField(t, TIFFTAG_IMAGELENGTH, &(cimg->height));
-	if (!bla){TIFFClose(t);img_end(cimg);return;}
-	cimg->buffer_bytes_per_pixel=4;
+	if (!t) { img_end(cimg); return; }
+
+	bla = TIFFGetField(t, TIFFTAG_IMAGEWIDTH, &x);
+	if (!bla) { TIFFClose(t); img_end(cimg); return; }
+	cimg->width = x;
+	bla = TIFFGetField(t, TIFFTAG_IMAGELENGTH, &y);
+	if (!bla){ TIFFClose(t); img_end(cimg); return; }
+	cimg->height = y;
+	cimg->buffer_bytes_per_pixel = 4;
 	cimg->red_gamma=cimg->green_gamma=cimg->blue_gamma=(float)sRGB_gamma;
 	cimg->strip_optimized=0;
 	if (header_dimensions_known(cimg)){TIFFClose(t);img_end(cimg);return;}
 /* int TIFFReadRGBAImage(TIFF* tif, u_long width, u_long height, u_long* raster, int stopOnError) from man page */
 	/*TIFFReadRGBAImage(t,cimg->width,cimg->height,(unsigned long*)(cimg->buffer),1);*/ /* 231: warning: passing arg 4 of `TIFFReadRGBAImage' from incompatible pointer type */
-	TIFFReadRGBAImage(t,cimg->width,cimg->height,(void*)(cimg->buffer),1);
+	TIFFReadRGBAImage(t, (unsigned)cimg->width, (unsigned)cimg->height, (void *)cimg->buffer, 1);
 	TIFFClose(t);
 
 	/* For some reason the TIFFReadRGBAImage() function chooses the lower
 	 * left corner as the origin.  Vertically mirror scanlines.
 	 */
-	flip_buffer((void*)(cimg->buffer),cimg->width,cimg->height);
+	flip_buffer((void*)cimg->buffer, (int)cimg->width, (int)cimg->height);
 
 	img_end(cimg);
 }

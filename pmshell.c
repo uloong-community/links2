@@ -2035,7 +2035,8 @@ static void pm_shutdown_driver(void)
 static HPOINTER pmshell_create_icon(void)
 {
 	unsigned char *icon_data, *icon_data_2;
-	int icon_w, icon_h, icon_skip;
+	int icon_w, icon_h;
+	ssize_t icon_skip;
 	int size;
 	int i, j;
 	HBITMAP hbm;
@@ -2044,7 +2045,7 @@ static HPOINTER pmshell_create_icon(void)
 	const int border = 4;
 
 	get_links_icon(&icon_data, &icon_w, &icon_h, &icon_skip, 4);
-	size = icon_h * icon_skip;
+	size = (int)(icon_h * icon_skip);
 	icon_data_2 = pm_alloc(size * 2, 0);
 	for (i = 0; i < icon_h; i++)
 		memcpy(icon_data_2 + i * icon_skip, icon_data + (icon_h - 1 - i) * icon_skip, icon_skip);
@@ -2085,7 +2086,8 @@ static HPOINTER pmshell_create_icon(void)
 static HICON win32_create_icon(int x, int y)
 {
 	unsigned char *icon_data, *zero_data;
-	int icon_w, icon_h, icon_skip;
+	int icon_w, icon_h;
+	ssize_t icon_skip;
 	int left, right, top, bottom;
 	int i, j;
 	HBITMAP hbm_icon;

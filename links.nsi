@@ -79,6 +79,8 @@ File c:\cygwin\bin\cygXau-6.dll
 File c:\cygwin\bin\cygXdmcp-6.dll
 File c:\cygwin\bin\cygXext-6.dll
 File c:\cygwin\bin\cygXrender-1.dll
+File c:\cygwin\bin\cygbrotlidec-1.dll
+File c:\cygwin\bin\cygbrotlicommon-1.dll
 File c:\cygwin\bin\cygbz2-1.dll
 File c:\cygwin\bin\cygcairo-2.dll
 File c:\cygwin\bin\cygcroco-0.6-3.dll
@@ -114,11 +116,13 @@ File c:\cygwin\bin\cygssl-1.1.dll
 File c:\cygwin\bin\cygstdc++-6.dll
 File c:\cygwin\bin\cygthai-0.dll
 File c:\cygwin\bin\cygtiff-6.dll
+File c:\cygwin\bin\cyguuid-1.dll
 File c:\cygwin\bin\cygxcb-1.dll
 File c:\cygwin\bin\cygxcb-render-0.dll
 File c:\cygwin\bin\cygxcb-shm-0.dll
 File c:\cygwin\bin\cygxml2-2.dll
 File c:\cygwin\bin\cygz.dll
+File c:\cygwin\bin\cygzstd-1.dll
 
   ;Store installation folder
   WriteRegStr HKCU "Software\Links" "" $INSTDIR
@@ -167,6 +171,8 @@ Delete "$INSTDIR\cygXau-6.dll"
 Delete "$INSTDIR\cygXdmcp-6.dll"
 Delete "$INSTDIR\cygXext-6.dll"
 Delete "$INSTDIR\cygXrender-1.dll"
+Delete "$INSTDIR\cygbrotlicommon-1.dll"
+Delete "$INSTDIR\cygbrotlidec-1.dll"
 Delete "$INSTDIR\cygbz2-1.dll"
 Delete "$INSTDIR\cygcairo-2.dll"
 Delete "$INSTDIR\cygcroco-0.6-3.dll"
@@ -202,12 +208,14 @@ Delete "$INSTDIR\cygssl-1.1.dll"
 Delete "$INSTDIR\cygstdc++-6.dll"
 Delete "$INSTDIR\cygthai-0.dll"
 Delete "$INSTDIR\cygtiff-6.dll"
+Delete "$INSTDIR\cyguuid-1.dll"
 Delete "$INSTDIR\cygwin1.dll"
 Delete "$INSTDIR\cygxcb-1.dll"
 Delete "$INSTDIR\cygxcb-render-0.dll"
 Delete "$INSTDIR\cygxcb-shm-0.dll"
 Delete "$INSTDIR\cygxml2-2.dll"
 Delete "$INSTDIR\cygz.dll"
+Delete "$INSTDIR\cygzstd-1.dll"
 Delete "$INSTDIR\.links\*"
 RMDir "$INSTDIR\.links"
 

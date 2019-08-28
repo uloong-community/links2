@@ -40,13 +40,10 @@ static void sigbreak(int sig)
 	break_pressed = 1;
 }
 
-static unsigned screen_x = 80;
-static unsigned screen_y = 25;
-
 void get_terminal_size(int *x, int *y)
 {
-	*x = screen_x = ScreenCols();
-	*y = screen_y = ScreenRows();
+	*x = ScreenCols();
+	*y = ScreenRows();
 }
 
 void handle_terminal_resize(void (*fn)(int, int), int *x, int *y)
@@ -241,7 +238,9 @@ x:
 
 void *handle_mouse(int cons, void (*fn)(void *, unsigned char *, int), void *data)
 {
-	dos_mouse_init(screen_backbuffer_x * 8, screen_backbuffer_y * 8);
+	int x, y;
+	get_terminal_size(&x, &y);
+	dos_mouse_init(x * 8, y * 8);
 	if (!dos_mouse_initialized) return NULL;
 	dos_mouse_show();
 	txt_mouse_handler = fn;

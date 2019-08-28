@@ -20,7 +20,16 @@ static void decoder_memory_init(unsigned char **p, size_t *size, off_t init_leng
 {
 	if (init_length > 0 && init_length < MAXINT) *size = (int)init_length;
 	else *size = 4096;
-	*p = mem_alloc(*size);
+again:
+	if (*size <= 4096) {
+		*p = mem_alloc(*size);
+	} else {
+		*p = mem_alloc_mayfail(*size);
+		if (!*p) {
+			*size >>= 1;
+			goto again;
+		}
+	}
 }
 
 static int decoder_memory_expand(unsigned char **p, size_t size, size_t *addsize)
@@ -341,6 +350,101 @@ static int decode_brotli(struct terminal *term, struct cache_entry *ce, int *err
 	decompressed_cache_size += ce->decompressed_len;
 	ce->decompressed = mem_realloc(ce->decompressed, ce->decompressed_len);
 	return 0;
+}
+#endif
+
+#ifdef HAVE_ZSTD
+#include <zstd.h>
+static int decode_zstd(struct terminal *term, struct cache_entry *ce, int *errp)
+{
+	ZSTD_DStream *zstd_stream = NULL;
+	struct fragment *f;
+	struct list_head *lf;
+	off_t offset;
+#ifdef HAVE_LONG_LONG
+	unsigned long long dec_size;
+#else
+	size_t dec_size;
+#endif
+	size_t ret;
+	unsigned char *p = NULL;
+	size_t size;
+	ZSTD_inBuffer in;
+	ZSTD_outBuffer out;
+
+	zstd_stream = ZSTD_createDStream();
+	if (!zstd_stream) {
+mem_error:
+		decompress_error(term, ce, cast_uchar "zstd", TEXT_(T_OUT_OF_MEMORY), errp);
+		goto err_ret;
+	}
+	ret = ZSTD_initDStream(zstd_stream);
+	if (ZSTD_isError(ret)) {
+		decompress_error(term, ce, cast_uchar "zstd", cast_uchar ZSTD_getErrorName(ret), errp);
+		goto err_ret;
+	}
+
+	dec_size = 0;
+	if (!list_empty(ce->frag)) {
+		f = list_struct(ce->frag.next, struct fragment);
+		dec_size = ZSTD_getDecompressedSize(f->data, f->length);
+		/*debug("dec size %llx\n", dec_size);*/
+		if (ZSTD_isError(dec_size))
+			dec_size = 0;
+	}
+
+	decoder_memory_init(&p, &size, dec_size && dec_size < MAXINT ? (off_t)dec_size : ce->length);
+
+	out.dst = p;
+	out.size = size;
+	out.pos = 0;
+
+	offset = 0;
+	foreach(struct fragment, f, lf, ce->frag) {
+		if (f->offset != offset) break;
+		in.src = f->data;
+		in.size = f->length;
+		in.pos = 0;
+
+repeat_frag:
+		ret = ZSTD_decompressStream(zstd_stream, &out, &in);
+		if (ZSTD_isError(ret)) {
+			decompress_error(term, ce, cast_uchar "zstd", cast_uchar ZSTD_getErrorName(ret), errp);
+			goto err_ret;
+		}
+		if (out.pos == out.size) {
+			size_t addsize;
+			if (decoder_memory_expand(&p, size, &addsize) < 0)
+				goto mem_error;
+			out.dst = p + size;
+			out.size = addsize;
+			out.pos = 0;
+			size += addsize;
+			goto repeat_frag;
+		}
+		if (in.pos < in.size)
+			goto repeat_frag;
+
+		offset += f->length;
+	}
+
+	ZSTD_freeDStream(zstd_stream);
+	zstd_stream = NULL;
+
+	ce->decompressed = p;
+	ce->decompressed_len = (unsigned char *)out.dst + out.pos - p;
+	decompressed_cache_size += ce->decompressed_len;
+
+	ce->decompressed = mem_realloc(ce->decompressed, ce->decompressed_len);
+
+	return 0;
+
+err_ret:
+	if (p)
+		mem_free(p);
+	if (zstd_stream)
+		ZSTD_freeDStream(zstd_stream);
+	return 1;
 }
 #endif
 
@@ -728,6 +832,13 @@ int get_file_by_term(struct terminal *term, struct cache_entry *ce, unsigned cha
 			goto return_decompressed;
 		}
 #endif
+#ifdef HAVE_ZSTD
+		if (!casestrcmp(enc, cast_uchar "zstd")) {
+			mem_free(enc);
+			if (decode_zstd(term, ce, errp)) goto uncompressed;
+			goto return_decompressed;
+		}
+#endif
 #ifdef HAVE_BZIP2
 		if (!casestrcmp(enc, cast_uchar "bzip2")) {
 			mem_free(enc);
@@ -817,6 +928,20 @@ void add_compress_methods(unsigned char **s, int *l)
 		add_num_to_str(s, l, (bv >> 12) & 0xfff);
 		add_chr_to_str(s, l, '.');
 		add_num_to_str(s, l, bv & 0xfff);
+		add_chr_to_str(s, l, ')');
+	}
+#endif
+#ifdef HAVE_ZSTD
+	{
+		unsigned zv = ZSTD_versionNumber();
+		if (!cl) cl = 1; else add_to_str(s, l, cast_uchar ", ");
+		add_to_str(s, l, cast_uchar "ZSTD");
+		add_to_str(s, l, cast_uchar " (");
+		add_num_to_str(s, l, zv / 10000);
+		add_chr_to_str(s, l, '.');
+		add_num_to_str(s, l, zv / 100 % 100);
+		add_chr_to_str(s, l, '.');
+		add_num_to_str(s, l, zv % 100);
 		add_chr_to_str(s, l, ')');
 	}
 #endif

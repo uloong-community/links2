@@ -377,3 +377,8 @@ Volker Schatz <linksbrowser@volkerschatz.com>
 
 Daniel Stenberg <daniel@haxx.se>
 	A piece of code from the curl library was taken to verify SSL host name
+
+Luc Schrijvers <begasus@gmail.com>
+Leorize <leorize+oss@disroot.org>
+Francois Revol
+	Haiku support

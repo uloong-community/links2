@@ -188,6 +188,9 @@
 #undef HAVE_BROTLI
 
 /* */
+#undef HAVE_ZSTD
+
+/* */
 #undef HAVE_BZIP2
 
 /* */
@@ -219,6 +222,9 @@
 
 /* */
 #undef GRDRV_ATHEOS
+
+/* */
+#undef GRDRV_HAIKU
 
 /* */
 #undef GRDRV_GRX
