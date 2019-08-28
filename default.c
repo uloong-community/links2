@@ -7,6 +7,10 @@
 
 #include "links.h"
 
+#ifdef HAIKU
+#include <FindDirectory.h>
+#endif
+
 unsigned char system_name[MAX_STR_LEN];
 
 static void get_system_name(void)
@@ -750,6 +754,13 @@ skip_path_conv:;
 		}
 	}
 #endif
+#ifdef HAIKU
+	home = mem_alloc(B_FILE_NAME_LENGTH);
+	if (find_directory(B_USER_SETTINGS_DIRECTORY, -1, 1, cast_char home, B_FILE_NAME_LENGTH) != B_OK) {
+		mem_free(home);
+		home = NULL;
+	}
+#endif
 	if (!home) home = stracpy(cast_uchar getenv("HOME"));
 #ifdef WIN
 /* When we run in Cygwin without Cygwin environment, it reports home "/".
@@ -796,7 +807,9 @@ skip_path_conv:;
 		}
 	} else {
 		add_dot_links:
-#ifdef OPENVMS
+#if defined(DOS)
+		add_to_strn(&home_links, cast_uchar "links.cfg");
+#elif defined(OPENVMS) || defined(HAIKU)
 		add_to_strn(&home_links, cast_uchar "links");
 #else
 		add_to_strn(&home_links, cast_uchar ".links");

@@ -23,6 +23,7 @@ Build-Depends: debhelper-compat (= 12),
                libxau-dev,
                libxdmcp-dev,
                libxt-dev,
+               libzstd-dev,
                publicsuffix
 Standards-Version: 4.4.0
 Homepage: http://links.twibright.com/

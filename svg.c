@@ -144,8 +144,8 @@ void svg_finish(struct cached_image *cimg)
 	cimg->width = dim.width;
 	cimg->height = dim.height;
 	if (strstr(cast_const_char cimg->url, "/media/math/render/svg/")) {
-		cimg->width *= 1.36;
-		cimg->height *= 1.36;
+		cimg->width = (ssize_t)(cimg->width * 1.36);
+		cimg->height = (ssize_t)(cimg->height * 1.36);
 	}
 	cimg->buffer_bytes_per_pixel = 4;
 	cimg->red_gamma = cimg->green_gamma = cimg->blue_gamma = (float)sRGB_gamma;
@@ -153,7 +153,7 @@ void svg_finish(struct cached_image *cimg)
 	if (header_dimensions_known(cimg))
 		goto end;
 
-	surf = cairo_image_surface_create_for_data(cimg->buffer, CAIRO_FORMAT_ARGB32, cimg->width, cimg->height, cimg->width * cimg->buffer_bytes_per_pixel);
+	surf = cairo_image_surface_create_for_data(cimg->buffer, CAIRO_FORMAT_ARGB32, (int)cimg->width, (int)cimg->height, (int)(cimg->width * cimg->buffer_bytes_per_pixel));
 	if (cairo_surface_status(surf))
 		goto end_surface;
 

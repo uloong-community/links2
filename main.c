@@ -773,6 +773,18 @@ err:
 	select_loop(init);
 	terminate_all_subsystems();
 
+#if 0
+	{
+		char msg[65536] = "";
+		char *p = msg;
+		int i = 1;
+		while (p - msg < 60000) {
+			sprintf(p, "some text %d (%ld) ", i++, p - msg);
+			p = strchr(p, 0);
+		}
+		error(msg);
+	}
+#endif
 	check_memory_leaks();
 	return retval;
 }

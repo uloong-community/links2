@@ -184,6 +184,9 @@ static int freetype_load_metric(struct style *st, int char_number, int *xp, int 
 
 	*xp = (int)(slot->advance.x >> 6);
 
+	if (*xp <= 0)
+		*xp = 1;
+
 	return 0;
 }
 
@@ -237,9 +240,9 @@ int freetype_type_character(struct style *st, int char_number, unsigned char **d
 	if (freetype_load_metric(st, char_number, xp, y))
 		return -1;
 
-	/*if (st->mono_space >= 0) {
+	if (st->mono_space >= 0) {
 		*xp = st->mono_space;
-	}*/
+	}
 
 	slot = face->glyph;
 	if ((err = FT_Render_Glyph(slot, select_lcd(FT_RENDER_MODE_NORMAL, FT_RENDER_MODE_LCD)))) {

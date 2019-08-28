@@ -375,6 +375,12 @@ void init_os(void)
 	}
 #endif
 #endif
+#if defined(BEOS) || defined(HAIKU)
+	if (getenv("TERM") == NULL) {
+		/* probably launched from Tracker or Deskbar, force graphics mode */
+		force_g = 1;
+	}
+#endif
 }
 #endif
 
@@ -518,7 +524,7 @@ void os_free_clipboard(void)
 
 /* Terminal size */
 
-#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS)
+#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS) || defined(HAIKU)
 static void (*terminal_resize_callback)(int, int);
 #endif
 
@@ -558,7 +564,7 @@ static void terminal_resize_poll(int x, int y)
 
 #endif
 
-#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS)
+#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS) || defined(HAIKU)
 
 #if defined(SIGWINCH) && !defined(OS2) && !defined(OPENVMS)
 static void sigwinch(void *s)
@@ -945,7 +951,7 @@ int is_xterm(void)
 	return xt;
 }
 
-#elif defined(BEOS) || defined(ATHEOS) || defined(DOS)
+#elif defined(BEOS) || defined(ATHEOS) || defined(DOS) || defined(HAIKU)
 
 int is_xterm(void)
 {
@@ -981,9 +987,9 @@ void close_fork_tty(void)
 	struct k_conn *k;
 	struct list_head *lk;
 	int rs;
+	reinit_child(1);
 #ifndef NO_SIGNAL_HANDLERS
 	EINTRLOOP(rs, close(signal_pipe[0]));
-	EINTRLOOP(rs, close(signal_pipe[1]));
 #endif
 #ifdef G
 	if (drv && drv->after_fork) drv->after_fork();
@@ -1313,7 +1319,7 @@ unsigned char *os_fixup_external_program(unsigned char *prog)
 #endif
 
 
-#if defined(UNIX) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS) || defined(DOS)
+#if defined(UNIX) || defined(INTERIX) || defined(BEOS) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(OPENVMS) || defined(DOS) || defined(HAIKU)
 
 #if defined(BEOS) && defined(HAVE_SETPGID)
 
@@ -2081,7 +2087,7 @@ static uint32 bgat(void *t)
 
 #endif
 
-#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD)
+#if defined(UNIX) || defined(OS2) || defined(WIN) || defined(INTERIX) || defined(RISCOS) || defined(ATHEOS) || defined(SPAD) || defined(HAIKU)
 
 void terminate_osdep(void)
 {
@@ -2891,6 +2897,14 @@ int get_system_env(void)
 	return 0;
 }
 
+#elif defined(HAIKU)
+
+int get_system_env(void)
+{
+	if (!getenv("SSH_CONNECTION")) return ENV_BE;
+	return 0;
+}
+
 #elif defined(WIN)
 
 int get_system_env(void)
@@ -2950,6 +2964,8 @@ unsigned char *links_xterm(void)
 	if (!(xterm = cast_uchar getenv("LINKS_XTERM"))) {
 #ifdef OPENVMS
 		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
+#elif defined(HAIKU)
+		xterm = cast_uchar "Terminal";
 #else
 		xterm = cast_uchar "xterm -e";
 #endif
@@ -3010,7 +3026,7 @@ static int open_in_new_interix(struct terminal *term, unsigned char *exe, unsign
 }
 #endif
 
-#ifdef BEOS
+#if defined(BEOS) || defined(HAIKU)
 static int open_in_new_be(struct terminal *term, unsigned char *exe, unsigned char *param)
 {
 	exec_new_links(term, cast_uchar "Terminal", exe, param);
@@ -3063,7 +3079,7 @@ static const struct {
 #ifdef INTERIX
 	{ENV_INTERIX, open_in_new_interix, TEXT_(T_WINDOW), TEXT_(T_HK_WINDOW)},
 #endif
-#ifdef BEOS
+#if defined(BEOS) || defined(HAIKU)
 	{ENV_BE, open_in_new_be, TEXT_(T_BEOS_TERMINAL), TEXT_(T_HK_BEOS_TERMINAL)},
 #endif
 #ifdef G
@@ -3180,7 +3196,7 @@ void os_detach_console(void)
 #endif
 		EINTRLOOP(rp, fork());
 		if (!rp) {
-			reinit_child();
+			reinit_child(0);
 #if defined(HAVE_PTHREADS)
 			reset_thread_count();
 #endif
@@ -3372,3 +3388,28 @@ int os_default_charset(void)
 }
 
 #endif
+
+
+void os_report_error_va(const char *caption, const char *msg, va_list l)
+{
+#ifdef OS2
+	char msg_buffer[OS_REPORT_ERROR_BUFFER];
+	vsnprintf(msg_buffer, sizeof msg_buffer, msg, l);
+	if (os2_init_pm()) return;
+	WinMessageBox(HWND_DESKTOP, NULLHANDLE, msg_buffer, caption, 0, MB_CANCEL | MB_ERROR | MB_APPLMODAL | MB_MOVEABLE);
+	os2_exit_pm();
+#endif
+#ifdef WIN
+	char msg_buffer[OS_REPORT_ERROR_BUFFER];
+	vsnprintf(msg_buffer, sizeof msg_buffer, msg, l);
+	MessageBox(NULL, msg_buffer, caption, MB_OK | MB_ICONEXCLAMATION);
+#endif
+}
+
+void os_report_error(const char *caption, const char *msg, ...)
+{
+	va_list l;
+	va_start(l, msg);
+	os_report_error_va(caption, msg, l);
+	va_end(l);
+}

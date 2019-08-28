@@ -1,4 +1,5 @@
-Rename links to links2
+Description: Rename links to links2
+Forwarded: not-needed
 
 --- a/mailcap.pl
 +++ b/mailcap.pl
@@ -13,7 +14,7 @@ Rename links to links2
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 --- a/default.c
 +++ b/default.c
-@@ -786,7 +786,7 @@
+@@ -797,7 +797,7 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
@@ -22,10 +23,13 @@ Rename links to links2
  		} else {
  			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
  			portable_sleep(3000);
-@@ -797,9 +797,9 @@
+@@ -808,11 +808,11 @@
  	} else {
  		add_dot_links:
- #ifdef OPENVMS
+ #if defined(DOS)
+-		add_to_strn(&home_links, cast_uchar "links.cfg");
++		add_to_strn(&home_links, cast_uchar "links2.cfg");
+ #elif defined(OPENVMS) || defined(HAIKU)
 -		add_to_strn(&home_links, cast_uchar "links");
 +		add_to_strn(&home_links, cast_uchar "links2");
  #else
@@ -34,7 +38,7 @@ Rename links to links2
  #endif
  	}
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
-@@ -827,7 +827,7 @@
+@@ -840,7 +840,7 @@
  #ifdef DOS
  	add_to_strn(&home_links, cast_uchar "links.cfg");
  #else
@@ -43,7 +47,7 @@ Rename links to links2
  #endif
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
-@@ -870,7 +870,7 @@
+@@ -883,7 +883,7 @@
  	get_compiler_name();
  	links_home = get_home(&first_use);
  	if (!links_home) {

@@ -132,7 +132,7 @@ int get_error_from_errno(int errn)
 {
 	if (errn > 0 && (errn < -S__OK || errn > -S_MAX))
 		return -errn;
-#ifdef BEOS
+#if defined(BEOS) || defined(HAIKU)
 	if (-errn > 0 && (-errn < -S__OK || -errn > -S_MAX))
 		return errn;
 #endif
@@ -152,7 +152,7 @@ unsigned char *get_err_msg(int state, struct terminal *term) /* term may be NULL
 		unk:
 		return TEXT_(T_UNKNOWN_ERROR);
 	}
-#ifdef BEOS
+#if defined(BEOS) || defined(HAIKU)
 	e = cast_uchar strerror_alloc(state, term);
 	if (*e && !strstr(cast_const_char e, "No Error")) goto have_error;
 	mem_free(e);
@@ -1596,7 +1596,7 @@ struct f_data *cached_format_html(struct f_data_c *fd, struct object_request *rq
 		}
 	}) {};
 	if (ses) {
-		if (report_status || !fd->f_data || fd->f_data->time_to_get >= DISPLAY_FORMATTING_STATUS)
+		if (report_status || !fd->f_data || fd->f_data->time_to_get >= DISPLAY_FORMATTING_STATUS || (rq->ce && rq->ce->length >= 1000000))
 			print_progress(ses, TEXT_(T_FORMATTING_DOCUMENT));
 	}
 	detach_f_data(&fd->f_data);
@@ -3129,8 +3129,14 @@ void win_func(struct window *win, struct links_event *ev, int fw)
 			if (ev->ev == EV_KBD || (ev->b & BM_ACT) != B_MOVE || BM_IS_WHEEL(ev->b)) move_session_to_front(ses);
 			send_event(ses, ev);
 			break;
+		case EV_EXTRA:
+			if (ev->x == EV_EXTRA_OPEN_URL) {
+				goto_url(ses, (unsigned char *)ev->b);
+				break;
+			}
+			break;
 		default:
-			error("ERROR: unknown event");
+			break;
 	}
 }
 

@@ -200,7 +200,7 @@ void cls_redraw_all_terminals(void)
 
 void draw_to_window(struct window *win, void (*fn)(struct terminal *term, void *), void *data)
 {
-	struct terminal *term = win->term;
+	struct terminal * volatile term = win->term;	/* volatile because of setjmp */
 	struct window *w;
 	struct list_head *lw;
 	if (!F) {
@@ -220,7 +220,8 @@ void draw_to_window(struct window *win, void (*fn)(struct terminal *term, void *
 	} else {
 		struct rect r1, *r;
 		struct rect_set *s;
-		int i, a;
+		volatile int i;	/* volatile because of setjmp */
+		int a;
 		if (win->list_entry.prev == &term->windows) {
 			pr(fn(term, data)) {};
 			return;
@@ -543,6 +544,12 @@ direct:
 
 #ifdef G
 
+void t_redraw(struct graphics_device *, struct rect *);
+static void t_resize(struct graphics_device *);
+static void t_kbd(struct graphics_device *, int, int);
+static void t_mouse(struct graphics_device *, int, int, int);
+static void t_extra(struct graphics_device *, int, unsigned char *);
+
 static struct term_spec gfx_term = { init_list_1st(NULL) "", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, init_list_last(NULL) };
 
 struct terminal *init_gfx_term(void (*root_window)(struct window *, struct links_event *, int), unsigned char *cwd, void *info, int len)
@@ -586,6 +593,7 @@ struct terminal *init_gfx_term(void (*root_window)(struct window *, struct links
 	dev->resize_handler = t_resize;
 	dev->keyboard_handler = t_kbd;
 	dev->mouse_handler = t_mouse;
+	dev->extra_handler = t_extra;
 	{
 		int *ptr;
 		struct links_event ev = { EV_INIT, 0, 0, 0 };
@@ -611,7 +619,7 @@ void t_redraw(struct graphics_device *dev, struct rect *r)
 	register_bottom_half(redraw_windows, term);
 }
 
-void t_resize(struct graphics_device *dev)
+static void t_resize(struct graphics_device *dev)
 {
 	struct terminal *term = dev->user_data;
 	struct window *win;
@@ -626,7 +634,7 @@ void t_resize(struct graphics_device *dev)
 	set_clip_area(dev, &dev->size);
 }
 
-void t_kbd(struct graphics_device *dev, int key, int flags)
+static void t_kbd(struct graphics_device *dev, int key, int flags)
 {
 	struct terminal *term = dev->user_data;
 	struct links_event ev = { EV_KBD, 0, 0, 0 };
@@ -655,7 +663,7 @@ void t_kbd(struct graphics_device *dev, int key, int flags)
 	}
 }
 
-void t_mouse(struct graphics_device *dev, int x, int y, int b)
+static void t_mouse(struct graphics_device *dev, int x, int y, int b)
 {
 	struct terminal *term = dev->user_data;
 	struct links_event ev = { EV_MOUSE, 0, 0, 0 };
@@ -681,6 +689,20 @@ void t_mouse(struct graphics_device *dev, int x, int y, int b)
 	if (list_empty(term->windows)) return;
 	next = list_struct(term->windows.next, struct window);
 	next->handler(next, &ev, 0);
+}
+
+static void t_extra(struct graphics_device *dev, int type, unsigned char *str)
+{
+	struct terminal *term = dev->user_data;
+	struct links_event ev = { EV_EXTRA, 0, 0, 0 };
+	struct window *prev;
+
+	ev.x = type;
+	ev.b = (my_intptr_t)str;
+
+	if (list_empty(term->windows)) return;
+	prev = list_struct(term->windows.prev, struct window);
+	prev->handler(prev, &ev, 0);
 }
 
 #endif

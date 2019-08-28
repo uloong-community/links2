@@ -21,7 +21,7 @@ struct http_connection_info {
 static void http_send_header(struct connection *c);
 static void http_get_header(struct connection *c);
 static void test_restart(struct connection *c);
-static void add_user_agent(unsigned char **hdr, int *l);
+static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url);
 static void add_referer(unsigned char **hdr, int *l, unsigned char *url, unsigned char *prev_url);
 static void add_accept(unsigned char **hdr, int *l);
 static void add_accept_language(unsigned char **hdr, int *l, struct http_connection_info *info);
@@ -310,13 +310,19 @@ static void http_send_header(struct connection *c)
 		add_to_str(&hdr, &l, h);
 		mem_free(h);
 		if ((h = get_port_str(host))) {
-			add_chr_to_str(&hdr, &l, ':');
-			add_to_str(&hdr, &l, h);
+			unsigned char *default_port = cast_uchar "80";
+#ifdef HAVE_SSL
+			if (c->ssl) default_port = cast_uchar "443";
+#endif
+			if (strcmp(cast_const_char h, cast_const_char default_port)) {
+				add_chr_to_str(&hdr, &l, ':');
+				add_to_str(&hdr, &l, h);
+			}
 			mem_free(h);
 		}
 		add_to_str(&hdr, &l, cast_uchar "\r\n");
 	}
-	add_user_agent(&hdr, &l);
+	add_user_agent(&hdr, &l, info->https_forward ? NULL : host);
 	if (proxy) add_proxy_auth_string(&hdr, &l, c->url);
 	if (!info->https_forward) {
 		test_restart(c);
@@ -375,12 +381,28 @@ static void test_restart(struct connection *c)
 	}
 }
 
-static void add_user_agent(unsigned char **hdr, int *l)
+static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url)
 {
 	add_to_str(hdr, l, cast_uchar "User-Agent: ");
 	if (SCRUB_HEADERS) {
 		add_to_str(hdr, l, cast_uchar "Mozilla/5.0 (Windows NT 6.1; rv:60.0) Gecko/20100101 Firefox/60.0\r\n");
 	} else if (!(*http_options.header.fake_useragent)) {
+
+		/*
+		 * Google started to return css-styled page for searches.
+		 * It returns non-css page if the user agent begins with Lynx.
+		 */
+		if (url &&
+			(casestrstr(url, cast_uchar "/www.google.") ||
+			 casestrstr(url, cast_uchar "/google.")) &&
+			strstr(cast_const_char url, "/search?") &&
+			(strstr(cast_const_char url, "?q=") ||
+			 strstr(cast_const_char url, "&q=")) &&
+			!strstr(cast_const_char url, "?tbm=isch") &&
+			!strstr(cast_const_char url, "&tbm=isch")
+			)
+				add_to_str(hdr, l, cast_uchar("Lynx/"));
+
 		add_to_str(hdr, l, cast_uchar("Links (" VERSION_STRING "; "));
 		add_to_str(hdr, l, system_name);
 		add_to_str(hdr, l, cast_uchar "; ");
@@ -534,6 +556,12 @@ static void add_accept_encoding(unsigned char **hdr, int *l, unsigned char *url,
 		    ) && !(info->bl_flags & BL_NO_BZIP2)) {
 			if (*l != l1) add_to_str(hdr, l, cast_uchar ", ");
 			add_to_str(hdr, l, cast_uchar "br");
+		}
+#endif
+#if defined(HAVE_ZSTD)
+		if (!SCRUB_HEADERS && !(info->bl_flags & BL_NO_BZIP2)) {
+			if (*l != l1) add_to_str(hdr, l, cast_uchar ", ");
+			add_to_str(hdr, l, cast_uchar "zstd");
 		}
 #endif
 #if defined(HAVE_BZIP2)

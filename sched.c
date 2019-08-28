@@ -305,6 +305,9 @@ static void del_connection(struct connection *c)
 	}
 	mem_free(c->url);
 	if (c->prev_url) mem_free(c->prev_url);
+#ifdef HAVE_SSL
+	freeSSL(c->ssl);
+#endif
 	mem_free(c);
 }
 
@@ -335,6 +338,7 @@ void add_keepalive_socket(struct connection *c, uttime timeout, int protocol_dat
 	k->protocol_data = protocol_data;
 #ifdef HAVE_SSL
 	k->ssl = c->ssl;
+	c->ssl = NULL;
 #endif
 	memcpy(&k->last_lookup_state, &c->last_lookup_state, sizeof(struct lookup_state));
 	add_to_list(keepalive_connections, k);
@@ -460,7 +464,7 @@ static int try_to_suspend_connection(struct connection *c, unsigned char *ho)
 	return -1;
 }
 
-static int is_noproxy_url(unsigned char *url)
+int is_noproxy_url(unsigned char *url)
 {
 	unsigned char *host = get_host_name(url);
 	if (!proxies.only_proxies) {

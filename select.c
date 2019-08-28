@@ -606,7 +606,7 @@ void set_handlers_file_line(int fd, void (*read_func)(void *), void (*write_func
 {
 	if (fd < 0)
 		goto invl;
-#ifdef DEBUG
+#if defined(DEBUG) && !defined(socket)
 	{
 		struct stat st;
 		int rs;
@@ -836,7 +836,7 @@ static int check_signals(void)
 {
 	int r = 0;
 #ifndef NO_SIGNAL_HANDLERS
-	int i;
+	volatile int i;	/* volatile because of setjmp */
 	for (i = 0; i < NUM_SIGNALS; i++)
 		if (signal_mask[i]) {
 			signal_mask[i] = 0;
@@ -914,13 +914,14 @@ int omp_start(void)
 
 void omp_end(void)
 {
-	if (!disable_openmp || num_threads == 1)
-		unblock_signals();
+	if (disable_openmp || num_threads == 1)
+		return;
+	unblock_signals();
 }
 
 #endif
 
-void reinit_child(void)
+void reinit_child(int free_libevent)
 {
 #if !defined(NO_SIGNAL_HANDLERS)
 	signal_pid = getpid();
@@ -930,6 +931,12 @@ void reinit_child(void)
 #ifdef HAVE_EVENT_REINIT
 		if (event_reinit(event_base))
 			fatal_exit("ERROR: event_reinit failed: %s", strerror(errno));
+#ifdef HAVE_EVENT_BASE_FREE
+		if (free_libevent) {
+			event_base_free(event_base);
+			event_enabled = 0;
+		}
+#endif
 #endif
 	}
 #endif
@@ -995,8 +1002,8 @@ void select_loop(void (*init)(void))
 #endif
 
 	while (!terminate_loop) {
-		volatile int n;	/* volatile because of setjmp */
-		int i;
+		volatile int n, i;	/* volatile because of setjmp */
+		int ww_max;
 		struct timeval tv;
 		struct timeval *tm = NULL;
 		check_signals();
@@ -1037,6 +1044,7 @@ void select_loop(void (*init)(void))
 #ifdef DEBUG_CALLS
 		fprintf(stderr, "select\n");
 #endif
+		ww_max = w_max;
 		if ((n = loop_select(w_max, &x_read, &x_write, NULL, tm)) < 0) {
 #ifdef DEBUG_CALLS
 			fprintf(stderr, "select intr\n");
@@ -1050,13 +1058,16 @@ void select_loop(void (*init)(void))
 		fprintf(stderr, "select done\n");
 #endif
 		check_signals();
-		/*printf("sel: %d\n", n);*/
 		check_timers();
+		/*
+		 * EMX has broken select. It should return the total number of
+		 * bits set, but instead it returns the number of handles for
+		 * which some activity is reported.
+		 * Sometimes it returns unusually high values.
+		 */
 		i = -1;
-		while (n > 0 && ++i < w_max) {
+		while (n > 0 && ++i < ww_max) {
 			int k = 0;
-			/*printf("C %d : %d,%d\n",i,FD_ISSET(i, &w_read),FD_ISSET(i, &w_write));
-			printf("A %d : %d,%d\n",i,FD_ISSET(i, &x_read),FD_ISSET(i, &x_write));*/
 			if (FD_ISSET(i, &x_read)) {
 				if (threads[i].read_func) {
 #ifdef DEBUG_CALLS

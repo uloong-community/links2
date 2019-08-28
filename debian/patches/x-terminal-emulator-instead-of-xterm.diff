@@ -3,9 +3,9 @@ Reviewed-By: Axel Beckert <abe@debian.org>
 
 --- a/os_dep.c
 +++ b/os_dep.c
-@@ -2951,7 +2951,7 @@
- #ifdef OPENVMS
- 		xterm = cast_uchar "CREATE /TERMINAL /WAIT";
+@@ -2967,7 +2967,7 @@
+ #elif defined(HAIKU)
+ 		xterm = cast_uchar "Terminal";
  #else
 -		xterm = cast_uchar "xterm -e";
 +		xterm = cast_uchar "/usr/share/links2/x-terminal-emulator-which-properly-handles-dash-e -e";

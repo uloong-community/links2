@@ -134,8 +134,7 @@ typedef unsigned long scale_t;
  * black or 255 is black doesn't matter.
  */
 
-static void add_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restrict ptr, int
-		line_skip, int n, unsigned weight)
+static void add_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restrict ptr, size_t line_skip, size_t n, unsigned weight)
 {
 	for (;n;n--) {
 		*col_buf+=weight*(*ptr);
@@ -145,8 +144,7 @@ static void add_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restri
 }
 
  /* We assume unsigned short holds at least 16 bits. */
-static void add_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restrict ptr, int n,
-	unsigned weight)
+static void add_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restrict ptr, size_t n, unsigned weight)
 {
 	for (;n;n--) {
 		*row_buf+=weight**ptr;
@@ -157,14 +155,12 @@ static void add_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restri
 
 /* line_skip is in pixels. The column contains the whole pixels (R G B)
  * We assume unsigned short holds at least 16 bits. */
-#ifdef __ICC
-#if __ICC >= 1000 && defined(__i386__) && defined(USE_FP_SCALE)
-/* ICC for i386 misoptimizes this function when inlining it */
+#if defined(__ICC) && defined(USE_FP_SCALE)
+/* ICC misoptimizes this function when inlining it */
 ATTR_NOINLINE
 #endif
-#endif
 static void add_col_color(scale_t *my_restrict col_buf, unsigned short *my_restrict ptr,
-	int line_skip, int n, ulonglong weight)
+	size_t line_skip, size_t n, ulonglong weight)
 {
 	if (!weight) return;
 #ifndef USE_FP_SCALE
@@ -194,7 +190,7 @@ static void add_col_color(scale_t *my_restrict col_buf, unsigned short *my_restr
 /* n is in pixels. pixel is 3 unsigned shorts in series */
  /* We assume unsigned short holds at least 16 bits. */
 static void add_row_color(scale_t *my_restrict row_buf, unsigned short *my_restrict ptr,
-	int n, ulonglong weight)
+	size_t n, ulonglong weight)
 {
 	if (!weight) return;
 #ifndef USE_FP_SCALE
@@ -223,7 +219,7 @@ static void add_row_color(scale_t *my_restrict row_buf, unsigned short *my_restr
 
 /* We assume unsigned holds at least 32 bits */
 static void emit_and_bias_col_gray(unsigned *my_restrict col_buf, unsigned char *my_restrict out,
-	int line_skip, int n, unsigned weight)
+	size_t line_skip, size_t n, unsigned weight)
 {
 	unsigned half=weight>>1;
 
@@ -236,7 +232,7 @@ static void emit_and_bias_col_gray(unsigned *my_restrict col_buf, unsigned char 
 
 /* We assume unsigned holds at least 32 bits */
 static void emit_and_bias_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restrict out,
-	int n, unsigned weight)
+	size_t n, unsigned weight)
 {
 	unsigned half=weight>>1;
 
@@ -247,13 +243,13 @@ static void emit_and_bias_row_gray(unsigned *my_restrict row_buf, unsigned char 
 }
 
 /* We assume unsigned holds at least 32 bits */
-static void bias_buf_gray(unsigned *my_restrict col_buf, int n, unsigned half)
+static void bias_buf_gray(unsigned *my_restrict col_buf, size_t n, unsigned half)
 {
 	for (;n;n--) *col_buf++=half;
 }
 
 /* We assume unsigned holds at least 32 bits */
-static void bias_buf_color(scale_t *my_restrict col_buf, int n, scale_t half)
+static void bias_buf_color(scale_t *my_restrict col_buf, size_t n, scale_t half)
 {
 	for (;n;n--) {
 		col_buf[0]=half;
@@ -274,7 +270,7 @@ static void bias_buf_color(scale_t *my_restrict col_buf, int n, scale_t half)
 /* We assume unsigned holds at least 32 bits */
 /* We assume unsigned short holds at least 16 bits. */
 static void emit_and_bias_col_color(scale_t *my_restrict col_buf,
-	unsigned short *my_restrict out, int line_skip, int n, unsigned weight)
+	unsigned short *my_restrict out, size_t line_skip, size_t n, unsigned weight)
 {
 	scale_t half=(scale_t)weight / 2;
 #ifdef USE_FP_SCALE
@@ -301,7 +297,7 @@ static void emit_and_bias_col_color(scale_t *my_restrict col_buf,
 /* We assume unsigned holds at least 32 bits */
 /* We assume unsigned short holds at least 16 bits. */
 static void emit_and_bias_row_color(scale_t *my_restrict row_buf,
-	unsigned short *my_restrict out, int n, unsigned weight)
+	unsigned short *my_restrict out, size_t n, unsigned weight)
 {
 	scale_t half=(scale_t)weight / 2;
 #ifdef USE_FP_SCALE
@@ -324,19 +320,18 @@ static void emit_and_bias_row_color(scale_t *my_restrict row_buf,
 /* For enlargement only -- does linear filtering.
  * Allocates output and frees input.
  * We assume unsigned holds at least 32 bits */
-static void enlarge_gray_horizontal(unsigned char *in, int ix, int y,
-	unsigned char ** out, int ox)
+static void enlarge_gray_horizontal(unsigned char *in, size_t ix, size_t y, unsigned char **out, size_t ox)
 {
 	unsigned *col_buf;
-	int total;
-	int out_pos,in_pos,in_begin,in_end;
-	unsigned half=(ox-1)>>1;
+	size_t total;
+	size_t out_pos,in_pos,in_begin,in_end;
+	unsigned half = (unsigned)((ox - 1) >> 1);
 	unsigned char *outptr;
 	unsigned char *inptr;
 
-	if (ox && (unsigned)ox * (unsigned)y / (unsigned)ox != (unsigned)y) overalloc();
-	if ((unsigned)ox * (unsigned)y > MAXINT) overalloc();
-	outptr=mem_alloc(ox*y);
+	if (ox && ox * y / ox != y) overalloc();
+	if (ox * y > MAX_SIZE_T) overalloc();
+	outptr=mem_alloc(ox * y);
 	inptr=in;
 	*out=outptr;
 	if (ix==1) {
@@ -349,17 +344,17 @@ static void enlarge_gray_horizontal(unsigned char *in, int ix, int y,
 		mem_free(in);
 	}else{
 		total=(ix-1)*(ox-1);
-		if ((unsigned)y > MAXINT / sizeof(*col_buf)) overalloc();
-		col_buf=mem_alloc(y*sizeof(*col_buf));
+		if (y > MAX_SIZE_T / sizeof(*col_buf)) overalloc();
+		col_buf=mem_alloc(y * sizeof(*col_buf));
 		bias_buf_gray(col_buf, y, half);
 		out_pos=0;
 		in_pos=0;
 		again:
 		in_begin=in_pos;
 		in_end=in_pos+ox-1;
-		add_col_gray(col_buf,inptr, ix, y, in_end-out_pos);
-		add_col_gray(col_buf,inptr+1, ix, y, out_pos-in_begin);
-		emit_and_bias_col_gray(col_buf,outptr,ox,y,ox-1);
+		add_col_gray(col_buf, inptr, ix, y, (unsigned)(in_end - out_pos));
+		add_col_gray(col_buf, inptr + 1, ix, y, (unsigned)(out_pos - in_begin));
+		emit_and_bias_col_gray(col_buf, outptr, ox, y, (unsigned)(ox - 1));
 		outptr++;
 		out_pos+=ix-1;
 		if (out_pos>in_end) {
@@ -377,7 +372,7 @@ static void enlarge_gray_horizontal(unsigned char *in, int ix, int y,
 	/* ztracena zeme :) */
 }
 
-static inline longlong multiply_int(int a, int b)
+static inline longlong multiply_int(size_t a, size_t b)
 {
 #ifndef HAVE_LONG_LONG
 	volatile
@@ -400,18 +395,18 @@ static inline longlong multiply_int(int a, int b)
  * Frees input and allocates output.
  * We assume unsigned holds at least 32 bits
  */
-static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
-	unsigned short **outa, int ox)
+static void enlarge_color_horizontal(unsigned short *in, size_t ix, size_t y,
+	unsigned short **outa, size_t ox)
 {
 #ifdef HAVE_OPENMP
 	int use_omp;
 #endif
 	int n_threads;
-	int alloc_size;
+	size_t alloc_size;
 	scale_t *col_buf;
-	int a;
-	unsigned skip=3*ix;
-	unsigned oskip=3*ox;
+	size_t a;
+	size_t skip=3*ix;
+	size_t oskip=3*ox;
 	unsigned short *out;
 
 	if (!in) {
@@ -423,9 +418,9 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 		*outa=in;
 		return;
 	}
-	if (ox && (unsigned)ox * (unsigned)y / (unsigned)ox != (unsigned)y) overalloc();
-	if ((unsigned)ox * (unsigned)y > MAXINT / 3 / sizeof(*out)) overalloc();
-	out=mem_alloc_mayfail(sizeof(*out)*3*ox*y);
+	if (ox && ox * y / ox != y) overalloc();
+	if (ox * y > MAX_SIZE_T / 3 / sizeof(*out)) overalloc();
+	out = mem_alloc_mayfail(sizeof(*out) * 3 * ox * y);
 	*outa=out;
 	if (!out) {
 		mem_free(in);
@@ -449,10 +444,10 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 	if (!use_omp)
 		n_threads = 1;
 #endif
-	if ((unsigned)y > (MAXINT - SMP_ALIGN + 1) / 3 / sizeof(*col_buf)) overalloc();
-	alloc_size = (int)(y*3*sizeof(*col_buf));
+	if (y > (MAX_SIZE_T - SMP_ALIGN + 1) / 3 / sizeof(*col_buf)) overalloc();
+	alloc_size = y * 3 * sizeof(*col_buf);
 	alloc_size = (alloc_size + SMP_ALIGN - 1) & ~(SMP_ALIGN - 1);
-	if (alloc_size > MAXINT / n_threads) overalloc();
+	if (alloc_size > MAX_SIZE_T / n_threads) overalloc();
 	col_buf = mem_alloc_mayfail(alloc_size * n_threads);
 	if (!col_buf) goto skip_omp;
 #ifdef HAVE_OPENMP
@@ -460,18 +455,18 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 #endif
 	{
 		scale_t *thread_col_buf;
-		int out_idx;
+		ssize_t out_idx;
 		thread_col_buf = (scale_t *)((char *)col_buf + alloc_size * omp_get_thread_num());
 		bias_buf_color(thread_col_buf, y, (scale_t)(ox - 1) / 2);
 #ifdef HAVE_OPENMP
 #pragma omp for nowait
 #endif
-		for (out_idx = 0; out_idx <= ox - 1; out_idx++) {
+		for (out_idx = 0; out_idx <= (ssize_t)(ox - 1); out_idx++) {
 			ulonglong out_pos, in_pos, in_end;
-			int in_idx;
+			size_t in_idx;
 			out_pos = (ulonglong)out_idx * (ix - 1);
 			if (out_idx)
-				in_idx = (int)((out_pos - 1) / (ox - 1));
+				in_idx = (out_pos - 1) / (ox - 1);
 			else
 				in_idx = 0;
 			in_pos = (ulonglong)in_idx * (ox - 1);
@@ -480,7 +475,7 @@ static void enlarge_color_horizontal(unsigned short *in, int ix, int y,
 				in_end - out_pos);
 			add_col_color(thread_col_buf, in + (in_idx + 1) * 3, skip, y,
 				out_pos - in_pos);
-			emit_and_bias_col_color(thread_col_buf, out + out_idx * 3, oskip, y, ox - 1);
+			emit_and_bias_col_color(thread_col_buf, out + out_idx * 3, oskip, y, (unsigned)(ox - 1));
 		}
 	}
 skip_omp:
@@ -497,12 +492,11 @@ skip_omp:
 /* Works for both enlarging and diminishing. Linear resample, no low pass.
  * Automatically mem_frees the "in" and allocates "out". */
 /* We assume unsigned holds at least 32 bits */
-static void scale_gray_horizontal(unsigned char *in, int ix, int y,
-	unsigned char **out, int ox)
+static void scale_gray_horizontal(unsigned char *in, size_t ix, size_t y, unsigned char **out, size_t ox)
 {
 	unsigned *col_buf;
-	int total=ix*ox;
-	int out_pos,in_pos,in_begin,in_end,out_end;
+	size_t total=ix * ox;
+	size_t out_pos, in_pos, in_begin, in_end, out_end;
 	unsigned char *outptr;
 	unsigned char *inptr;
 
@@ -513,14 +507,14 @@ static void scale_gray_horizontal(unsigned char *in, int ix, int y,
 		*out=in;
 		return;
 	}
-	if (ox && (unsigned)ox * (unsigned)y / (unsigned)ox != (unsigned)y) overalloc();
-	if ((unsigned)ox * (unsigned)y > MAXINT) overalloc();
+	if (ox && ox * y / ox != y) overalloc();
+	if (ox * y > MAX_SIZE_T) overalloc();
 	outptr=mem_alloc(ox*y);
 	inptr=in;
 	*out=outptr;
-	if ((unsigned)y > MAXINT / sizeof(*col_buf)) overalloc();
-	col_buf=mem_alloc(y*sizeof(*col_buf));
-	bias_buf_gray(col_buf, y, ix>>1);
+	if (y > MAX_SIZE_T / sizeof(*col_buf)) overalloc();
+	col_buf = mem_alloc(y * sizeof(*col_buf));
+	bias_buf_gray(col_buf, y, (unsigned)(ix >> 1));
 	out_pos=0;
 	in_pos=0;
 	again:
@@ -529,14 +523,14 @@ static void scale_gray_horizontal(unsigned char *in, int ix, int y,
 	out_end=out_pos+ix;
 	if (in_begin<out_pos)in_begin=out_pos;
 	if (in_end>out_end)in_end=out_end;
-	add_col_gray(col_buf,inptr,ix,y,in_end-in_begin);
+	add_col_gray(col_buf, inptr, ix, y, (unsigned)(in_end - in_begin));
 	in_end=in_pos+ox;
 	if (out_end>=in_end) {
 		in_pos=in_end;
 		inptr++;
 	}
 	if (out_end<=in_end) {
-			emit_and_bias_col_gray(col_buf,outptr,ox,y,ix);
+			emit_and_bias_col_gray(col_buf, outptr, ox, y, (unsigned)ix);
 			out_pos=out_pos+ix;
 			outptr++;
 	}
@@ -553,17 +547,16 @@ static void scale_gray_horizontal(unsigned char *in, int ix, int y,
  * Frees ina and allocates outa.
  * If ox*3<=ix, and display_optimize, performs optimization for LCD.
  */
-static void scale_color_horizontal(unsigned short *in, int ix, int y,
-		unsigned short **outa, int ox)
+static void scale_color_horizontal(unsigned short *in, size_t ix, size_t y, unsigned short **outa, size_t ox)
 {
 #ifdef HAVE_OPENMP
 	int use_omp;
 #endif
 	int n_threads;
-	int alloc_size;
+	size_t alloc_size;
 	scale_t *col_buf;
-	unsigned skip=3*ix;
-	unsigned oskip=3*ox;
+	size_t skip = 3 * ix;
+	size_t oskip = 3 * ox;
 	unsigned short *out;
 
 	if (!in) {
@@ -580,9 +573,9 @@ static void scale_color_horizontal(unsigned short *in, int ix, int y,
 		return;
 	}
 	multiply_int(ix,ox);
-	if (ox && (unsigned)ox * (unsigned)y / (unsigned)ox != (unsigned)y) overalloc();
-	if ((unsigned)ox * (unsigned)y > MAXINT / 3 / sizeof(*out)) overalloc();
-	out=mem_alloc_mayfail(sizeof(*out)*3*ox*y);
+	if (ox && ox * y / ox != y) overalloc();
+	if (ox * y > MAX_SIZE_T / 3 / sizeof(*out)) overalloc();
+	out = mem_alloc_mayfail(sizeof(*out) * 3 * ox * y);
 	*outa=out;
 	if (!out) {
 		mem_free(in);
@@ -595,10 +588,10 @@ static void scale_color_horizontal(unsigned short *in, int ix, int y,
 	if (!use_omp)
 		n_threads = 1;
 #endif
-	if ((unsigned)y > (MAXINT - SMP_ALIGN + 1) / 3 / sizeof(*col_buf)) overalloc();
-	alloc_size = (int)(y*3*sizeof(*col_buf));
+	if (y > (MAX_SIZE_T - SMP_ALIGN + 1) / 3 / sizeof(*col_buf)) overalloc();
+	alloc_size = y * 3 * sizeof(*col_buf);
 	alloc_size = (alloc_size + SMP_ALIGN - 1) & ~(SMP_ALIGN - 1);
-	if (alloc_size > MAXINT / n_threads) overalloc();
+	if (alloc_size > MAX_SIZE_T / n_threads) overalloc();
 	col_buf = mem_alloc_mayfail(alloc_size * n_threads);
 	if (!col_buf) goto skip_omp;
 #ifdef HAVE_OPENMP
@@ -606,18 +599,18 @@ static void scale_color_horizontal(unsigned short *in, int ix, int y,
 #endif
 	{
 		scale_t *thread_col_buf;
-		int out_idx;
+		ssize_t out_idx;
 		thread_col_buf = (scale_t *)((char *)col_buf + alloc_size * omp_get_thread_num());
 		bias_buf_color(thread_col_buf, y, (scale_t)ix / 2);
 #ifdef HAVE_OPENMP
 #pragma omp for nowait
 #endif
-		for (out_idx = 0; out_idx < ox; out_idx++) {
+		for (out_idx = 0; out_idx < (ssize_t)ox; out_idx++) {
 			ulonglong out_pos, out_end, in_pos;
-			int in_idx;
+			size_t in_idx;
 			out_pos = (ulonglong)out_idx * ix;
 			out_end = out_pos + ix;
-			in_idx = (int)(out_pos / ox);
+			in_idx = out_pos / ox;
 			in_pos = (ulonglong)in_idx * ox;
 			do {
 				ulonglong in_begin, in_end;
@@ -629,7 +622,7 @@ static void scale_color_horizontal(unsigned short *in, int ix, int y,
 				in_idx++;
 				in_pos += ox;
 			} while (in_pos < out_end);
-			emit_and_bias_col_color(thread_col_buf, out + out_idx * 3, oskip, y, ix);
+			emit_and_bias_col_color(thread_col_buf, out + out_idx * 3, oskip, y, (unsigned)ix);
 		}
 	}
 skip_omp:
@@ -645,20 +638,19 @@ skip_omp:
 
 /* For magnification only. Does linear filtering. */
 /* We assume unsigned holds at least 32 bits */
-static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
-	unsigned char **out, int oy)
+static void enlarge_gray_vertical(unsigned char *in, size_t x, size_t iy, unsigned char **out, size_t oy)
 {
 	unsigned *row_buf;
-	int total;
-	int out_pos,in_pos,in_begin,in_end;
-	int half=(oy-1)>>1;
+	size_t total;
+	size_t out_pos,in_pos,in_begin,in_end;
+	unsigned half = (unsigned)((oy - 1) >> 1);
 	unsigned char *outptr;
 	unsigned char *inptr;
 
 	if (iy==1) {
-		if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
-		if ((unsigned)x * (unsigned)oy > MAXINT) overalloc();
-		outptr=mem_alloc(oy*x);
+		if (x && x * oy / x != oy) overalloc();
+		if (x * oy > MAX_SIZE_T) overalloc();
+		outptr = mem_alloc(oy * x);
 		*out=outptr;
 		for(;oy;oy--,outptr+=x)
 			memcpy(outptr,in,x);
@@ -667,23 +659,23 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 	else if (iy==oy) {
 		*out=in;
 	}else{
-		if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
-		if ((unsigned)x * (unsigned)oy > MAXINT) overalloc();
-		outptr=mem_alloc(oy*x);
+		if (x && x * oy / x != oy) overalloc();
+		if (x * oy > MAX_SIZE_T) overalloc();
+		outptr = mem_alloc(oy * x);
 		inptr=in;
 		*out=outptr;
 		total=(iy-1)*(oy-1);
-		if ((unsigned)x > MAXINT / sizeof(*row_buf)) overalloc();
-		row_buf=mem_alloc(x*sizeof(*row_buf));
+		if (x > MAX_SIZE_T / sizeof(*row_buf)) overalloc();
+		row_buf=mem_alloc(x * sizeof(*row_buf));
 		bias_buf_gray(row_buf, x, half);
 		out_pos=0;
 		in_pos=0;
 		again:
 		in_begin=in_pos;
 		in_end=in_pos+oy-1;
-		add_row_gray(row_buf, inptr, x, in_end-out_pos);
-		add_row_gray(row_buf, inptr+x, x, out_pos-in_begin);
-		emit_and_bias_row_gray(row_buf, outptr, x, oy-1);
+		add_row_gray(row_buf, inptr, x, (unsigned)(in_end - out_pos));
+		add_row_gray(row_buf, inptr + x, x, (unsigned)(out_pos - in_begin));
+		emit_and_bias_row_gray(row_buf, outptr, x, (unsigned)(oy - 1));
 		outptr+=x;
 		out_pos+=iy-1;
 		if (out_pos>in_end) {
@@ -701,14 +693,13 @@ static void enlarge_gray_vertical(unsigned char *in, int x, int iy,
 
 /* For magnification only. Does linear filtering */
 /* We assume unsigned holds at least 32 bits */
-static void enlarge_color_vertical(unsigned short *in, int x, int iy,
-	unsigned short **outa, int oy)
+static void enlarge_color_vertical(unsigned short *in, size_t x, size_t iy, unsigned short **outa, size_t oy)
 {
 #ifdef HAVE_OPENMP
 	int use_omp;
 #endif
 	int n_threads;
-	int alloc_size;
+	size_t alloc_size;
 	scale_t *row_buf;
 	unsigned short *out;
 
@@ -722,9 +713,9 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 		return;
 	}
 	/* Rivendell */
-	if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
-	if ((unsigned)x * (unsigned)oy > MAXINT / 3 / sizeof(*out)) overalloc();
-	out=mem_alloc_mayfail(sizeof(*out)*3*oy*x);
+	if (x && x * oy / x != oy) overalloc();
+	if (x * oy > MAX_SIZE_T / 3 / sizeof(*out)) overalloc();
+	out = mem_alloc_mayfail(sizeof(*out) * 3 * oy * x);
 	*outa=out;
 	if (!out) {
 		mem_free(in);
@@ -746,10 +737,10 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 	if (!use_omp)
 		n_threads = 1;
 #endif
-	if ((unsigned)x > (MAXINT - SMP_ALIGN + 1) / 3 / sizeof(*row_buf)) overalloc();
-	alloc_size = (int)(x*3*sizeof(*row_buf));
+	if (x > (MAX_SIZE_T - SMP_ALIGN + 1) / 3 / sizeof(*row_buf)) overalloc();
+	alloc_size = x * 3 * sizeof(*row_buf);
 	alloc_size = (alloc_size + SMP_ALIGN - 1) & ~(SMP_ALIGN - 1);
-	if (alloc_size > MAXINT / n_threads) overalloc();
+	if (alloc_size > MAX_SIZE_T / n_threads) overalloc();
 	row_buf = mem_alloc_mayfail(alloc_size * n_threads);
 	if (!row_buf) goto skip_omp;
 #ifdef HAVE_OPENMP
@@ -757,18 +748,18 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 #endif
 	{
 		scale_t *thread_row_buf;
-		int out_idx;
+		ssize_t out_idx;
 		thread_row_buf = (scale_t *)((char *)row_buf + alloc_size * omp_get_thread_num());
 		bias_buf_color(thread_row_buf,x,(scale_t)(oy-1) / 2);
 #ifdef HAVE_OPENMP
 #pragma omp for nowait
 #endif
-		for (out_idx = 0; out_idx <= oy - 1; out_idx++) {
+		for (out_idx = 0; out_idx <= (ssize_t)(oy - 1); out_idx++) {
 			ulonglong out_pos, in_pos, in_end;
-			int in_idx;
+			size_t in_idx;
 			out_pos = (ulonglong)out_idx * (iy - 1);
 			if (out_idx)
-				in_idx = (int)((out_pos - 1) / (oy - 1));
+				in_idx = (out_pos - 1) / (oy - 1);
 			else
 				in_idx = 0;
 			in_pos = (ulonglong)in_idx * (oy - 1);
@@ -777,7 +768,7 @@ static void enlarge_color_vertical(unsigned short *in, int x, int iy,
 				in_end - out_pos);
 			add_row_color(thread_row_buf, in + (in_idx + 1) * 3 * x, x,
 				out_pos - in_pos);
-			emit_and_bias_row_color(thread_row_buf, out + out_idx * 3 * x, x, oy - 1);
+			emit_and_bias_row_color(thread_row_buf, out + out_idx * 3 * x, x, (unsigned)(oy - 1));
 		}
 	}
 skip_omp:
@@ -794,12 +785,11 @@ skip_omp:
 /* Both enlarges and diminishes. Linear filtering.
  * Automatically allocates output and frees input.
  * We assume unsigned holds at least 32 bits */
-static void scale_gray_vertical(unsigned char *in, int x, int iy,
-	unsigned char **out, int oy)
+static void scale_gray_vertical(unsigned char *in, size_t x, size_t iy, unsigned char **out, size_t oy)
 {
 	unsigned *row_buf;
-	int total=iy*oy;
-	int out_pos,in_pos,in_begin,in_end,out_end;
+	size_t total=iy*oy;
+	size_t out_pos, in_pos, in_begin, in_end, out_end;
 	unsigned char *outptr;
 	unsigned char *inptr;
 
@@ -812,14 +802,14 @@ static void scale_gray_vertical(unsigned char *in, int x, int iy,
 		*out=in;
 		return;
 	}
-	if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
-	if ((unsigned)x * (unsigned)oy > MAXINT) overalloc();
+	if (x && x * oy / x != oy) overalloc();
+	if (x * oy > MAX_SIZE_T) overalloc();
 	outptr=mem_alloc(x*oy);
 	inptr=in;
 	*out=outptr;
-	if ((unsigned)x > MAXINT / sizeof(*row_buf)) overalloc();
-	row_buf=mem_calloc(x*sizeof(*row_buf));
-	bias_buf_gray(row_buf, x, iy>>1);
+	if (x > MAX_SIZE_T / sizeof(*row_buf)) overalloc();
+	row_buf = mem_calloc(x * sizeof(*row_buf));
+	bias_buf_gray(row_buf, x, (unsigned)(iy >> 1));
 	out_pos=0;
 	in_pos=0;
 	again:
@@ -828,14 +818,14 @@ static void scale_gray_vertical(unsigned char *in, int x, int iy,
 	out_end=out_pos+iy;
 	if (in_begin<out_pos)in_begin=out_pos;
 	if (in_end>out_end)in_end=out_end;
-	add_row_gray(row_buf,inptr,x,in_end-in_begin);
+	add_row_gray(row_buf, inptr, x, (unsigned)(in_end - in_begin));
 	in_end=in_pos+oy;
 	if (out_end>=in_end) {
 		in_pos=in_end;
 		inptr+=x;
 	}
 	if (out_end<=in_end) {
-			emit_and_bias_row_gray(row_buf,outptr,x,iy);
+			emit_and_bias_row_gray(row_buf, outptr, x, (unsigned)iy);
 			out_pos=out_pos+iy;
 			outptr+=x;
 	}
@@ -852,14 +842,13 @@ static void scale_gray_vertical(unsigned char *in, int x, int iy,
    We assume unsigned short can hold at least 16 bits.
    We assume unsigned holds at least 32 bits.
  */
-static void scale_color_vertical(unsigned short *in, int x, int iy,
-	unsigned short **outa, int oy)
+static void scale_color_vertical(unsigned short *in, size_t x, size_t iy, unsigned short **outa, size_t oy)
 {
 #ifdef HAVE_OPENMP
 	int use_omp;
 #endif
 	int n_threads;
-	int alloc_size;
+	size_t alloc_size;
 	scale_t *row_buf;
 	unsigned short *out;
 
@@ -877,9 +866,9 @@ static void scale_color_vertical(unsigned short *in, int x, int iy,
 		return;
 	}
 	multiply_int(iy,oy);
-	if (x && (unsigned)x * (unsigned)oy / (unsigned)x != (unsigned)oy) overalloc();
-	if ((unsigned)x * (unsigned)oy > MAXINT / 3 / sizeof(*out)) overalloc();
-	out=mem_alloc_mayfail(sizeof(*out)*3*oy*x);
+	if (x && x * oy / x != oy) overalloc();
+	if (x * oy > MAX_SIZE_T / 3 / sizeof(*out)) overalloc();
+	out = mem_alloc_mayfail(sizeof(*out) * 3 * oy * x);
 	*outa=out;
 	if (!out) {
 		mem_free(in);
@@ -891,10 +880,10 @@ static void scale_color_vertical(unsigned short *in, int x, int iy,
 	if (!use_omp)
 		n_threads = 1;
 #endif
-	if ((unsigned)x > (MAXINT - SMP_ALIGN + 1) / 3 / sizeof(*row_buf)) overalloc();
-	alloc_size = (int)(x*3*sizeof(*row_buf));
+	if (x > (MAX_SIZE_T - SMP_ALIGN + 1) / 3 / sizeof(*row_buf)) overalloc();
+	alloc_size = x * 3 * sizeof(*row_buf);
 	alloc_size = (alloc_size + SMP_ALIGN - 1) & ~(SMP_ALIGN - 1);
-	if (alloc_size > MAXINT / n_threads) overalloc();
+	if (alloc_size > MAX_SIZE_T / n_threads) overalloc();
 	row_buf = mem_alloc_mayfail(alloc_size * n_threads);
 	if (!row_buf) goto skip_omp;
 #ifdef HAVE_OPENMP
@@ -902,18 +891,18 @@ static void scale_color_vertical(unsigned short *in, int x, int iy,
 #endif
 	{
 		scale_t *thread_row_buf;
-		int out_idx;
+		ssize_t out_idx;
 		thread_row_buf = (scale_t *)((char *)row_buf + alloc_size * omp_get_thread_num());
 		bias_buf_color(thread_row_buf,x,(scale_t)iy / 2);
 #ifdef HAVE_OPENMP
 #pragma omp for nowait
 #endif
-		for (out_idx = 0; out_idx < oy; out_idx++) {
+		for (out_idx = 0; out_idx < (ssize_t)oy; out_idx++) {
 			ulonglong out_pos, out_end, in_pos;
-			int in_idx;
+			size_t in_idx;
 			out_pos = (ulonglong)out_idx * iy;
 			out_end = out_pos + iy;
-			in_idx = (int)(out_pos / oy);
+			in_idx = out_pos / oy;
 			in_pos = (ulonglong)in_idx * oy;
 			do {
 				ulonglong in_begin, in_end;
@@ -925,7 +914,7 @@ static void scale_color_vertical(unsigned short *in, int x, int iy,
 				in_idx++;
 				in_pos += oy;
 			} while (in_pos < out_end);
-			emit_and_bias_row_color(thread_row_buf, out + out_idx * 3 * x, x, iy);
+			emit_and_bias_row_color(thread_row_buf, out + out_idx * 3 * x, x, (unsigned)iy);
 		}
 	}
 skip_omp:
@@ -944,16 +933,15 @@ skip_omp:
  * pass or bilinear filtering. Automatically mem_frees the "in".
  * Automatically allocates "out".
  */
-static void scale_gray(unsigned char *in, int ix, int iy,
-	unsigned char **out, int ox, int oy)
+static void scale_gray(unsigned char *in, size_t ix, size_t iy, unsigned char **out, size_t ox, size_t oy)
 {
 	unsigned char *intermediate_buffer;
 
 	if (!ix||!iy) {
 		if (in) mem_free(in);
-		if (ox && (unsigned)ox * (unsigned)oy / (unsigned)ox != (unsigned)oy) overalloc();
-		if ((unsigned)ox * (unsigned)oy > MAXINT) overalloc();
-		*out=mem_calloc(ox*oy);
+		if (ox && ox * oy / ox != oy) overalloc();
+		if (ox * oy > MAX_SIZE_T) overalloc();
+		*out = mem_calloc(ox * oy);
 		return;
 	}
 	if (ix*oy<ox*iy) {
@@ -972,16 +960,16 @@ static void scale_gray(unsigned char *in, int ix, int iy,
  * x must be >=1.
  * Performs realloc onto the buffer after decimation to save memory.
  */
-static void decimate_3(unsigned short **data0, int x, int y)
+static void decimate_3(unsigned short **data0, size_t x, size_t y)
 {
 	unsigned short *data=*data0;
 	unsigned short *ahead=data;
-	int i, futuresize;
+	size_t i, futuresize;
 	if (!data)
 		return;
-	if (x && (unsigned)x * (unsigned)y / (unsigned)x != (unsigned)y) overalloc();
-	if ((unsigned)x * (unsigned)y > MAXINT / 3 / sizeof(**data0)) overalloc();
-	futuresize=x*y*3*(int)sizeof(**data0);
+	if (x && (size_t)x * (size_t)y / (size_t)x != (size_t)y) overalloc();
+	if ((size_t)x * (size_t)y > MAX_SIZE_T / 3 / sizeof(**data0)) overalloc();
+	futuresize = x * y * 3 * sizeof(**data0);
 
 #ifdef DEBUG
 	if (!(x>0&&y>0)) internal_error("zero width or height in decimate_3");
@@ -1043,18 +1031,17 @@ static void decimate_3(unsigned short **data0, int x, int y)
  * Allocates output and frees input
  * We assume unsigned short holds at least 16 bits.
  */
-void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
-	int ox, int oy)
+void scale_color(unsigned short *in, size_t ix, size_t iy, unsigned short **out, size_t ox, size_t oy)
 {
 	unsigned short *intermediate_buffer;
 	int do_optimize;
-	int ox0=ox;
+	size_t ox0 = ox;
 
 	if (!ix||!iy) {
 		if (in) mem_free(in);
-		if (ox && (unsigned)ox * (unsigned)oy / (unsigned)ox != (unsigned)oy) overalloc();
-		if ((unsigned)ox * (unsigned)oy > MAXINT / 3 / sizeof(**out)) overalloc();
-		*out=mem_calloc_mayfail(ox*oy*sizeof(**out)*3);
+		if (ox && ox * oy / ox != oy) overalloc();
+		if (ox * oy > MAX_SIZE_T / 3 / sizeof(**out)) overalloc();
+		*out = mem_calloc_mayfail(ox * oy * sizeof(**out) * 3);
 		return;
 	}
 	if (display_optimize&&ox*3<=ix) {
@@ -1075,8 +1062,7 @@ void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
 /* Fills a block with given color. length is number of pixels. pixel is a
  * tribyte. 24 bits per pixel.
  */
-void mix_one_color_24(unsigned char *my_restrict dest, int length,
-		   unsigned char r, unsigned char g, unsigned char b)
+void mix_one_color_24(unsigned char *my_restrict dest, size_t length, unsigned char r, unsigned char g, unsigned char b)
 {
 	for (;length;length--) {
 		dest[0]=r;
@@ -1090,8 +1076,7 @@ void mix_one_color_24(unsigned char *my_restrict dest, int length,
  * tribyte. 48 bits per pixel.
  * We assume unsigned short holds at least 16 bits.
  */
-void mix_one_color_48(unsigned short *my_restrict dest, int length,
-		   unsigned short r, unsigned short g, unsigned short b)
+void mix_one_color_48(unsigned short *my_restrict dest, size_t length, unsigned short r, unsigned short g, unsigned short b)
 {
 	for (;length;length--) {
 		dest[0]=r;
@@ -1109,7 +1094,7 @@ void mix_one_color_48(unsigned short *my_restrict dest, int length,
  * We assume unsigned short holds at least 16 bits.
  */
 static void mix_two_colors(unsigned short *my_restrict dest, unsigned char *my_restrict alpha,
-	int length, unsigned short r0, unsigned short g0, unsigned short b0,
+	size_t length, unsigned short r0, unsigned short g0, unsigned short b0,
 	unsigned short r255, unsigned short g255, unsigned short b255)
 {
 	unsigned char mask, cmask;
@@ -1138,13 +1123,13 @@ static void mix_two_colors(unsigned short *my_restrict dest, unsigned char *my_r
 
 /* We assume unsigned short holds at least 16 bits. */
 void agx_and_uc_32_to_48_table(unsigned short *my_restrict dest,
-		const unsigned char *my_restrict src, int lenght, unsigned short *my_restrict table,
+		const unsigned char *my_restrict src, size_t length, unsigned short *my_restrict table,
 		unsigned short rb, unsigned short gb, unsigned short bb)
 {
 	unsigned char alpha, calpha;
 	unsigned short ri, gi, bi;
 
-	for (;lenght;lenght--)
+	for (;length;length--)
 	{
 		ri=table[src[0]];
 		gi=table[src[1]+256];
@@ -1178,7 +1163,7 @@ void agx_and_uc_32_to_48_table(unsigned short *my_restrict dest,
  */
 /* We assume unsigned short holds at least 16 bits. */
 void agx_and_uc_32_to_48(unsigned short *my_restrict dest,
-		const unsigned char *my_restrict src, int lenght, float red_gamma,
+		const unsigned char *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma, unsigned short rb,
 		unsigned short gb, unsigned short bb)
 {
@@ -1187,7 +1172,7 @@ void agx_and_uc_32_to_48(unsigned short *my_restrict dest,
 	unsigned short ri,gi,bi;
 	const float_double inv_255=(float_double)(1/255.);
 
-	for (;lenght;lenght--)
+	for (;length;length--)
 	{
 		r=src[0];
 		g=src[1];
@@ -1232,7 +1217,7 @@ void agx_and_uc_32_to_48(unsigned short *my_restrict dest,
  */
 /* We assume unsigned short holds at least 16 bits. */
 void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, float red_gamma,
+		const unsigned short *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma, unsigned short rb,
 		unsigned short gb, unsigned short bb)
 {
@@ -1241,7 +1226,7 @@ void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
 	unsigned short ri,gi,bi;
 	const float_double inv_65535=(float_double)(1/65535.);
 
-	for (;lenght;lenght--)
+	for (;length;length--)
 	{
 		r=src[0];
 		g=src[1];
@@ -1262,9 +1247,9 @@ void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
 		cmd_limit_16(bi);
 		if (((alpha+1)&65535)>=2) {
 			calpha=65535-alpha;
-			dest[0]=(unsigned short)((ri*alpha+calpha*rb+32767U)/65535U);
-			dest[1]=(unsigned short)((gi*alpha+calpha*gb+32767U)/65535U);
-			dest[2]=(unsigned short)((bi*alpha+calpha*bb+32767U)/65535U);
+			dest[0]=(unsigned short)((ri*(unsigned)alpha+(unsigned)calpha*rb+32767U)/65535U);
+			dest[1]=(unsigned short)((gi*(unsigned)alpha+(unsigned)calpha*gb+32767U)/65535U);
+			dest[2]=(unsigned short)((bi*(unsigned)alpha+(unsigned)calpha*bb+32767U)/65535U);
 		}else{
 			if (alpha) {
 				dest[0]=ri;
@@ -1286,13 +1271,13 @@ void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
  * in linear monitor output photon space. alpha 255 means full image no background.
  * We assume unsigned short holds at least 16 bits. */
 void agx_and_uc_64_to_48_table(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, unsigned short *my_restrict gamma_table,
+		const unsigned short *my_restrict src, size_t length, unsigned short *my_restrict gamma_table,
 		unsigned short rb, unsigned short gb, unsigned short bb)
 {
 	unsigned short alpha, calpha;
 	unsigned short ri,gi,bi;
 
-	for (;lenght;lenght--)
+	for (;length;length--)
 	{
 		ri=gamma_table[*src];
 		gi=gamma_table[src[1]+65536];
@@ -1324,13 +1309,13 @@ void agx_and_uc_64_to_48_table(unsigned short *my_restrict dest,
  * dest. src and dest may be identical and it will work.
  * We assume unsigned short holds at least 16 bits. */
 void agx_48_to_48(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, float red_gamma,
+		const unsigned short *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma)
 {
 	float_double a;
 	const float_double inv_65535=(float_double)(1/65535.);
 
-	for (;lenght;lenght--,src+=3,dest+=3)
+	for (;length;length--,src+=3,dest+=3)
 	{
 		a=src[0];
 		a*=inv_65535;
@@ -1355,9 +1340,9 @@ void agx_48_to_48(unsigned short *my_restrict dest,
  * dest. src and dest may be identical and it will work.
  * We assume unsigned short holds at least 16 bits. */
 void agx_48_to_48_table(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, unsigned short *my_restrict table)
+		const unsigned short *my_restrict src, size_t length, unsigned short *my_restrict table)
 {
-	for (;lenght;lenght--,src+=3,dest+=3)
+	for (;length;length--,src+=3,dest+=3)
 	{
 		dest[0]=table[*src];
 		dest[1]=table[src[1]+65536];
@@ -1369,14 +1354,14 @@ void agx_48_to_48_table(unsigned short *my_restrict dest,
  * number of triples. output is input powered to the given gamma, passed into
  * dest. src and dest may be identical and it will work.
  * We assume unsigned short holds at least 16 bits. */
-void agx_24_to_48(unsigned short *my_restrict dest, const unsigned char *my_restrict src, int
-			  lenght, float red_gamma, float green_gamma, float
+void agx_24_to_48(unsigned short *my_restrict dest, const unsigned char *my_restrict src,
+			  size_t length, float red_gamma, float green_gamma, float
 			  blue_gamma)
 {
 	float_double a;
 	const float_double inv_255=(float_double)(1/255.);
 
-	for (;lenght;lenght--,src+=3,dest+=3)
+	for (;length;length--,src+=3,dest+=3)
 	{
 		a=*src;
 		a*=inv_255;
@@ -1464,10 +1449,10 @@ void make_gamma_table(struct cached_image *cimg)
 }
 
 /* We assume unsigned short holds at least 16 bits. */
-void agx_24_to_48_table(unsigned short *my_restrict dest, const unsigned char *my_restrict src, int
-			  lenght, unsigned short *my_restrict table)
+void agx_24_to_48_table(unsigned short *my_restrict dest, const unsigned char *my_restrict src,
+			  size_t length, unsigned short *my_restrict table)
 {
-	for (;lenght;lenght--,src+=3,dest+=3)
+	for (;length;length--,src+=3,dest+=3)
 	{
 		dest[0]=table[src[0]];
 		dest[1]=table[src[1]+256];
@@ -2393,7 +2378,7 @@ long real_dip_get_color_sRGB(int rgb)
 
 #include "links_ic.inc"
 
-void get_links_icon(unsigned char **data, int *width, int *height, int *skip, int pad)
+void get_links_icon(unsigned char **data, int *width, int *height, ssize_t *skip, int pad)
 {
 	struct bitmap b;
 	unsigned short *tmp1;

@@ -93,6 +93,10 @@ struct fb_fillrect {
 static int TTY = 0;
 
 static int fb_hgpm = -2;
+static int fb_hmice = -1;
+static unsigned char ps2_mouse_mode;
+
+#define fb_have_mouse	(fb_hgpm >= 0 || fb_hmice >= 0)
 
 static int fb_console;
 
@@ -323,8 +327,8 @@ flush_ret:
 
 
 
-#define mouse_getscansegment(buf,x,y,w) memcpy(buf, fb_vmem + y * fb_linesize + x * fb_pixelsize, w)
-#define mouse_drawscansegment(ptr,x,y,w) memcpy_to_fb(fb_vmem + y * fb_linesize + x * fb_pixelsize, ptr, w)
+#define mouse_getscansegment(buf,x,y,w) memcpy_to_fb(buf, fb_vmem + y * fb_linesize + x * fb_pixelsize, w, 1)
+#define mouse_drawscansegment(ptr,x,y,w) memcpy_to_fb(fb_vmem + y * fb_linesize + x * fb_pixelsize, ptr, w, 0)
 
 #define do_with_mouse_device(cmd)				\
 do {								\
@@ -414,7 +418,7 @@ static void place_mouse(void)
 {
 	struct bitmap bmp;
 
-	if (fb_hgpm < 0)
+	if (!fb_have_mouse)
 		return;
 
 	bmp.x=arrow_width;
@@ -943,6 +947,8 @@ static void fb_gpm_in(void *nic)
 		return;
 	}
 	set_handlers(fb_hgpm, fb_gpm_in, (void (*)(void *))NULL, NULL);
+	if (fb_hmice != -1)
+		return;
 	/*fprintf(stderr, "%x %x %d %d %d %d\n", gev.type, gev.buttons, gev.dx, gev.dy, gev.wdx, gev.wdy);*/
 	if (gev.dx || gev.dy) {
 		if (!((int)gev.type & gpm_smooth)) {
@@ -1023,9 +1029,124 @@ static void fb_gpm_in(void *nic)
 	EINTRLOOP(rs, fsync(fb_handle));
 }
 
+static void fb_ps2_in(void *nic)
+{
+	unsigned char buffer[4];
+
+	int rs, dx, dy, dw, button;
+
+	int size = ps2_mouse_mode ? 4 : 3;
+	if (hard_read(fb_hmice, buffer, size) != size) {
+		unhandle_fb_mouse();
+		return;
+	}
+
+	dx = buffer[1];
+	if (buffer[0] & 0x10) dx |= -0x100;
+	dy = buffer[2];
+	if (buffer[0] & 0x20) dy |= -0x100;
+	dy = -dy;
+
+	button = -1;
+	if (buffer[0] & 1) button = B_LEFT;
+	else if (buffer[0] & 2) button = B_RIGHT;
+	else if (buffer[0] & 4) button = B_MIDDLE;
+	else if (ps2_mouse_mode == 4) {
+		if (buffer[3] & 0x10) button = B_FOURTH;
+		else if (buffer[3] & 0x20) button = B_FIFTH;
+	}
+
+	dw = 0;
+	if (ps2_mouse_mode == 3) {
+		dw = buffer[3];
+		if (dw & 0x80) dw |= -0x100;
+	}
+	if (ps2_mouse_mode == 4) {
+		dw = buffer[3] & 0x0f;
+		if (dw & 0x08) dw |= -0x10;
+	}
+
+	mouse_x += dx;
+	mouse_y += dy;
+
+	if (mouse_x >= fb_xsize) mouse_x = fb_xsize - 1;
+	if (mouse_y >= fb_ysize) mouse_y = fb_ysize - 1;
+	if (mouse_x < 0) mouse_x = 0;
+	if (mouse_y < 0) mouse_y = 0;
+
+	if ((last_mouse_buttons & BM_ACT) == B_UP || (last_mouse_buttons & BM_ACT) == B_MOVE) {
+		if (button == -1)
+			button = B_MOVE;
+		else
+			button |= B_DOWN;
+	} else {
+		if (button == -1)
+			button = (last_mouse_buttons & BM_BUTT) | B_UP;
+		else
+			button |= B_DRAG;
+	}
+
+	if ((button & BM_ACT) == B_DRAG || (button & BM_ACT) == B_MOVE) {
+		if (dw > 0) {
+			button &= ~BM_BUTT;
+			button |= B_WHEELDOWN;
+		} else if (dw < 0) {
+			button &= ~BM_BUTT;
+			button |= B_WHEELUP;
+		}
+	}
+
+	/*fprintf(stderr, "%02x %d %d %d %d\n", buffer[0], mouse_x, mouse_y, button, last_mouse_buttons);*/
+
+	last_mouse_buttons = button;
+	if (!current_virtual_device) return;
+	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, mouse_x, mouse_y, button);
+	redraw_mouse();
+	EINTRLOOP(rs, fsync(fb_handle));
+}
+
 static int handle_fb_mouse(void)
 {
 	Gpm_Connect conn;
+
+	fb_hmice = c_open(cast_uchar "/dev/input/mice", O_RDWR | O_NOCTTY);
+	if (fb_hmice != -1) {
+		unsigned char c;
+		static const unsigned char imps_seq[] = { 0xf3, 200, 0xf3, 100, 0xf3, 80, 0xf2 };
+		static const unsigned char imex_seq[] = { 0xf3, 200, 0xf3, 200, 0xf3, 80, 0xf2 };
+		if (hard_write(fb_hmice, imps_seq, sizeof(imps_seq)) != sizeof(imps_seq))
+			goto gpm_fallback;
+		do
+			if (hard_read(fb_hmice, &c, 1) != 1)
+				goto gpm_fallback;
+		while (c != 0xfa);
+		if (hard_read(fb_hmice, &ps2_mouse_mode, 1) != 1)
+			goto gpm_fallback;
+		if (!ps2_mouse_mode)
+			goto open_gpm;
+		if (ps2_mouse_mode != 3)
+			goto gpm_fallback;
+
+		if (hard_write(fb_hmice, imex_seq, sizeof(imex_seq)) != sizeof(imex_seq))
+			goto gpm_fallback;
+		do
+			if (hard_read(fb_hmice, &c, 1) != 1)
+				goto gpm_fallback;
+		while (c != 0xfa);
+		if (hard_read(fb_hmice, &ps2_mouse_mode, 1) != 1)
+			goto gpm_fallback;
+		if (ps2_mouse_mode == 3)
+			goto open_gpm;
+		if (ps2_mouse_mode != 4)
+			goto gpm_fallback;
+	}
+
+open_gpm:
+	if (0) {
+gpm_fallback:
+		close_socket(&fb_hmice);
+	}
+
 	fb_hgpm = -2;
 	conn.eventMask = (unsigned short)~0U;
 	conn.defaultMask = gpm_smooth;
@@ -1036,10 +1157,16 @@ static int handle_fb_mouse(void)
 	restore_gpm_signals();
 	if (fb_hgpm < 0) {
 		fb_hgpm = -2;
+		if (fb_hmice >= 0)
+			goto done;
 		unhandle_fb_mouse();
 		return -1;
 	}
-	set_handlers(fb_hgpm, fb_gpm_in, (void (*)(void *))NULL, NULL);
+done:
+	if (fb_hgpm >= 0)
+		set_handlers(fb_hgpm, fb_gpm_in, (void (*)(void *))NULL, NULL);
+	if (fb_hmice != -1)
+		set_handlers(fb_hmice, fb_ps2_in, (void (*)(void *))NULL, NULL);
 #ifdef SIGTSTP
 	install_signal_handler(SIGTSTP, sig_tstp, NULL, 0);
 #endif
@@ -1062,6 +1189,8 @@ static void unhandle_fb_mouse(void)
 		restore_gpm_signals();
 	}
 	fb_hgpm = -2;
+
+	close_socket(&fb_hmice);
 #ifdef SIGTSTP
 	install_signal_handler(SIGTSTP, sig_tstp, NULL, 0);
 #endif
@@ -1144,7 +1273,7 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 					data[i] = val++;
 				memcpy(from, data + start, end - start);
 				/*fprintf(stderr, "copy %lu: %p, %p, %x\n", iteration, test + start, from, end - start);*/
-				memcpy_to_fb(test + start, from, end - start);
+				memcpy_to_fb(test + start, from, end - start, 1);
 				if (memcmp(test, data, LEN))
 					break;
 			}
@@ -1452,10 +1581,11 @@ retry1:
 	if (getenv("LINKS_MEMCPY_BENCH")) {
 		unsigned array2[20000];
 		unsigned i;
-		for (i = 0; i < 32768000; i++) {
+		for (i = 0; i < 327680; i++) {
 			/*memcpy_to_fb((unsigned char *)fb_mem, (unsigned char *)array2 + 0, 2048);*/
 			/*memcpy_to_fb((unsigned char *)fb_mem + (i & 31), (unsigned char *)array2 + ((i >> 5) & 31), 11000);*/
-			memcpy_to_fb((unsigned char *)fb_mem + (i & 31), (unsigned char *)array2 + ((i >> 5) & 31), ((i >> 10) & 31) + 1);
+			/*memcpy_to_fb((unsigned char *)fb_mem + (i & 31), (unsigned char *)array2 + ((i >> 5) & 31), ((i >> 10) & 31) + 1, 1);*/
+			memcpy_to_fb((unsigned char *)array2 + ((i >> 5) & 31), (unsigned char *)fb_mem + (i & 31), ((i >> 10) & 8191) + 1, 1);
 		}
 		exit(1);
 	}
@@ -1605,14 +1735,14 @@ static int fb_set_margin(int left, int right, int top, int bottom)
 static int fb_get_empty_bitmap(struct bitmap *dest)
 {
 	dest->data = NULL;
-	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y)
+	if (dest->x && (size_t)dest->x * (size_t)dest->y / (size_t)dest->x != (size_t)dest->y)
 		return -1;
-	if ((unsigned)dest->x * (unsigned)dest->y > (unsigned)MAXINT / fb_pixelsize)
+	if ((size_t)dest->x * (size_t)dest->y > MAX_SIZE_T / 2 / fb_pixelsize)
 		return -1;
-	dest->data = mem_alloc_mayfail(dest->x * dest->y * fb_pixelsize);
+	dest->data = mem_alloc_mayfail((size_t)dest->x * (size_t)dest->y * fb_pixelsize);
 	if (!dest->data)
 		return -1;
-	dest->skip = dest->x * fb_pixelsize;
+	dest->skip = (ssize_t)dest->x * fb_pixelsize;
 	dest->flags = 0;
 	return 0;
 }
@@ -1653,7 +1783,7 @@ static void fb_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int 
 	scr_start = fb_vmem + y * fb_linesize + x * fb_pixelsize;
 	copy_len = xs * fb_pixelsize;
 	for (; ys; ys--) {
-		memcpy_to_fb_inline(scr_start, data, copy_len);
+		memcpy_to_fb_inline(scr_start, data, copy_len, 0);
 		data += bmp->skip;
 		scr_start += fb_linesize;
 	}
@@ -1808,7 +1938,7 @@ static void fb_draw_vline(struct graphics_device *dev, int x, int y1, int y2, lo
 #endif
 			default: {
 				do {
-					memcpy_to_fb(dest, (unsigned char *)&color, fb_pixelsize);
+					memcpy_to_fb(dest, (unsigned char *)&color, fb_pixelsize, 0);
 					dest += fb_linesize;
 				} while (--y);
 				break;
@@ -1879,7 +2009,7 @@ static int fb_scroll(struct graphics_device *dev, struct rect_set **ignore, int 
 			dest += dest_off;
 			src += src_off;
 			for (y = dev->clip.y2 - dev->clip.y1 - scy; y; y--) {
-				memcpy(dest, src, len);
+				memcpy_to_fb(dest, src, len, 1);
 				dest -= fb_linesize;
 				src -= fb_linesize;
 			}
@@ -1891,9 +2021,9 @@ static int fb_scroll(struct graphics_device *dev, struct rect_set **ignore, int 
 			src += src_off;
 			for (y = dev->clip.y2 - dev->clip.y1 + scy; y; y--) {
 				if (scy)
-					memcpy(dest, src, len);
+					memcpy_to_fb(dest, src, len, 1);
 				else
-					memmove(dest, src, len);
+					memmove_in_fb(dest, src, len);
 				dest += fb_linesize;
 				src += fb_linesize;
 			}
@@ -1977,7 +2107,7 @@ struct graphics_driver fb_driver = {
 	init_virtual_device,
 	shutdown_virtual_device,
 	fb_shutdown_driver,
-	(void (*)(void))NULL,
+	fb_show_cursor,
 	fb_after_fork,
 	fb_get_driver_param,
 	(unsigned char *(*)(void))NULL,

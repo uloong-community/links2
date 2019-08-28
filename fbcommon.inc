@@ -238,7 +238,7 @@ static inline void pixel_set(unsigned char *dest, int n, void *pattern)
 	}
 }
 
-static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, size_t len)
+static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, size_t len, int from_fb)
 {
 #ifdef HAVE_GCC_ASSEMBLER
 #if defined(__i386__)
@@ -279,6 +279,48 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 	3:	movsb			\n\
 	9: " : "=q"(tmp), "=D"(dest), "=S"(src), "=c"(len) : "D"(dest), "S"(src), "c"(len) : "cc", "memory");
 	return;
+#endif
+#if defined(__x86_64__) && !defined(__TINYC__)
+#define memcpy_to_fb_implemented
+	if (from_fb) {
+		size_t l;
+		unsigned char buffer[16];
+		static int have_sse41 = -1;
+		if (have_sse41 < 0) {
+			unsigned tmp_eax, ecx;
+			__asm__ ("pushq %%rbx; pushq %%rdx; cpuid; popq %%rdx; popq %%rbx" : "=a"(tmp_eax), "=c"(ecx) : "a"(1));
+			have_sse41 = (ecx >> 19) & 1;
+		}
+		if (!have_sse41)
+			goto use_memcpy;
+		l = -(size_t)src & 0xf;
+		if (l) {
+			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*(src - 0x10 + l)) : "memory");
+			memcpy(dest, buffer + 0x10 - l, l < len ? l : len);
+			if (l >= len)
+				return;
+			dest += l;
+			src += l;
+			len -= l;
+		}
+		__asm__ volatile ("	\n\
+		jmp	2f		\n\
+		.p2align 4		\n\
+	1:	movntdqa (%1), %%xmm0	\n\
+		add	$16, %1		\n\
+		movdqu	%%xmm0, (%0)	\n\
+		add	$16, %0		\n\
+	2:	sub	$16, %2		\n\
+		jae	1b		\n\
+		" : "=r"(dest), "=r"(src), "=r"(len) : "0"(dest), "1"(src), "2"(len) : "xmm0", "memory", "cc");
+		l = len & 0xf;
+		if (l) {
+			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*src) : "memory");
+			memcpy(dest, buffer, l);
+		}
+		return;
+	}
+	use_memcpy:
 #endif
 #if defined(__aarch64__) && defined(__ARM_FEATURE_UNALIGNED)
 #define memcpy_to_fb_implemented
@@ -508,7 +550,31 @@ ATTR_NOINLINE
 #else
 inline
 #endif
-void memcpy_to_fb(unsigned char *dest, unsigned char *src, size_t len)
+void memcpy_to_fb(unsigned char *dest, unsigned char *src, size_t len, int from_fb)
 {
-	memcpy_to_fb_inline(dest, src, len);
+	memcpy_to_fb_inline(dest, src, len, from_fb);
+}
+
+static void memmove_in_fb(unsigned char *dest, unsigned char *src, size_t len)
+{
+#ifdef memcpy_to_fb_implemented
+	static unsigned char *buffer = NULL;
+	static size_t buffer_len = 0;
+	if (!len)
+		return;
+	if (len > buffer_len) {
+		unsigned char *new_buffer = malloc(len);
+		if (!new_buffer)
+			goto fallback_to_memmove;
+		if (buffer)
+			free(buffer);
+		buffer = new_buffer;
+	}
+	memcpy_to_fb(buffer, src, len, 1);
+	memcpy_to_fb(dest, buffer, len, 1);
+	return;
+
+	fallback_to_memmove:
+#endif
+	memmove(dest, src, len);
 }

@@ -69,9 +69,9 @@
 #define volatile
 #endif
 
-#if defined(HAVE_RESTRICT)
+#if defined(HAVE_RESTRICT) && !defined(__cplusplus)
 #define my_restrict	restrict
-#elif defined(HAVE___RESTRICT)
+#elif defined(HAVE___RESTRICT) && !defined(__cplusplus)
 #define my_restrict	__restrict
 #else
 #define my_restrict

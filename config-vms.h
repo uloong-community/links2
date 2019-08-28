@@ -156,6 +156,9 @@
 /* Define if you have the XwcLookupString function.  */
 /* #undef HAVE_XWCLOOKUPSTRING */
 
+/* Define if you have the ZSTD_getErrorCode function.  */
+/* #undef HAVE_ZSTD_GETERRORCODE */
+
 /* Define if you have the __strtoll function.  */
 /* #undef HAVE___STRTOLL */
 
@@ -254,6 +257,9 @@
 
 /* Define if you have the getgrgid function.  */
 #define HAVE_GETGRGID 1
+
+/* Define if you have the gethostname function.  */
+#define HAVE_GETHOSTNAME 1
 
 /* Define if you have the getpagesize function.  */
 #define HAVE_GETPAGESIZE 1
@@ -525,6 +531,9 @@
 /* Define if you have the <alloca.h> header file.  */
 /* #undef HAVE_ALLOCA_H */
 
+/* Define if you have the <app/Application.h> header file.  */
+/* #undef HAVE_APP_APPLICATION_H */
+
 /* Define if you have the <arpa/inet.h> header file.  */
 #define HAVE_ARPA_INET_H 1
 
@@ -590,6 +599,18 @@
 
 /* Define if you have the <ieee.h> header file.  */
 /* #undef HAVE_IEEE_H */
+
+/* Define if you have the <interface/Bitmap.h> header file.  */
+/* #undef HAVE_INTERFACE_BITMAP_H */
+
+/* Define if you have the <interface/Screen.h> header file.  */
+/* #undef HAVE_INTERFACE_SCREEN_H */
+
+/* Define if you have the <interface/View.h> header file.  */
+/* #undef HAVE_INTERFACE_VIEW_H */
+
+/* Define if you have the <interface/Window.h> header file.  */
+/* #undef HAVE_INTERFACE_WINDOW_H */
 
 /* Define if you have the <interix/interix.h> header file.  */
 /* #undef HAVE_INTERIX_INTERIX_H */
@@ -696,6 +717,9 @@
 /* Define if you have the <strings.h> header file.  */
 #define HAVE_STRINGS_H 1
 
+/* Define if you have the <support/Locker.h> header file.  */
+/* #undef HAVE_SUPPORT_LOCKER_H */
+
 /* Define if you have the <sys/cygwin.h> header file.  */
 /* #undef HAVE_SYS_CYGWIN_H */
 
@@ -771,6 +795,9 @@
 /* Define if you have the <zlib.h> header file.  */
 /* #undef HAVE_ZLIB_H */
 
+/* Define if you have the <zstd.h> header file.  */
+/* #undef HAVE_ZSTD_H */
+
 /* Define if you have the Xau library (-lXau).  */
 /* #undef HAVE_LIBXAU */
 
@@ -779,6 +806,9 @@
 
 /* Define if you have the atheos library (-latheos).  */
 /* #undef HAVE_LIBATHEOS */
+
+/* Define if you have the be library (-lbe).  */
+/* #undef HAVE_LIBBE */
 
 /* Define if you have the brotlidec library (-lbrotlidec).  */
 /* #undef HAVE_LIBBROTLIDEC */
@@ -873,15 +903,18 @@
 /* Define if you have the z library (-lz).  */
 /* #undef HAVE_LIBZ */
 
+/* Define if you have the zstd library (-lzstd).  */
+/* #undef HAVE_LIBZSTD */
+
 /* Name of package */
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.19"
+#define VERSION "2.20"
 
 
 /* */
-#define VERSION "2.19"
+#define VERSION "2.20"
 
 /* */
 /* #undef HAVE_OPENMP */
@@ -1061,6 +1094,9 @@
 /* #undef HAVE_BROTLI */
 
 /* */
+/* #undef HAVE_ZSTD */
+
+/* */
 /* #undef HAVE_BZIP2 */
 
 /* */
@@ -1092,6 +1128,9 @@
 
 /* */
 /* #undef GRDRV_ATHEOS */
+
+/* */
+/* #undef GRDRV_HAIKU */
 
 /* */
 /* #undef GRDRV_GRX */

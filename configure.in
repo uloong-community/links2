@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.19)
+AM_INIT_AUTOMAKE(links, 2.20)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -305,12 +305,12 @@ dnl Checks for library functions.
 AC_TYPE_SIGNAL
 AC_FUNC_STRFTIME
 AC_FUNC_VPRINTF
-AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate freelocale getcwd getgrgid getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime newlocale nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strerror_l strptime strtod strtoimax strtol strtoll strtoq strtoul sysconf tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _msize _ucreate _udefault _udestroy _uopen __strtoll)
+AC_HAVE_FUNCS(bcmp bcopy bzero calloc cfmakeraw chmod cygwin_conv_path cygwin_conv_to_full_win32_path dirfd fallocate freelocale getcwd getgrgid gethostname getpagesize getpid getpwuid getrlimit gettimeofday kqueue malloc_trim mallopt mktime newlocale nl_langinfo poll popen posix_fallocate raise select setlocale setpgid setrlimit setsid sigaction sigblock sigdelset sigprocmask sigsetmask snprintf strdup strerror_l strptime strtod strtoimax strtol strtoll strtoq strtoul sysconf tdelete tempnam tfind tsearch uname unixpath2win utime utimes uwin_path winpath2unix _heapmin _msize _ucreate _udefault _udestroy _uopen __strtoll)
 
 
 AC_HAVE_FUNCS(strlen)
 AC_CACHE_CHECK([for strlen], ac_cv_have_strlen,
-	AC_TRY_LINK([#include <string.h>], [strlen(""); return 0;], ac_cv_have_strlen=yes, ac_cv_have_strlen=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; return strlen(str);], ac_cv_have_strlen=yes, ac_cv_have_strlen=no)
 )
 if test "$ac_cv_have_strlen" = yes; then
 	AC_DEFINE(HAVE_STRLEN)
@@ -318,7 +318,7 @@ fi
 
 AC_HAVE_FUNCS(strnlen)
 AC_CACHE_CHECK([for strnlen], ac_cv_have_strnlen,
-	AC_TRY_LINK([#include <string.h>], [strnlen("", 3); return 0;], ac_cv_have_strnlen=yes, ac_cv_have_strnlen=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; return strnlen(str, 3);], ac_cv_have_strnlen=yes, ac_cv_have_strnlen=no)
 )
 if test "$ac_cv_have_strnlen" = yes; then
 	AC_DEFINE(HAVE_STRNLEN)
@@ -326,7 +326,7 @@ fi
 
 AC_HAVE_FUNCS(strcpy)
 AC_CACHE_CHECK([for strcpy], ac_cv_have_strcpy,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; strcpy(a, ""); return 0;], ac_cv_have_strcpy=yes, ac_cv_have_strcpy=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char a[[100]]; strcpy(a, str); return a[[0]];], ac_cv_have_strcpy=yes, ac_cv_have_strcpy=no)
 )
 if test "$ac_cv_have_strcpy" = yes; then
 	AC_DEFINE(HAVE_STRCPY)
@@ -334,7 +334,7 @@ fi
 
 AC_HAVE_FUNCS(strncpy)
 AC_CACHE_CHECK([for strncpy], ac_cv_have_strncpy,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; strncpy(a, "", 1); return 0;], ac_cv_have_strncpy=yes, ac_cv_have_strncpy=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char a[[100]]; volatile int l = 1; strncpy(a, str, l); return a[[0]];], ac_cv_have_strncpy=yes, ac_cv_have_strncpy=no)
 )
 if test "$ac_cv_have_strncpy" = yes; then
 	AC_DEFINE(HAVE_STRNCPY)
@@ -342,7 +342,7 @@ fi
 
 AC_HAVE_FUNCS(strchr)
 AC_CACHE_CHECK([for strchr], ac_cv_have_strchr,
-	AC_TRY_LINK([#include <string.h>], [strchr("", 0); return 0;], ac_cv_have_strchr=yes, ac_cv_have_strchr=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; return !!strchr(str, 0);], ac_cv_have_strchr=yes, ac_cv_have_strchr=no)
 )
 if test "$ac_cv_have_strchr" = yes; then
 	AC_DEFINE(HAVE_STRCHR)
@@ -350,7 +350,7 @@ fi
 
 AC_HAVE_FUNCS(strrchr)
 AC_CACHE_CHECK([for strrchr], ac_cv_have_strrchr,
-	AC_TRY_LINK([#include <string.h>], [strrchr("", 0); return 0;], ac_cv_have_strrchr=yes, ac_cv_have_strrchr=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; return !!strrchr(str, 0);], ac_cv_have_strrchr=yes, ac_cv_have_strrchr=no)
 )
 if test "$ac_cv_have_strrchr" = yes; then
 	AC_DEFINE(HAVE_STRRCHR)
@@ -358,7 +358,7 @@ fi
 
 AC_HAVE_FUNCS(strcmp)
 AC_CACHE_CHECK([for strcmp], ac_cv_have_strcmp,
-	AC_TRY_LINK([#include <string.h>], [strcmp("", ""); return 0;], ac_cv_have_strcmp=yes, ac_cv_have_strcmp=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; return strcmp(str2, str);], ac_cv_have_strcmp=yes, ac_cv_have_strcmp=no)
 )
 if test "$ac_cv_have_strcmp" = yes; then
 	AC_DEFINE(HAVE_STRCMP)
@@ -366,7 +366,7 @@ fi
 
 AC_HAVE_FUNCS(strncmp)
 AC_CACHE_CHECK([for strncmp], ac_cv_have_strncmp,
-	AC_TRY_LINK([#include <string.h>], [strncmp("", "", 1); return 0;], ac_cv_have_strncmp=yes, ac_cv_have_strncmp=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; volatile int l = 1; return strncmp(str2, str, l);], ac_cv_have_strncmp=yes, ac_cv_have_strncmp=no)
 )
 if test "$ac_cv_have_strncmp" = yes; then
 	AC_DEFINE(HAVE_STRNCMP)
@@ -374,7 +374,7 @@ fi
 
 AC_HAVE_FUNCS(strcspn)
 AC_CACHE_CHECK([for strcspn], ac_cv_have_strcspn,
-	AC_TRY_LINK([#include <string.h>], [strcspn("", ""); return 0;], ac_cv_have_strcspn=yes, ac_cv_have_strcspn=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; return strcspn(str2, str);], ac_cv_have_strcspn=yes, ac_cv_have_strcspn=no)
 )
 if test "$ac_cv_have_strcspn" = yes; then
 	AC_DEFINE(HAVE_STRCSPN)
@@ -382,7 +382,7 @@ fi
 
 AC_HAVE_FUNCS(strspn)
 AC_CACHE_CHECK([for strspn], ac_cv_have_strspn,
-	AC_TRY_LINK([#include <string.h>], [strspn("", ""); return 0;], ac_cv_have_strspn=yes, ac_cv_have_strspn=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; return strspn(str2, str);], ac_cv_have_strspn=yes, ac_cv_have_strspn=no)
 )
 if test "$ac_cv_have_strspn" = yes; then
 	AC_DEFINE(HAVE_STRSPN)
@@ -390,7 +390,7 @@ fi
 
 AC_HAVE_FUNCS(strstr)
 AC_CACHE_CHECK([for strstr], ac_cv_have_strstr,
-	AC_TRY_LINK([#include <string.h>], [strstr("", ""); return 0;], ac_cv_have_strstr=yes, ac_cv_have_strstr=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; return !!strstr(str2, str);], ac_cv_have_strstr=yes, ac_cv_have_strstr=no)
 )
 if test "$ac_cv_have_strstr" = yes; then
 	AC_DEFINE(HAVE_STRSTR)
@@ -398,7 +398,7 @@ fi
 
 AC_HAVE_FUNCS(memchr)
 AC_CACHE_CHECK([for memchr], ac_cv_have_memchr,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memchr(a, 0, 1); return 0;], ac_cv_have_memchr=yes, ac_cv_have_memchr=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; volatile int l = 1; return !!memchr(str, 0, l);], ac_cv_have_memchr=yes, ac_cv_have_memchr=no)
 )
 if test "$ac_cv_have_memchr" = yes; then
 	AC_DEFINE(HAVE_MEMCHR)
@@ -406,7 +406,7 @@ fi
 
 AC_HAVE_FUNCS(memrchr)
 AC_CACHE_CHECK([for memrchr], ac_cv_have_memrchr,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memrchr(a, 0, 1); return 0;], ac_cv_have_memrchr=yes, ac_cv_have_memrchr=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; volatile int l = 1; return !!memrchr(str, 0, l);], ac_cv_have_memrchr=yes, ac_cv_have_memrchr=no)
 )
 if test "$ac_cv_have_memrchr" = yes; then
 	AC_DEFINE(HAVE_MEMRCHR)
@@ -414,7 +414,7 @@ fi
 
 AC_HAVE_FUNCS(memcmp)
 AC_CACHE_CHECK([for memcmp], ac_cv_have_memcmp,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memcmp(a, a, 1); return 0;], ac_cv_have_memcmp=yes, ac_cv_have_memcmp=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; volatile int l = 1; return memcmp(str2, str, l);], ac_cv_have_memcmp=yes, ac_cv_have_memcmp=no)
 )
 if test "$ac_cv_have_memcmp" = yes; then
 	AC_DEFINE(HAVE_MEMCMP)
@@ -422,7 +422,7 @@ fi
 
 AC_HAVE_FUNCS(memcpy)
 AC_CACHE_CHECK([for memcpy], ac_cv_have_memcpy,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memcpy(a, a, 1); return 0;], ac_cv_have_memcpy=yes, ac_cv_have_memcpy=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char a[[100]]; volatile int l = 1; memcpy(a, str, l); return a[[0]];], ac_cv_have_memcpy=yes, ac_cv_have_memcpy=no)
 )
 if test "$ac_cv_have_memcpy" = yes; then
 	AC_DEFINE(HAVE_MEMCPY)
@@ -430,7 +430,7 @@ fi
 
 AC_HAVE_FUNCS(memmove)
 AC_CACHE_CHECK([for memmove], ac_cv_have_memmove,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memmove(a, a, 1); return 0;], ac_cv_have_memmove=yes, ac_cv_have_memmove=no)
+	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; char a[[100]]; volatile int l = 1; memmove(a, str, l); return a[[0]];], ac_cv_have_memmove=yes, ac_cv_have_memmove=no)
 )
 if test "$ac_cv_have_memmove" = yes; then
 	AC_DEFINE(HAVE_MEMMOVE)
@@ -438,7 +438,7 @@ fi
 
 AC_HAVE_FUNCS(memset)
 AC_CACHE_CHECK([for memset], ac_cv_have_memset,
-	AC_TRY_LINK([#include <string.h>], [char a[[1]]; memset(a, 0, 1); return 0;], ac_cv_have_memset=yes, ac_cv_have_memset=no)
+	AC_TRY_LINK([#include <string.h>], [char a[[100]]; char * volatile str = a; volatile int l = 1; memset(str, 0, l); return a[[0]];], ac_cv_have_memset=yes, ac_cv_have_memset=no)
 )
 if test "$ac_cv_have_memset" = yes; then
 	AC_DEFINE(HAVE_MEMSET)
@@ -447,7 +447,7 @@ fi
 AC_HAVE_FUNCS(memmem)
 AC_CACHE_CHECK([for memmem], ac_cv_have_memmem,
 	AC_TRY_LINK([#define _GNU_SOURCE
-#include <string.h>], [memmem("", 0, "", 0); return 0;], ac_cv_have_memmem=yes, ac_cv_have_memmem=no)
+#include <string.h>], [char * volatile str = ""; char * volatile str2 = ""; volatile int l = 1; volatile int l2 = 1; return !!memmem(str2, l2, str, l);], ac_cv_have_memmem=yes, ac_cv_have_memmem=no)
 )
 if test "$ac_cv_have_memmem" = yes; then
 	AC_DEFINE(HAVE_MEMMEM)
@@ -455,7 +455,7 @@ fi
 
 AC_HAVE_FUNCS(strerror)
 AC_CACHE_CHECK([for strerror], ac_cv_have_strerror,
-	AC_TRY_LINK([#include <string.h>], [char *c = strerror(1); return 0;], ac_cv_have_strerror=yes, ac_cv_have_strerror=no)
+	AC_TRY_LINK([#include <string.h>], [volatile int e = 1; return strerror(e)[[0]];], ac_cv_have_strerror=yes, ac_cv_have_strerror=no)
 )
 if test "$ac_cv_have_strerror" = yes; then
 	AC_DEFINE(HAVE_STRERROR)
@@ -492,6 +492,12 @@ int main(void)
 		__asm__ ("addl %2, %0; seto %1":"=r"(result), "=q"(ovf):"g"(y),"0"(x));
 		if (result != ~x || ovf != 1)
 			return 1;
+	}
+#endif
+#if defined(__x86_64__) && !defined(__TINYC__)
+	{
+		static const unsigned char zero;
+		__asm__ ("jmp 1f; movntdqa %0, %%xmm0; 1:" : : "m"(zero) : "xmm0");
 	}
 #endif
 #if defined(__alpha__)
@@ -728,13 +734,13 @@ if test "$cf_use_graphics" != no; then
 		AC_CHECK_LIB(m, main)
 	fi
 	AC_CACHE_CHECK([for pow], ac_cv_have_pow,
-		AC_TRY_LINK([#include <math.h>], [pow(1.1, 2.2); return 0;], ac_cv_have_pow=yes, ac_cv_have_pow=no)
+		AC_TRY_LINK([#include <math.h>], [volatile double a = 1.1; volatile double b = 2.2; return pow(a, b);], ac_cv_have_pow=yes, ac_cv_have_pow=no)
 	)
 	if test "$ac_cv_have_pow" = yes; then
 		AC_DEFINE(HAVE_POW)
 	fi
 	AC_CACHE_CHECK([for powf], ac_cv_have_powf,
-		AC_TRY_LINK([#include <math.h>], [powf(1.1, 2.2); return 0;], ac_cv_have_powf=yes, ac_cv_have_powf=no)
+		AC_TRY_LINK([#include <math.h>], [volatile float a = 1.1; volatile float b = 2.2; return powf(a, b);], ac_cv_have_powf=yes, ac_cv_have_powf=no)
 	)
 	if test "$ac_cv_have_powf" = yes; then
 		AC_DEFINE(HAVE_POWF)
@@ -924,6 +930,7 @@ cf_have_ssl=$cf_result
 
 AC_ARG_WITH(zlib, [  --without-zlib          compile without zlib compression],[if test "$withval" = no; then disable_zlib=yes; else disable_zlib=no; fi])
 AC_ARG_WITH(brotli, [  --without-brotli        compile without brotli compression],[if test "$withval" = no; then disable_brotli=yes; else disable_brotli=no; fi])
+AC_ARG_WITH(zstd, [  --without-zstd          compile without zstandard compression],[if test "$withval" = no; then disable_zstd=yes; else disable_zstd=no; fi])
 AC_ARG_WITH(bzip2, [  --without-bzip2         compile without bzip2 compression],[if test "$withval" = no; then disable_bzip2=yes; else disable_bzip2=no; fi])
 AC_ARG_WITH(lzma, [  --without-lzma          compile without lzma compression],[if test "$withval" = no; then disable_lzma=yes; else disable_lzma=no; fi])
 AC_ARG_WITH(lzip, [  --without-lzip          compile without lzip compression],[if test "$withval" = no; then disable_lzip=yes; else disable_lzip=no; fi])
@@ -944,6 +951,16 @@ if test "$disable_brotli" != yes; then
 	if test "$ac_cv_header_brotli_decode_h" = yes && test "$ac_cv_lib_brotlidec_BrotliDecoderDecompressStream" = yes; then
 		AC_DEFINE(HAVE_BROTLI)
 		compression="$compression BROTLI"
+	fi
+fi
+
+if test "$disable_zstd" != yes; then
+	AC_CHECK_HEADERS(zstd.h)
+	AC_CHECK_LIB(zstd, ZSTD_decompressStream)
+	if test "$ac_cv_header_zstd_h" = yes && test "$ac_cv_lib_zstd_ZSTD_decompressStream" = yes; then
+		AC_HAVE_FUNCS(ZSTD_getErrorCode)
+		AC_DEFINE(HAVE_ZSTD)
+		compression="$compression ZSTD"
 	fi
 fi
 
@@ -976,6 +993,7 @@ fi
 
 
 cf_have_atheos=no
+cf_have_haiku=no
 
 if test "$cf_use_graphics" != no; then
 	AC_DEFINE(G)
@@ -1024,8 +1042,9 @@ AC_ARG_WITH(directfb, [  --without-directfb      compile without DirectFB graphi
 dnl AC_ARG_WITH(sdl, [  --without-sdl           compile without SDL graphics driver],[if test "$withval" = no; then disable_sdl=yes; else disable_sdl=no; fi])
 AC_ARG_WITH(pmshell, [  --without-pmshell       compile without PMShell graphics driver],[if test "$withval" = no; then disable_pmshell=yes; else disable_pmshell=no; fi])
 AC_ARG_WITH(windows, [  --without-windows       compile without Windows graphics driver],[if test "$withval" = no; then disable_windows=yes; else disable_windows=no; fi])
-AC_ARG_WITH(atheos, [  --without-atheos        compile without Atheos graphics driver],[if test "$withval" = no; then disable_atheos=yes; else disable_atheos; fi])
-AC_ARG_WITH(grx, [  --without-grx           compile without DOS GRX graphics driver],[if test "$withval" = no; then disable_grx=yes; else disable_grx; fi])
+AC_ARG_WITH(atheos, [  --without-atheos        compile without Atheos graphics driver],[if test "$withval" = no; then disable_atheos=yes; else disable_atheos=no; fi])
+AC_ARG_WITH(haiku, [  --without-haiku         compile without Haiku graphics driver],[if test "$withval" = no; then disable_haiku=yes; else disable_haiku=no; fi])
+AC_ARG_WITH(grx, [  --without-grx           compile without DOS GRX graphics driver],[if test "$withval" = no; then disable_grx=yes; else disable_grx=no; fi])
 
 	drivers=""
 
@@ -1252,6 +1271,29 @@ if test "$disable_atheos" != yes; then
 	fi
 fi
 
+if test "$disable_haiku" != yes ; then
+	old_ext="$ac_ext"
+	ac_ext=cpp
+	AC_CHECK_HEADERS(interface/View.h interface/Window.h interface/Screen.h interface/Bitmap.h support/Locker.h app/Application.h)
+	ac_ext="$old_ext"
+
+	if test "$ac_cv_header_interface_View_h" = yes &&
+	   test "$ac_cv_header_interface_Window_h" = yes &&
+	   test "$ac_cv_header_interface_Screen_h" = yes &&
+	   test "$ac_cv_header_interface_Bitmap_h" = yes &&
+	   test "$ac_cv_header_support_Locker_h" = yes &&
+	   test "$ac_cv_header_app_Application_h" = yes; then
+		AC_CHECK_LIB(stdc++, main)
+		AC_CHECK_LIB(be, main)
+		if test "$ac_cv_lib_be_main" = yes; then
+			AC_PROG_CXX
+			AC_DEFINE(GRDRV_HAIKU)
+			drivers="$drivers HAIKU"
+			cf_have_haiku=yes
+		fi
+	fi
+fi
+
 if test "$disable_grx" != yes -a "$ac_cv_have_djgpp" = yes; then
 	LIBS_X="$LIBS"
 	AC_CHECK_HEADERS(grx20.h)
@@ -1421,6 +1463,7 @@ fi
 AM_CONDITIONAL(JAVASCRIPT, test "$cf_use_javascript" = yes)
 
 AM_CONDITIONAL(ATHEOS_GR, test "$cf_have_atheos" = yes)
+AM_CONDITIONAL(HAIKU_GR, test "$cf_have_haiku" = yes)
 
 test "$ac_cv_have_emx" = yes && LDFLAGS="$LDFLAGS -Zexe"
 

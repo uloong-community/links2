@@ -22,11 +22,14 @@ static struct g_object_image *global_goi;
 struct cached_image *global_cimg;
 int end_callback_hit;
 
-static int is_image_size_sane(int x, int y)
+static int is_image_size_sane(ssize_t x, ssize_t y)
 {
-	unsigned a = (unsigned)x * (unsigned)y * 6;
-	if (y && a / (unsigned)y / 6 != (unsigned)x) return 0;
-	return a < MAXINT;
+	size_t a;
+	if (x < 0 || y < 0) return 0;
+	if (x >= MAXINT || y >= MAXINT) return 0;
+	a = (size_t)x * (size_t)y * (drv->depth & 7);
+	if (y && (size_t)a / (size_t)y / (drv->depth & 7) != (size_t)x) return 0;
+	return a <= MAX_SIZE_T / 2;
 }
 
 /* mem_free(cimg->decoder) */
@@ -139,48 +142,50 @@ void img_destruct_cached_image(struct cached_image *cimg)
  * Input may be 0. In this case output=0.
  * If input is >0 the output is also >0.
  */
-static int img_scale_h(unsigned scale, int in){
-	int out;
+static ssize_t img_scale_h(unsigned scale, ssize_t in)
+{
+	ssize_t out;
 	/* We assume unsigned long holds at least 32 bits */
 	unsigned long pre;
 
 	if (in<=0) return in;
 	pre=((unsigned long)(aspect<65536UL?65536UL:aspect)*scale+128)>>8;
-	out=(int)(((unsigned long)in*pre+12800UL)/25600UL);
+	out=(size_t)(((unsigned long)in*pre+12800UL)/25600UL);
 	if (out<1) out=1;
 	return out;
 }
 
-static int img_scale_v(unsigned scale, int in){
-	int out;
+static ssize_t img_scale_v(unsigned scale, ssize_t in)
+{
+	ssize_t out;
 	unsigned long divisor;
 
 	if (in<=0) return in;
 	divisor=(100*(aspect>=65536UL?65536UL:aspect)+128)>>8;
-	out=(int)(((unsigned long)in*(scale*256)+(divisor>>1))/divisor);
+	out=(ssize_t)(((unsigned long)in*(scale*256)+(divisor>>1))/divisor);
 	if (out<1) out=1;
 	return out;
 }
 
 /* Returns height (pixels) for prescribed width (pixels). Honours aspect. */
-static int width2height(double width_px, double width_mm, double height_mm)
+static ssize_t width2height(double width_px, double width_mm, double height_mm)
 {
-	int height_px;
+	ssize_t height_px;
 
 	if (width_px<=0) return 0;
-	height_px=(int)((height_mm*width_px*65536)/(aspect*width_mm));
+	height_px=(ssize_t)((height_mm*width_px*65536)/(aspect*width_mm));
 	if (height_px<1) height_px=1;
 	return height_px;
 
 }
 
 /* Returns width (pixels) for prescribed height (pixels). Honours aspect. */
-static int height2width(double height_px, double width_mm, double height_mm)
+static ssize_t height2width(double height_px, double width_mm, double height_mm)
 {
-	int width_px;
+	ssize_t width_px;
 
 	if (height_px<=0) return 0;
-	width_px=(int)((width_mm*height_px*aspect)/(65536*height_mm));
+	width_px=(ssize_t)((width_mm*height_px*aspect)/(65536*height_mm));
 	if (width_px<1) width_px=1;
 	return width_px;
 
@@ -295,33 +300,33 @@ int header_dimensions_known(struct cached_image *cimg)
 	if (cimg->strip_optimized){
 		struct bitmap tmpbmp;
 		unsigned short *buf_16;
-		int i;
+		ssize_t i;
 
-		tmpbmp.x=cimg->width;
-		tmpbmp.y=1;
+		tmpbmp.x = (int)cimg->width;
+		tmpbmp.y = 1;
 		/* No buffer, bitmap is valid from the very beginning */
-		cimg->bmp.x=cimg->width;
-		cimg->bmp.y=cimg->height;
+		cimg->bmp.x = (int)cimg->width;
+		cimg->bmp.y = (int)cimg->height;
 		if (drv->get_empty_bitmap(&(cimg->bmp))) {
 			cimg->dregs = NULL;
 			goto skip_img;
 		}
-		if ((unsigned)cimg->width > MAXINT / sizeof(*buf_16) / 3) overalloc();
-		buf_16=mem_alloc(sizeof(*buf_16)*3*cimg->width);
+		if ((size_t)cimg->width > MAX_SIZE_T / sizeof(*buf_16) / 3) overalloc();
+		buf_16 = mem_alloc(sizeof(*buf_16) * 3 * (size_t)cimg->width);
 		round_color_sRGB_to_48(&red, &green, &blue
 			, cimg->background_color);
 		mix_one_color_48(buf_16,cimg->width, red, green, blue);
 #ifdef DEBUG
 		if (cimg->height<=0){
-			fprintf(stderr,"cimg->height=%d\n",cimg->height);
-			internal_error("Invalid cimg->height in strip_optimized section of\
- header_dimensions_known");
+			fprintf(stderr,"cimg->height=%ld\n", (long)cimg->height);
+			internal_error("Invalid cimg->height in strip_optimized section of header_dimensions_known");
 		}
 #endif /* #ifdef DEBUG */
 		/* The skip is uninitialized here and is read by dither_start
 		 * but is not used in any malicious way so it doesn't matter
 		 */
-		tmpbmp.data=cimg->bmp.data;
+		tmpbmp.data = cimg->bmp.data;
+		tmpbmp.skip = cimg->bmp.skip;
 		cimg->dregs=dither_images?dither_start(buf_16,&tmpbmp):NULL;
 		tmpbmp.data=(unsigned char *)tmpbmp.data+cimg->bmp.skip;
 		if (cimg->dregs)
@@ -347,9 +352,8 @@ int header_dimensions_known(struct cached_image *cimg)
 	}else {
 		cimg->rows_added=1;
 		cimg->bmp_used=0;
-		if (cimg->width && (unsigned)cimg->width * (unsigned)cimg->height / (unsigned)cimg->width != (unsigned)cimg->height) overalloc();
-		if ((unsigned)cimg->width * (unsigned)cimg->height > (unsigned)MAXINT / cimg->buffer_bytes_per_pixel) overalloc();
-		cimg->buffer=mem_alloc_mayfail((size_t)cimg->width * (size_t)cimg->height * (size_t)cimg->buffer_bytes_per_pixel);
+		if (cimg->width && (size_t)cimg->width * (size_t)cimg->height / (size_t)cimg->width != (size_t)cimg->height) overalloc();
+		cimg->buffer = mem_alloc_mayfail((size_t)cimg->width * (size_t)cimg->height * (size_t)cimg->buffer_bytes_per_pixel);
 		if (!cimg->buffer)
 			return 1;
 		if (cimg->buffer_bytes_per_pixel==4
@@ -391,7 +395,7 @@ int header_dimensions_known(struct cached_image *cimg)
 /* Fills "tmp" buffer with the resulting data and does not free the input
  * buffer. May be called only in states 12 and 14 of cimg
  */
-static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *cimg, unsigned char *buffer, int height)
+static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *cimg, unsigned char *buffer, ssize_t height)
 {
 	unsigned short red, green, blue;
 
@@ -475,14 +479,14 @@ static unsigned short *buffer_to_16(unsigned short *tmp, struct cached_image *ci
  * commited.
  * height must be >=1 !!!
  */
-void buffer_to_bitmap_incremental(struct cached_image *cimg
-	,unsigned char *buffer, int height, int yoff, int *dregs, int use_strip)
+void buffer_to_bitmap_incremental(struct cached_image *cimg,
+	unsigned char *buffer, ssize_t height, ssize_t yoff, int *dregs, int use_strip)
 {
 #define max_height 16
 /* max_height must be at least 1 */
 	unsigned short *tmp;
 	struct bitmap tmpbmp;
-	int add1=0, add2;
+	ssize_t add1 = 0, add2;
 
 #ifdef DEBUG
 	if (cimg->state!=12&&cimg->state!=14){
@@ -490,42 +494,40 @@ void buffer_to_bitmap_incremental(struct cached_image *cimg
 		internal_error("Invalid state in buffer_to_bitmap_incremental\n");
 	}
 	if (height<1){
-		fprintf(stderr,"height=%d\n",height);
+		fprintf(stderr,"height=%ld\n", (long)height);
 		internal_error("Invalid height in buffer_to_bitmap_incremental\n");
 	}
 	if (cimg->width<1||cimg->height<1){
-		fprintf(stderr,"cimg->width=%d, cimg->height=%d\n",cimg->width,
-				cimg->height);
+		fprintf(stderr,"cimg->width=%ld, cimg->height=%ld\n", (long)cimg->width, (long)cimg->height);
 		internal_error("Invalid cimg->width x cimg->height in\
 buffer_to_bitmap_incremental");
 	}
 #endif /* #ifdef DEBUG */
-	if ((unsigned)cimg->width > MAXINT / max_height / 3 / sizeof(*tmp)) overalloc();
-	tmp=mem_alloc(cimg->width*(height<max_height?height:max_height)*3*sizeof(*tmp));
+	if ((size_t)cimg->width > MAX_SIZE_T / (size_t)max_height / 3 / sizeof(*tmp)) overalloc();
+	tmp=mem_alloc((size_t)cimg->width * (size_t)(height < max_height ? height : max_height) * 3 * sizeof(*tmp));
 	/* Prepare a fake bitmap for dithering */
-	tmpbmp.x=cimg->width;
+	tmpbmp.x = (int)cimg->width;
 	if (!use_strip){
 	       tmpbmp.data=(unsigned char *)cimg->bmp.data+cimg->bmp.skip*yoff;
 	       add1=cimg->bmp.skip*max_height;
 	}
 	add2=cimg->buffer_bytes_per_pixel*cimg->width*max_height;
 not_enough:
-	tmpbmp.y=height<max_height?height:max_height;
+	tmpbmp.y = (int)(height < max_height ? height : max_height);
 	if (use_strip) {
-		tmpbmp.data=drv->prepare_strip(&(cimg->bmp),yoff,tmpbmp.y);
+		tmpbmp.data = drv->prepare_strip(&(cimg->bmp), (int)yoff, tmpbmp.y);
 		if (!tmpbmp.data) goto prepare_failed;
 	}
 	tmpbmp.skip=cimg->bmp.skip;
 	buffer_to_16(tmp, cimg, buffer, tmpbmp.y);
-	if (dregs){
+	if (dregs) {
 		dither_restart(tmp, &tmpbmp, dregs);
-	}
-	else {
+	} else {
 		(*round_fn)(tmp, &tmpbmp);
 	}
 	if (use_strip) {
 		prepare_failed:
-		drv->commit_strip(&(cimg->bmp),yoff,tmpbmp.y);
+		drv->commit_strip(&(cimg->bmp), (int)yoff, tmpbmp.y);
 	}
 	height-=tmpbmp.y;
 	if (!height) goto end;
@@ -552,7 +554,8 @@ end:
 static void buffer_to_bitmap(struct cached_image *cimg)
 {
 	unsigned short *tmp, *tmp1;
-	int ix, iy, ox, oy, gonna_be_smart;
+	ssize_t ix, iy, ox, oy;
+	int gonna_be_smart;
 	int *dregs;
 
 #ifdef DEBUG
@@ -562,10 +565,8 @@ static void buffer_to_bitmap(struct cached_image *cimg)
 	}
 	if (cimg->strip_optimized) internal_error("strip_optimized in buffer_to_bitmap");
 	if (cimg->width<1||cimg->height<1){
-		fprintf(stderr,"cimg->width=%d, cimg->height=%d\n",cimg->width,
-				cimg->height);
-		internal_error("Invalid cimg->width x cimg->height in\
-buffer_to_bitmap");
+		fprintf(stderr,"cimg->width=%ld, cimg->height=%ld\n", (long)cimg->width, (long)cimg->height);
+		internal_error("Invalid cimg->width x cimg->height in buffer_to_bitmap");
 	}
 #endif /* #ifdef DEBUG */
 
@@ -581,10 +582,10 @@ buffer_to_bitmap");
 	if (ix==ox&&iy==oy) gonna_be_smart=1;
 	else{
 		gonna_be_smart=0;
-		if (ix && (unsigned)ix * (unsigned)iy / (unsigned)ix != (unsigned)iy) overalloc();
-		if ((unsigned)ix * (unsigned)iy > MAXINT / sizeof(*tmp) / 3) overalloc();
-		tmp=mem_alloc_mayfail(ix*iy*3*sizeof(*tmp));
-		if (tmp) buffer_to_16(tmp,cimg,cimg->buffer,iy);
+		if (ix && (size_t)ix * (size_t)iy / (size_t)ix != (size_t)iy) overalloc();
+		if ((size_t)ix * (size_t)iy > MAX_SIZE_T / sizeof(*tmp) / 3) overalloc();
+		tmp = mem_alloc_mayfail((size_t)ix * (size_t)iy * 3 * sizeof(*tmp));
+		if (tmp) buffer_to_16(tmp, cimg, cimg->buffer, iy);
 		if (!cimg->decoder){
 			mem_free_buffer(cimg);
 			cimg->buffer=NULL;
@@ -603,8 +604,8 @@ buffer_to_bitmap");
 		}
 	}
 	if (cimg->bmp_used) drv->unregister_bitmap(&cimg->bmp);
-	cimg->bmp.x=ox;
-	cimg->bmp.y=oy;
+	cimg->bmp.x = (int)ox;
+	cimg->bmp.y = (int)oy;
 	if (drv->get_empty_bitmap(&(cimg->bmp))) {
 		if (!gonna_be_smart) {
 			if (tmp) {
@@ -615,8 +616,8 @@ buffer_to_bitmap");
 	}
 	if (gonna_be_smart){
 		if (dither_images) {
-			if ((unsigned)cimg->width > MAXINT / 3 / sizeof(*dregs)) overalloc();
-			dregs = mem_calloc(sizeof(*dregs)*3*cimg->width);
+			if ((size_t)cimg->width > MAX_SIZE_T / 3 / sizeof(*dregs)) overalloc();
+			dregs = mem_calloc(sizeof(*dregs) * 3 * (size_t)cimg->width);
 		} else {
 			dregs = NULL;
 		}
@@ -949,8 +950,18 @@ img_process_download.\n");
 			img_end(cimg);
 		}
 	} else if (!chopped) {
-		if (fdatac && f_is_finished(fdatac->f_data)) {
-			refresh_image(fdatac, &goi->goti.go, 2000);
+		if (fdatac) {
+			if (f_is_finished(fdatac->f_data)) {
+				refresh_image(fdatac, &goi->goti.go, 2000);
+			} else {
+	/*
+	 * Fix a bug - if we have a text file with html and built-in image using
+	 * the data:// url. If we press '\' to toggle the view from text to
+	 * html, the image is not displayed correctly. We need to reset
+	 * fdatac->done to force re-parse.
+	 */
+				fdatac->done = 0;
+			}
 		}
 	}
 	return chopped;
@@ -1206,6 +1217,7 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 	struct g_object_image *image;
 	struct cached_image *cimg;
 	int retval;
+	ssize_t xw, yw;
 
 	image=mem_calloc(sizeof(struct g_object_image));
 	global_goi = image;
@@ -1225,17 +1237,21 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 
 	if (im->autoscale_x && im->autoscale_y) {
 		/* Autoscale requested */
-		image->goti.go.xw = im->autoscale_x;
-		image->goti.go.yw = im->autoscale_y;
+		xw = im->autoscale_x;
+		yw = im->autoscale_y;
+		image->goti.go.xw = (int)xw;
+		image->goti.go.yw = (int)yw;
 		image->xyw_meaning = MEANING_AUTOSCALE;
 	}else{
 		/* Autoscale not requested */
-		image->goti.go.xw = img_scale_h(d_opt->image_scale, im->xsize);
-		image->goti.go.yw = img_scale_v(d_opt->image_scale, im->ysize);
+		xw = img_scale_h(d_opt->image_scale, im->xsize);
+		yw = img_scale_v(d_opt->image_scale, im->ysize);
+		image->goti.go.xw = (int)xw;
+		image->goti.go.yw = (int)yw;
 		image->xyw_meaning = MEANING_DIMS;
 	}
-	if (image->goti.go.xw >= 0 && image->goti.go.yw >= 0) {
-		if (!is_image_size_sane(image->goti.go.xw, image->goti.go.yw)) {
+	if (xw >= 0 && yw >= 0) {
+		if (!is_image_size_sane(xw, yw)) {
 			mem_free(image);
 			return NULL;
 		}
@@ -1273,8 +1289,8 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 next_chunk:
 	retval = img_process_download(image, NULL);
 	if (retval && !(cimg->state & 4)) goto next_chunk;
-	image->goti.go.xw = image->cimg->xww;
-	image->goti.go.yw = image->cimg->yww;
+	image->goti.go.xw = (int)image->cimg->xww;
+	image->goti.go.yw = (int)image->cimg->yww;
 	if (cimg->state == 0 || cimg->state == 8 || (!image->af->rq->ce && image->af->unknown_image_size)) if (image->af->need_reparse != -1) image->af->need_reparse = 1;
 	if (im->insert_flag) add_to_list(current_f_data->images, image);
 	else image->list_entry.prev = image->list_entry.next = NULL;

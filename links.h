@@ -32,9 +32,9 @@
 
 #include "com-defs.h"
 
-#define LINKS_COPYRIGHT "(C) 1999 - 2018 Mikulas Patocka\n(C) 2000 - 2018 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2018 Mikul\341s Patocka\n(C) 2000 - 2018 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2018 Mikul\341\271 Pato\350ka\n(C) 2000 - 2018 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT "(C) 1999 - 2019 Mikulas Patocka\n(C) 2000 - 2019 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2019 Mikul\341s Patocka\n(C) 2000 - 2019 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2019 Mikul\341\271 Pato\350ka\n(C) 2000 - 2019 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
 
 #if defined(__GNUC__) && defined(__GNUC_MINOR__)
 #if ((__GNUC__ >= 5 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 4))) && \
@@ -613,10 +613,10 @@ extern unsigned alloc_overhead;
 void *do_not_optimize_here(void *p);
 void init_heap(void);
 void check_memory_leaks(void);
-void error(char *, ...) PRINTF_FORMAT(1, 2);
-void fatal_exit(char *, ...) PRINTF_FORMAT(1, 2) ATTR_NORETURN;
-void debug_msg(char *, ...) PRINTF_FORMAT(1, 2);
-void int_error(char *, ...) PRINTF_FORMAT(1, 2)
+void error(const char *, ...) PRINTF_FORMAT(1, 2);
+void fatal_exit(const char *, ...) PRINTF_FORMAT(1, 2) ATTR_NORETURN;
+void debug_msg(const char *, ...) PRINTF_FORMAT(1, 2);
+void int_error(const char *, ...) PRINTF_FORMAT(1, 2)
 #ifndef NO_IE
 	ATTR_NORETURN
 #endif
@@ -788,7 +788,7 @@ struct list_head {
 };
 
 #ifdef DEBUG
-static inline void corrupted_list_entry(unsigned char *file, int line, char *msg, struct list_head *l, struct list_head *a)
+static inline void corrupted_list_entry(unsigned char *file, int line, const char *msg, struct list_head *l, struct list_head *a)
 {
 	errfile = file;
 	errline = line;
@@ -1061,6 +1061,14 @@ void os_detach_console(void);
 int os_default_language(void);
 int os_default_charset(void);
 
+#ifdef WIN
+#define OS_REPORT_ERROR_BUFFER	8192
+#else
+#define OS_REPORT_ERROR_BUFFER	4096
+#endif
+void os_report_error_va(const char *caption, const char *msg, va_list l);
+void os_report_error(const char *caption, const char *msg, ...);
+
 /* memory.c */
 
 #define SH_CHECK_QUOTA		0
@@ -1116,7 +1124,7 @@ int can_read_timeout(int fd, int sec);
 int close_stderr(void);
 void restore_stderr(int);
 unsigned long select_info(int);
-void reinit_child(void);
+void reinit_child(int);
 void select_loop(void (*)(void));
 void terminate_select(void);
 void register_bottom_half(void (*)(void *), void *);
@@ -1448,6 +1456,7 @@ struct status {
 	list_entry_last
 };
 
+int is_noproxy_url(unsigned char *url);
 unsigned char *get_proxy_string(unsigned char *url);
 unsigned char *get_proxy(unsigned char *url);
 int is_proxy_url(unsigned char *url);
@@ -1825,7 +1834,7 @@ void *lru_lookup(struct lru *cache, void *templ, struct lru_entry **row);
  */
 struct bitmap {
 	int x, y; /* Dimensions */
-	int skip; /* Byte distance between vertically consecutive pixels */
+	ssize_t skip; /* Byte distance between vertically consecutive pixels */
 	void *data; /* Pointer to room for topleft pixel */
 	void *flags; /* Allocation flags for the driver */
 };
@@ -1856,6 +1865,7 @@ struct graphics_device {
 	void (*resize_handler)(struct graphics_device *dev);
 	void (*keyboard_handler)(struct graphics_device *dev, int key, int flags);
 	void (*mouse_handler)(struct graphics_device *dev, int x, int y, int buttons);
+	void (*extra_handler)(struct graphics_device *dev, int type, unsigned char *string);
 };
 
 struct driver_param;
@@ -2058,6 +2068,10 @@ void resize_virtual_devices(int x, int y);
 void shutdown_virtual_devices(void);
 #endif
 
+#if defined(GRDRV_X) || defined(GRDRV_HAIKU)
+int x_exec(unsigned char *command, int fg);
+#endif
+
 /* dip.c */
 
 /* Digital Image Processing utilities
@@ -2150,37 +2164,36 @@ int g_char_width(struct style *style, unsigned ch);
 unsigned short ags_8_to_16(unsigned char input, float gamma);
 unsigned char ags_16_to_8(unsigned short input, float gamma);
 unsigned short ags_16_to_16(unsigned short input, float gamma);
-void agx_24_to_48(unsigned short *my_restrict dest, const unsigned char *my_restrict src, int
-			  lenght, float red_gamma, float green_gamma, float
-			  blue_gamma);
+void agx_24_to_48(unsigned short *my_restrict dest, const unsigned char *my_restrict src,
+			  size_t length, float red_gamma, float green_gamma, float blue_gamma);
 void make_gamma_table(struct cached_image *cimg);
-void agx_24_to_48_table(unsigned short *my_restrict dest, const unsigned char *my_restrict src
-	,int lenght, unsigned short *my_restrict gamma_table);
+void agx_24_to_48_table(unsigned short *my_restrict dest, const unsigned char *my_restrict src,
+	size_t length, unsigned short *my_restrict gamma_table);
 void agx_48_to_48_table(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, unsigned short *my_restrict table);
+		const unsigned short *my_restrict src, size_t length, unsigned short *my_restrict table);
 void agx_48_to_48(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, float red_gamma,
+		const unsigned short *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma);
 void agx_and_uc_32_to_48_table(unsigned short *my_restrict dest,
-		const unsigned char *my_restrict src, int lenght, unsigned short *my_restrict table,
+		const unsigned char *my_restrict src, size_t length, unsigned short *my_restrict table,
 		unsigned short rb, unsigned short gb, unsigned short bb);
 void agx_and_uc_32_to_48(unsigned short *my_restrict dest,
-		const unsigned char *my_restrict src, int lenght, float red_gamma,
+		const unsigned char *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma, unsigned short rb, unsigned
 		short gb, unsigned short bb);
 void agx_and_uc_64_to_48_table(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, unsigned short *my_restrict gamma_table,
+		const unsigned short *my_restrict src, size_t length, unsigned short *my_restrict gamma_table,
 		unsigned short rb, unsigned short gb, unsigned short bb);
 void agx_and_uc_64_to_48(unsigned short *my_restrict dest,
-		const unsigned short *my_restrict src, int lenght, float red_gamma,
+		const unsigned short *my_restrict src, size_t length, float red_gamma,
 		float green_gamma, float blue_gamma, unsigned short rb, unsigned
 		short gb, unsigned short bb);
-void mix_one_color_48(unsigned short *my_restrict dest, int length,
+void mix_one_color_48(unsigned short *my_restrict dest, size_t length,
 		   unsigned short r, unsigned short g, unsigned short b);
-void mix_one_color_24(unsigned char *my_restrict dest, int length,
+void mix_one_color_24(unsigned char *my_restrict dest, size_t length,
 		   unsigned char r, unsigned char g, unsigned char b);
-void scale_color(unsigned short *in, int ix, int iy, unsigned short **out,
-	int ox, int oy);
+void scale_color(unsigned short *in, size_t ix, size_t iy, unsigned short **out,
+	size_t ox, size_t oy);
 void update_aspect(void);
 void flush_bitmaps(int flush_font, int flush_images, int redraw_all);
 
@@ -2235,7 +2248,7 @@ static inline long dip_get_color_sRGB(int rgb)
 }
 
 void init_dip(void);
-void get_links_icon(unsigned char **data, int *width, int *height, int *skip, int pad);
+void get_links_icon(unsigned char **data, int *width, int *height, ssize_t *skip, int pad);
 
 #ifdef PNG_USER_MEM_SUPPORTED
 void *my_png_alloc(png_structp png_ptr, png_size_t size);
@@ -2346,9 +2359,12 @@ struct links_event {
 #define EV_INIT		0
 #define EV_KBD		1
 #define EV_MOUSE	2
-#define EV_REDRAW	3
-#define EV_RESIZE	4
-#define EV_ABORT	5
+#define EV_EXTRA	3
+#define EV_REDRAW	4
+#define EV_RESIZE	5
+#define EV_ABORT	6
+
+#define EV_EXTRA_OPEN_URL	0
 
 #define EVH_NOT_PROCESSED		0
 #define EVH_LINK_KEYDOWN_PROCESSED	1
@@ -2496,9 +2512,6 @@ void flush_terminal(struct terminal *);
 
 void set_window_pos(struct window *, int, int, int, int);
 void t_redraw(struct graphics_device *, struct rect *);
-void t_resize(struct graphics_device *);
-void t_kbd(struct graphics_device *, int, int);
-void t_mouse(struct graphics_device *, int, int, int);
 
 #endif
 
@@ -3099,7 +3112,7 @@ struct cached_image {
 	int background_color; /* nezaokrouhlene pozadi:
 			       * sRGB, (r<<16)+(g<<8)+b */
 	unsigned char *url;
-	int wanted_xw, wanted_yw; /* This is what is written in the alt.
+	ssize_t wanted_xw, wanted_yw; /* This is what is written in the alt.
 				     If some dimension is omitted, then
 				     it's <0. This is what was requested
 				     when the image was created. */
@@ -3109,10 +3122,10 @@ struct cached_image {
 	unsigned aspect; /* What aspect ratio the image is for. But the
 		       PNG aspect is ignored :( */
 
-	int xww, yww; /* This is the resulting dimensions on the screen
+	ssize_t xww, yww; /* This is the resulting dimensions on the screen
 			 measured in screen pixels. */
 
-	int width, height; /* From image header.
+	ssize_t width, height; /* From image header.
 			    * If the buffer is allocated,
 			    * it is always allocated to width*height.
 			    * If the buffer is NULL then width and height
@@ -4305,8 +4318,7 @@ extern struct cached_image *global_cimg;
 int header_dimensions_known(struct cached_image *cimg);
 void img_end(struct cached_image *cimg);
 void compute_background_8(struct cached_image *cimg, unsigned char rgb[3]);
-void buffer_to_bitmap_incremental(struct cached_image *cimg
-	,unsigned char *buffer, int height, int yoff, int *dregs, int use_strip);
+void buffer_to_bitmap_incremental(struct cached_image *cimg, unsigned char *buffer, ssize_t height, ssize_t yoff, int *dregs, int use_strip);
 
 /* Below is external interface provided by img.c */
 struct g_part;

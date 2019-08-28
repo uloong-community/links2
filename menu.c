@@ -192,7 +192,7 @@ static void menu_version(void *term_)
 	add_fontconfig_version(&s, &l);
 #endif
 	add_to_str(&s, &l, cast_uchar "\n");
-	
+
 	add_and_pad(&s, &l, term, *text_ptr++, maxlen);
 	add_png_version(&s, &l);
 #ifdef HAVE_JPEG
