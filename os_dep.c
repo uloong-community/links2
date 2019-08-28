@@ -2967,7 +2967,7 @@ unsigned char *links_xterm(void)
 #elif defined(HAIKU)
 		xterm = cast_uchar "Terminal";
 #else
-		xterm = cast_uchar "xterm -e";
+		xterm = cast_uchar "/usr/share/links2/x-terminal-emulator-which-properly-handles-dash-e -e";
 #endif
 	}
 	return xterm;
