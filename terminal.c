@@ -1098,7 +1098,7 @@ void destroy_terminal(void *term_)
 			unhandle_terminal_signals(term);
 			free_all_itrms();
 			if (!list_empty(terminals)) {
-				os_detach_console();
+				need_detach_console = 1;
 			}
 		}
 #ifdef G

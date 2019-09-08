@@ -1,3 +1,10 @@
+links2 (2.20.1-1) unstable; urgency=medium
+
+  * Import new bugfix upstream release 2.20.1.
+    + Refresh patch x-terminal-emulator-instead-of-xterm.diff.
+
+ -- Axel Beckert <abe@debian.org>  Sun, 08 Sep 2019 18:20:56 +0200
+
 links2 (2.20-1) unstable; urgency=high
 
   * Import new upstream release 2.20.

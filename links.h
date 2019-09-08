@@ -1057,7 +1057,15 @@ void os_free_clipboard(void);
 void os_seed_random(unsigned char **pool, int *pool_size);
 int os_send_fg_cookie(int);
 int os_receive_fg_cookie(int);
+extern int need_detach_console;
 void os_detach_console(void);
+static inline void test_detach_console(void)
+{
+	if (need_detach_console) {
+		need_detach_console = 0;
+		os_detach_console();
+	}
+}
 int os_default_language(void);
 int os_default_charset(void);
 
@@ -1124,7 +1132,7 @@ int can_read_timeout(int fd, int sec);
 int close_stderr(void);
 void restore_stderr(int);
 unsigned long select_info(int);
-void reinit_child(int);
+void reinit_child(void);
 void select_loop(void (*)(void));
 void terminate_select(void);
 void register_bottom_half(void (*)(void *), void *);
@@ -1146,7 +1154,6 @@ extern int sh_line;
 void set_handlers_file_line(int, void (*)(void *), void (*)(void *), void *);
 #define set_handlers(a, b, c, d)	(sh_file = (unsigned char *)__FILE__, sh_line = __LINE__, set_handlers_file_line(a, b, c, d))
 void clear_events(int, int);
-extern pid_t signal_pid;
 extern int signal_pipe[2];
 void install_signal_handler(int, void (*)(void *), void *, int);
 void interruptible_signal(int sig, int in);

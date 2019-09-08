@@ -701,7 +701,7 @@ struct signal_handler {
 static volatile int signal_mask[NUM_SIGNALS];
 static volatile struct signal_handler signal_handlers[NUM_SIGNALS];
 
-pid_t signal_pid;
+static pid_t signal_pid;
 int signal_pipe[2];
 
 SIGNAL_HANDLER static void got_signal(int sig)
@@ -921,7 +921,7 @@ void omp_end(void)
 
 #endif
 
-void reinit_child(int free_libevent)
+void reinit_child(void)
 {
 #if !defined(NO_SIGNAL_HANDLERS)
 	signal_pid = getpid();
@@ -931,12 +931,6 @@ void reinit_child(int free_libevent)
 #ifdef HAVE_EVENT_REINIT
 		if (event_reinit(event_base))
 			fatal_exit("ERROR: event_reinit failed: %s", strerror(errno));
-#ifdef HAVE_EVENT_BASE_FREE
-		if (free_libevent) {
-			event_base_free(event_base);
-			event_enabled = 0;
-		}
-#endif
 #endif
 	}
 #endif
@@ -995,6 +989,7 @@ void select_loop(void (*init)(void))
 				redraw_all_terminals();
 			}
 			if (terminate_loop) break;
+			test_detach_console();
 			do_event_loop(EVLOOP_ONCE);
 		}
 		nopr();
@@ -1009,6 +1004,7 @@ void select_loop(void (*init)(void))
 		check_signals();
 		check_timers();
 		if (!F) redraw_all_terminals();
+		test_detach_console();
 #ifdef OS_BAD_SIGNALS
 	/* Cygwin has buggy signals that sometimes don't interrupt select.
 	   So don't wait indefinitely in it. */

@@ -3,7 +3,7 @@ Reviewed-By: Axel Beckert <abe@debian.org>
 
 --- a/os_dep.c
 +++ b/os_dep.c
-@@ -2967,7 +2967,7 @@
+@@ -2966,7 +2966,7 @@
  #elif defined(HAIKU)
  		xterm = cast_uchar "Terminal";
  #else
