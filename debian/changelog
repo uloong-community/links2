@@ -1,3 +1,10 @@
+links2 (2.20.2-1) unstable; urgency=medium
+
+  * Import new upstream bugfix release 2.20.2.
+  * Declare compliance with Debian Policy 4.4.1. (No changes needed.)
+
+ -- Axel Beckert <abe@debian.org>  Tue, 01 Oct 2019 00:09:31 +0200
+
 links2 (2.20.1-1) unstable; urgency=medium
 
   * Import new bugfix upstream release 2.20.1.
