@@ -599,7 +599,8 @@ static inline void redraw_mouse_sophisticated(void)
 
 static void redraw_mouse(void)
 {
-	if (!fb_active) return; /* We are not drawing */
+	int rs;
+	START_GR;
 	if (mouse_x!=background_x||mouse_y!=background_y){
 		if (RECTANGLES_INTERSECT(
 			background_x, background_x+arrow_width,
@@ -621,6 +622,7 @@ static void redraw_mouse(void)
 			background_y=mouse_y;
 		}
 	}
+	END_GR;
 }
 
 static void alloc_palette(struct palette *pal)
@@ -1100,6 +1102,7 @@ static void fb_ps2_in(void *nic)
 
 	last_mouse_buttons = button;
 	if (!current_virtual_device) return;
+	if (!fb_active) button = B_MOVE;
 	if (current_virtual_device->mouse_handler) current_virtual_device->mouse_handler(current_virtual_device, mouse_x, mouse_y, button);
 	redraw_mouse();
 	EINTRLOOP(rs, fsync(fb_handle));

@@ -14,6 +14,8 @@
 #endif
 
 #ifdef WIN
+/*#define UNICODE*/
+/*#define NO_STRICT*/
 #include <windows.h>
 #endif
 
@@ -989,6 +991,7 @@ void close_fork_tty(void)
 	int rs;
 #ifndef NO_SIGNAL_HANDLERS
 	EINTRLOOP(rs, close(signal_pipe[0]));
+	EINTRLOOP(rs, close(signal_pipe[1]));
 #endif
 #ifdef G
 	if (drv && drv->after_fork) drv->after_fork();
@@ -1591,7 +1594,7 @@ int exe_on_background(unsigned char *path, unsigned char *del)
 
 	if (use_create_process) {
 		PROCESS_INFORMATION pi;
-		STARTUPINFO si;
+		STARTUPINFOA si;
 		memset(&pi, 0, sizeof pi);
 		memset(&si, 0, sizeof si);
 		si.cb = sizeof si;
@@ -3320,10 +3323,10 @@ int os_default_language(void)
 			return l;
 	}
 	id = GetUserDefaultUILanguage();
-	if (!GetLocaleInfo(id, LOCALE_SISO639LANGNAME, cast_char iso639, 9))
+	if (!GetLocaleInfoA(id, LOCALE_SISO639LANGNAME, cast_char iso639, 9))
 		return -1;
 	iso3166[0] = 0;
-	GetLocaleInfo(id, LOCALE_SISO3166CTRYNAME, cast_char iso3166, 9);
+	GetLocaleInfoA(id, LOCALE_SISO3166CTRYNAME, cast_char iso3166, 9);
 	strcpy(cast_char loc, cast_const_char iso639);
 	if (id >= 0x400 && iso3166[0]) {
 		strcat(cast_char loc, "_");
@@ -3403,7 +3406,7 @@ void os_report_error_va(const char *caption, const char *msg, va_list l)
 #ifdef WIN
 	char msg_buffer[OS_REPORT_ERROR_BUFFER];
 	vsnprintf(msg_buffer, sizeof msg_buffer, msg, l);
-	MessageBox(NULL, msg_buffer, caption, MB_OK | MB_ICONEXCLAMATION);
+	MessageBoxA(NULL, msg_buffer, caption, MB_OK | MB_ICONEXCLAMATION);
 #endif
 }
 
