@@ -1,3 +1,9 @@
+links2 (2.19-2build1) focal; urgency=medium
+
+  * No-change rebuild for libevent soname changes.
+
+ -- Matthias Klose <doko@ubuntu.com>  Sat, 19 Oct 2019 19:56:03 +0000
+
 links2 (2.19-2) unstable; urgency=medium
 
   * Upload to unstable again.
