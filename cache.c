@@ -239,7 +239,7 @@ static void mem_free_fragment(struct fragment *f)
 
 #define sf(x) e->data_size += (x), cache_size += (my_uintptr_t)(x)
 
-#define C_ALIGN(x) ((((x) + sizeof(struct fragment) + alloc_overhead) | (page_size - 1)) - sizeof(struct fragment) - alloc_overhead)
+#define C_ALIGN(x) ((((x) + (sizeof(struct fragment) + alloc_overhead - 1)) | (page_size - 1)) - (sizeof(struct fragment) + alloc_overhead - 1))
 
 int add_fragment(struct cache_entry *e, off_t offset, const unsigned char *data, off_t length)
 {

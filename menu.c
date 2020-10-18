@@ -359,45 +359,52 @@ void exit_prog(struct terminal *term, void *d, void *ses_)
 struct refresh {
 	struct terminal *term;
 	struct window *win;
-	struct session *ses;
-	int (*fn)(struct terminal *term, struct refresh *r);
-	void *data;
+	struct dialog *dlg;
+	unsigned char *(*txt)(struct terminal *term);
 	struct timer *timer;
 };
 
 static void refresh(void *r_)
 {
 	struct refresh *r = (struct refresh *)r_;
-	r->timer = NULL;
-	if (r->fn(r->term, r) > 0)
-		return;
-	delete_window(r->win);
-}
-
-static void end_refresh(struct refresh *r)
-{
-	if (r->timer != NULL) kill_timer(r->timer);
-	mem_free(r);
+	unsigned char **udata = r->dlg->udata;
+	unsigned char *txt = r->txt(r->win->term);
+	if (strcmp(cast_const_char udata[0], cast_const_char txt)) {
+		mem_free(udata[0]);
+		udata[0] = txt;
+		if (!F) redraw_below_window(r->win);
+		redraw_window(r->win);
+	} else {
+		mem_free(txt);
+	}
+	r->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r);
 }
 
 static void refresh_abort(struct dialog_data *dlg)
 {
-	end_refresh(dlg->dlg->udata2);
+	struct refresh *r = dlg->dlg->udata2;
+	unsigned char **udata = r->dlg->udata;
+	if (r->timer != NULL) kill_timer(r->timer);
+	mem_free(udata[0]);
+	mem_free(r);
 }
 
-static int resource_info(struct terminal *term, struct refresh *r2)
+static void refresh_dialog_box(struct terminal *term, unsigned char *(*txt)(struct terminal *))
 {
-	unsigned char *a;
-	int l;
-	struct refresh *r;
-
-	r = mem_alloc(sizeof(struct refresh));
+	struct refresh *r = mem_alloc(sizeof(struct refresh));
 	r->term = term;
-	r->win = NULL;
-	r->fn = resource_info;
-	r->timer = NULL;
-	l = 0;
-	a = init_str();
+	r->win = list_struct(term->windows.next, struct window);
+	r->txt = txt;
+	r->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r);
+	r->dlg = ((struct dialog_data *)r->win->data)->dlg;
+	r->dlg->udata2 = r;
+	r->dlg->abort = refresh_abort;
+}
+
+static unsigned char *resource_info_msg(struct terminal *term)
+{
+	unsigned char *a = init_str();
+	int l = 0;
 
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_RESOURCES), term));
 	add_to_str(&a, &l, cast_uchar ": ");
@@ -520,41 +527,68 @@ static int resource_info(struct terminal *term, struct refresh *r2)
 	add_to_str(&a, &l, get_text_translation(TEXT_(T_SERVERS), term));
 #endif
 	add_chr_to_str(&a, &l, '.');
+	/*{
+		int j = get_time() / 100 % 170;
+		int i;
+		add_chr_to_str(&a, &l, '\n');
+		for (i = 0; i < j; i++)
+			add_chr_to_str(&a, &l, '-');
+	}*/
 
-	if (r2 && !strcmp(cast_const_char a, cast_const_char *(unsigned char **)((struct dialog_data *)r2->win->data)->dlg->udata)) {
-		mem_free(a);
-		mem_free(r);
-		r2->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r2);
-		return 1;
-	}
-
-	msg_box(term, getml(a, NULL), TEXT_(T_RESOURCES), AL_LEFT, a, MSG_BOX_END, (void *)r, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
-	r->win = list_struct(term->windows.next, struct window);
-	((struct dialog_data *)r->win->data)->dlg->abort = refresh_abort;
-	r->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r);
-	return 0;
+	return a;
 }
 
 static void resource_info_menu(struct terminal *term, void *d, void *ses_)
 {
-	resource_info(term, NULL);
+	unsigned char *a = resource_info_msg(term);
+	msg_box(term, NULL, TEXT_(T_RESOURCES), AL_LEFT, a, MSG_BOX_END, NULL, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
+	refresh_dialog_box(term, resource_info_msg);
 }
 
 #ifdef LEAK_DEBUG
 
-static int memory_info(struct terminal *term, struct refresh *r2)
-{
-	unsigned char *a;
-	int l;
-	struct refresh *r;
+#if defined(LEAK_DEBUG_LIST)
 
-	r = mem_alloc(sizeof(struct refresh));
-	r->term = term;
-	r->win = NULL;
-	r->fn = memory_info;
-	r->timer = NULL;
-	l = 0;
-	a = init_str();
+static void top_blocks(void *r_, int mode, unsigned char *caption)
+{
+	struct refresh *r = (struct refresh *)r_;
+	struct terminal *term = r->term;
+	unsigned char *tm;
+	int n_entries;
+
+	if (!F) {
+		n_entries = term->y - 7;
+#ifdef G
+	} else {
+		n_entries = term->y / G_BFU_FONT_SIZE - 7;
+#endif
+	}
+
+	if (n_entries < 3)
+		n_entries = 3;
+
+	tm = get_top_memory(mode, n_entries);
+	msg_box(term, getml(tm, NULL), caption, AL_LEFT | AL_MONO, tm, MSG_BOX_END, (void *)r, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
+}
+
+static void most_allocated(void *r_)
+{
+	struct refresh *r = (struct refresh *)r_;
+	top_blocks(r, GTM_MOST_ALLOCATED, TEXT_(T_MOST_ALLOCATED));
+}
+
+static void largest_blocks(void *r_)
+{
+	struct refresh *r = (struct refresh *)r_;
+	top_blocks(r, GTM_LARGEST_BLOCKS, TEXT_(T_LARGEST_BLOCKS));
+}
+
+#endif
+
+static unsigned char *memory_info_msg(struct terminal *term)
+{
+	unsigned char *a = init_str();
+	int l = 0;
 
 	add_unsigned_long_num_to_str(&a, &l, mem_amount);
 	add_chr_to_str(&a, &l, ' ');
@@ -597,23 +631,19 @@ static int memory_info(struct terminal *term, struct refresh *r2)
 	add_chr_to_str(&a, &l, '.');
 #endif
 
-	if (r2 && !strcmp(cast_const_char a, cast_const_char *(unsigned char **)((struct dialog_data *)r2->win->data)->dlg->udata)) {
-		mem_free(a);
-		mem_free(r);
-		r2->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r2);
-		return 1;
-	}
-
-	msg_box(term, getml(a, NULL), TEXT_(T_MEMORY_INFO), AL_CENTER, a, MSG_BOX_END, (void *)r, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
-	r->win = list_struct(term->windows.next, struct window);
-	((struct dialog_data *)r->win->data)->dlg->abort = refresh_abort;
-	r->timer = install_timer(RESOURCE_INFO_REFRESH, refresh, r);
-	return 0;
+	return a;
 }
 
 static void memory_info_menu(struct terminal *term, void *d, void *ses_)
 {
-	memory_info(term, NULL);
+	unsigned char *a = memory_info_msg(term);
+
+#if defined(LEAK_DEBUG_LIST)
+	msg_box(term, NULL, TEXT_(T_MEMORY_INFO), AL_CENTER, a, MSG_BOX_END, NULL, 3, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC, TEXT_(T_MOST_ALLOCATED), most_allocated, 0, TEXT_(T_LARGEST_BLOCKS), largest_blocks, 0);
+#else
+	msg_box(term, NULL, TEXT_(T_MEMORY_INFO), AL_CENTER, a, MSG_BOX_END, NULL, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
+#endif
+	refresh_dialog_box(term, memory_info_msg);
 }
 
 #endif

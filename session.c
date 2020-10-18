@@ -940,12 +940,8 @@ static void download_data(struct status *stat, void *down_)
 				prev_down_url = down->url;
 				down->url = u;
 				down->stat.state = S_WAIT_REDIR;
-				if (down->win) {
-					struct links_event ev = { EV_REDRAW, 0, 0, 0 };
-					ev.x = down->win->term->x;
-					ev.y = down->win->term->y;
-					down->win->handler(down->win, &ev, 0);
-				}
+				if (down->win)
+					redraw_window(down->win);
 				cache = NC_CACHE;
 				if (!strcmp(cast_const_char down->url, cast_const_char prev_down_url) || down->redirect_cnt >= MAX_CACHED_REDIRECTS) cache = NC_RELOAD;
 				allow_flags = get_allow_flags(prev_down_url);
@@ -1050,12 +1046,8 @@ have_frag:
 		abort_download(down);
 		return;
 	}
-	if (down->win) {
-		struct links_event ev = { EV_REDRAW, 0, 0, 0 };
-		ev.x = down->win->term->x;
-		ev.y = down->win->term->y;
-		down->win->handler(down->win, &ev, 0);
-	}
+	if (down->win)
+		redraw_window(down->win);
 }
 
 unsigned char *translate_download_file(unsigned char *fi)
@@ -1822,22 +1814,25 @@ void html_interpret_recursive(struct f_data_c *f)
 struct additional_file *request_additional_file(struct f_data *f, unsigned char *url_)
 {
 	size_t sl;
+	unsigned h;
 	struct additional_file *af;
-	struct list_head *laf;
 	unsigned char *u, *url;
 	url = stracpy(url_);
 	if ((u = extract_position(url))) mem_free(u);
 	if (!f->af) {
 		if (!(f->af = f->fd->af)) {
-			f->af = f->fd->af = mem_alloc(sizeof(struct additional_files));
+			f->af = f->fd->af = mem_calloc(sizeof(struct additional_files));
 			f->af->refcount = 1;
 			init_list(f->af->af);
 		}
 		f->af->refcount++;
 	}
-	foreach(struct additional_file, af, laf, f->af->af) if (!strcmp(cast_const_char af->url, cast_const_char url)) {
-		mem_free(url);
-		return af;
+	h = hash_string(url) % AF_HASH_SIZE;
+	for (af = f->af->hash[h]; af; af = af->hash_fwdlink) {
+		if (!strcmp(cast_const_char af->url, cast_const_char url)) {
+			mem_free(url);
+			return af;
+		}
 	}
 	sl = strlen(cast_const_char url);
 	if (sl > MAXINT - sizeof(struct additional_file)) overalloc();
@@ -1852,6 +1847,8 @@ struct additional_file *request_additional_file(struct f_data *f, unsigned char 
 	af->need_reparse = 0;
 	af->unknown_image_size = 0;
 	add_to_list(f->af->af, af);
+	af->hash_fwdlink = f->af->hash[h];
+	f->af->hash[h] = af;
 	mem_free(url);
 	return af;
 }
@@ -1863,17 +1860,20 @@ static void copy_additional_files(struct additional_files **a)
 	struct list_head *laf;
 	if (!*a || (*a)->refcount == 1) return;
 	(*a)->refcount--;
-	afs = mem_alloc(sizeof(struct additional_files));
+	afs = mem_calloc(sizeof(struct additional_files));
 	afs->refcount = 1;
 	init_list(afs->af);
 	foreachback(struct additional_file, af, laf, (*a)->af) {
 		struct additional_file *afc;
+		unsigned h = hash_string(af->url) % AF_HASH_SIZE;
 		size_t sl = strlen(cast_const_char af->url);
 		if (sl > MAXINT - sizeof(struct additional_file)) overalloc();
 		afc = mem_alloc(sizeof(struct additional_file) + sl);
 		memcpy(afc, af, sizeof(struct additional_file) + sl);
 		if (af->rq) clone_object(af->rq, &afc->rq);
 		add_to_list(afs->af, afc);
+		afc->hash_fwdlink = afs->hash[h];
+		afs->hash[h] = afc;
 	}
 	*a = afs;
 }

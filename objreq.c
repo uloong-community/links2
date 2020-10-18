@@ -119,7 +119,7 @@ static int auth_window(struct object_request *rq, unsigned char *realm)
 {
 	unsigned char *host, *port;
 	struct dialog *d;
-	struct auth_dialog *a;
+	struct auth_dialog * volatile a;	/* avoid gcc-10 warning */
 	struct terminal *term;
 	unsigned char *urealm;
 	struct session *ses;

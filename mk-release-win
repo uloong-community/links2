@@ -51,7 +51,8 @@ cd ..
 
 mkdir -p dll
 cp /bin/cygwin1.dll dll
-strip links.exe links-g.exe dll/cygwin1.dll
+strip links.exe links-g.exe
+#dll/cygwin1.dll
 
 if [ "`uname -m`" != x86_64 ]; then
 	/cygdrive/c/Program\ Files\ \(x86\)/NSIS/makensis.exe links.nsi

@@ -12,9 +12,13 @@ links2 binary: spelling-error-in-binary usr/bin/links2 coul could
 links2 binary: spelling-error-in-binary usr/bin/links2 meny many
 links2 binary: spelling-error-in-binary usr/bin/links2 Acces Access
 links2 binary: spelling-error-in-binary usr/bin/links2 recommand recommend
-links2 binary: spelling-error-in-binary usr/bin/links2 Soket Socket
+links2 binary: spelling-error-in-binary usr/bin/links2 mor more
 links2 binary: spelling-error-in-binary usr/bin/links2 Warnig Warning
 links2 binary: spelling-error-in-binary usr/bin/links2 Buit Built
 
 # Part of a compiled in font
 links2 binary: spelling-error-in-binary usr/bin/links2 konW know
+
+# Part of the application, no documentation
+links2: package-contains-documentation-outside-usr-share-doc usr/share/links2/calibration.html
+links2: package-contains-documentation-outside-usr-share-doc usr/share/links2/kalibrace.html

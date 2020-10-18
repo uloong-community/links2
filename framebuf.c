@@ -1561,9 +1561,9 @@ retry1:
 	install_signal_handler(SIGINT, fb_ctrl_c, fb_kbd, 0);
 
 	/* mouse */
-	mouse_buffer = mem_alloc(fb_pixelsize*arrow_area);
-	background_buffer = mem_alloc(fb_pixelsize*arrow_area);
-	new_background_buffer = mem_alloc(fb_pixelsize*arrow_area);
+	mouse_buffer = mem_alloc(fb_pixelsize * arrow_area);
+	background_buffer = mem_alloc(fb_pixelsize * arrow_area);
+	new_background_buffer = mem_alloc(fb_pixelsize * arrow_area);
 	background_x = mouse_x = fb_xsize >> 1;
 	background_y = mouse_y = fb_ysize >> 1;
 	mouse_black = fb_driver.get_color(0);

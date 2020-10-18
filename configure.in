@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.20.2)
+AM_INIT_AUTOMAKE(links, 2.21)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -906,7 +906,7 @@ if test -z "$disable_ssl"; then
 		if test "$cf_result" = nss; then
 			AC_DEFINE(HAVE_NSS)
 		fi
-		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get0_verified_chain SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip)
+		AC_HAVE_FUNCS(ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get0_verified_chain SSL_get1_peer_certificate SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip)
 		AC_CACHE_CHECK([for CRYPTO_set_mem_functions without file/line], ac_cv_have_crypto_set_mem_functions_1,
 			AC_TRY_LINK([#include <openssl/crypto.h>
 			static int csmf(void *(*m)(size_t), void *(*r)(void *, size_t), void (*f)(void *)) { return 0; }
@@ -1437,7 +1437,7 @@ fi
 		fi
 
 		AC_CHECK_HEADERS(cairo.h librsvg/rsvg.h librsvg/rsvg-cairo.h librsvg/librsvg-features.h)
-		AC_HAVE_FUNCS(rsvg_handle_render_cairo)
+		AC_HAVE_FUNCS(rsvg_handle_render_cairo rsvg_handle_read_stream_sync)
 		if test "$ac_cv_func_rsvg_handle_render_cairo" != yes; then
 			AC_CHECK_LIB(rsvg-2, rsvg_handle_render_cairo)
 		fi

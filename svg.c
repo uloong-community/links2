@@ -26,10 +26,8 @@
 
 struct svg_decoder {
 	RsvgHandle *handle;
-#ifdef CURRENTCOLOR_HACK
 	unsigned char *buffer;
 	int len;
-#endif
 };
 
 void svg_start(struct cached_image *cimg)
@@ -52,39 +50,53 @@ void svg_start(struct cached_image *cimg)
 	}
 
 	deco = mem_alloc(sizeof(struct svg_decoder));
-#ifdef CURRENTCOLOR_HACK
 	deco->buffer = init_str();
 	deco->len = 0;
-#endif
 
 	cimg->decoder = deco;
 	deco->handle = rsvg_handle_new();
 }
 
+static int write_data(struct svg_decoder *deco, unsigned char *data, int length)
+{
+	GError *er = NULL;
+	int h1 = close_std_handle(1);
+	int h2 = close_std_handle(2);
+#ifdef HAVE_RSVG_HANDLE_READ_STREAM_SYNC
+	GInputStream *is = g_memory_input_stream_new_from_data((const void *)data, length, NULL);
+	if (!is)
+		return -1;
+	if (!rsvg_handle_read_stream_sync(deco->handle, is, NULL, &er)) {
+		g_error_free(er);
+		restore_std_handle(1, h1);
+		restore_std_handle(2, h2);
+		return -1;
+	}
+#else
+	if (!rsvg_handle_write(deco->handle, (const guchar *)data, length, &er)) {
+		g_error_free(er);
+		restore_std_handle(1, h1);
+		restore_std_handle(2, h2);
+		return -1;
+	}
+#endif
+	restore_std_handle(1, h1);
+	restore_std_handle(2, h2);
+
+	return 0;
+}
+
 void svg_restart(struct cached_image *cimg, unsigned char *data, int length)
 {
 	struct svg_decoder *deco = (struct svg_decoder *)cimg->decoder;
-#ifndef CURRENTCOLOR_HACK
-	GError *er = NULL;
-	int h;
-
-	h = close_stderr();
-	if (!rsvg_handle_write(deco->handle, (const guchar *)data, length, &er)) {
-		g_error_free(er);
-		restore_stderr(h);
-		img_end(cimg);
-	}
-	restore_stderr(h);
-#else
 	add_bytes_to_str(&deco->buffer, &deco->len, data, length);
-#endif
 }
 
+static void svg_hack_buffer(struct svg_decoder *deco)
+{
 #ifdef CURRENTCOLOR_HACK
 #define find_string	"\"currentColor\""
 #define replace_string	"\"black\""
-static void svg_hack_buffer(struct svg_decoder *deco)
-{
 	unsigned char *new_buffer = init_str();
 	int new_len = 0;
 	unsigned char *ptr = deco->buffer;
@@ -107,37 +119,37 @@ static void svg_hack_buffer(struct svg_decoder *deco)
 	mem_free(deco->buffer);
 	deco->buffer = new_buffer;
 	deco->len = new_len;
-}
 #endif
+}
 
 void svg_finish(struct cached_image *cimg)
 {
 	struct svg_decoder *deco = (struct svg_decoder *)cimg->decoder;
-	GError *er = NULL;
 	RsvgDimensionData dim;
 	cairo_surface_t *surf;
 	cairo_t *cairo;
 	unsigned char *end_buffer, *p;
-	int h;
+	int h1, h2;
 
-#ifdef CURRENTCOLOR_HACK
 	svg_hack_buffer(deco);
-	h = close_stderr();
-	if (!rsvg_handle_write(deco->handle, (const guchar *)deco->buffer, deco->len, &er)) {
-		g_error_free(er);
-		restore_stderr(h);
+	if (write_data(deco, deco->buffer, deco->len))
 		goto end;
-	}
-	restore_stderr(h);
-#endif
 
-	h = close_stderr();
-	if (!rsvg_handle_close(deco->handle, &er)) {
-		g_error_free(er);
-		restore_stderr(h);
-		goto end;
+#ifndef HAVE_RSVG_HANDLE_READ_STREAM_SYNC
+	{
+		h1 = close_std_handle(1);
+		h2 = close_std_handle(2);
+		GError *er = NULL;
+		if (!rsvg_handle_close(deco->handle, &er)) {
+			g_error_free(er);
+			restore_std_handle(1, h1);
+			restore_std_handle(2, h2);
+			goto end;
+		}
+		restore_std_handle(1, h1);
+		restore_std_handle(2, h2);
 	}
-	restore_stderr(h);
+#endif
 
 	rsvg_handle_get_dimensions(deco->handle, &dim);
 
@@ -164,10 +176,12 @@ void svg_finish(struct cached_image *cimg)
 	if (dim.width && dim.height)
 		cairo_scale(cairo, (double)cimg->width / (double)dim.width, (double)cimg->height / (double)dim.height);
 
-	h = close_stderr();
+	h1 = close_std_handle(1);
+	h2 = close_std_handle(2);
 	rsvg_handle_render_cairo(deco->handle, cairo);
 	cairo_surface_flush(surf);
-	restore_stderr(h);
+	restore_std_handle(1, h1);
+	restore_std_handle(2, h2);
 
 	end_buffer = cimg->buffer + cimg->width * cimg->height * cimg->buffer_bytes_per_pixel;
 	if (!big_endian) {
@@ -211,9 +225,7 @@ void svg_destroy_decoder(struct cached_image *cimg)
 {
 	struct svg_decoder *deco = (struct svg_decoder *)cimg->decoder;
 	g_object_unref(deco->handle);
-#ifdef CURRENTCOLOR_HACK
 	mem_free(deco->buffer);
-#endif
 }
 
 void add_svg_version(unsigned char **s, int *l)

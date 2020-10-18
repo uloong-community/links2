@@ -695,6 +695,12 @@ static void *g_html_special(void *p_, int c, ...)
 			va_end(l);
 			g_hr(p, hr);
 			break;
+		case SP_FORCE_BREAK:
+			if (p->cx > par_format.leftmargin * G_HTML_MARGIN) {
+				g_nobreak = 0;
+				g_line_break(p);
+			}
+			break;
 		default:
 			va_end(l);
 			internal_error("html_special: unknown code %d", c);
