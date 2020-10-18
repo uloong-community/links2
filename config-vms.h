@@ -114,6 +114,9 @@
 /* Define if you have the SSL_get0_verified_chain function.  */
 /* #undef HAVE_SSL_GET0_VERIFIED_CHAIN */
 
+/* Define if you have the SSL_get1_peer_certificate function.  */
+/* #undef HAVE_SSL_GET1_PEER_CERTIFICATE */
+
 /* Define if you have the SSL_get1_session function.  */
 /* #undef HAVE_SSL_GET1_SESSION */
 
@@ -910,11 +913,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.20.2"
+#define VERSION "2.21"
 
 
 /* */
-#define VERSION "2.20.2"
+#define VERSION "2.21"
 
 /* */
 /* #undef HAVE_OPENMP */

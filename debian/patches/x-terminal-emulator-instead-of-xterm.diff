@@ -1,5 +1,6 @@
 Description: Use a wrapper around x-terminal-emulator instead of xterm.
 Reviewed-By: Axel Beckert <abe@debian.org>
+Forwarded: not-needed
 
 --- a/os_dep.c
 +++ b/os_dep.c

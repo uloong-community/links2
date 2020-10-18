@@ -607,7 +607,7 @@ static int ftp_process_dirlist(struct cache_entry *ce, off_t *pos, int *d, unsig
 			if ((ee - sp != 1 || buf[sp] != '.') &&
 			    (ee - sp != 2 || buf[sp] != '.' || buf[sp + 1] != '.')) {
 				int i;
-				for (i = 0; i < sp; i++) add_chr_to_str(&str, &sl, ' ');
+				for (i = 0; i < sp; i++) add_to_str(&str, &sl, cast_uchar "&nbsp;");
 				add_to_str(&str, &sl, cast_uchar "<a href=\"../\">..</a>\n");
 			}
 		}

@@ -1209,9 +1209,19 @@ void draw_doc(struct terminal *t, void *scr_)
 		if (vs->view_pos < 0) vs->view_pos = 0;
 		if (vy != vs->view_pos) vy = vs->view_pos, check_vs(scr);
 		for (y = vy <= 0 ? 0 : vy; y < (-vy + scr->f_data->y <= yw ? scr->f_data->y : yw + vy); y++) {
+			struct line *ln = &scr->f_data->data[y];
 			int st = vx <= 0 ? 0 : vx;
-			int en = -vx + scr->f_data->data[y].l <= xw ? scr->f_data->data[y].l : xw + vx;
-			set_line(t, xp + st - vx, yp + y - vy, en - st, &scr->f_data->data[y].d[st]);
+			int en = -vx + ln->l <= xw ? ln->l : xw + vx;
+			int xoff = xp + st - vx;
+			int yoff = yp + y - vy;
+			if (ln->allocated >= 0) {
+				set_line(t, xoff, yoff, en - st, &ln->u.du[st]);
+			} else {
+				int i;
+				for (i = 0; i < en - st; i++) {
+					set_char(t, xoff + i, yoff, ln->u.dc[st + i], ln->allocated & 0xff);
+				}
+			}
 		}
 		draw_forms(t, scr);
 		if (active) draw_current_link(t, scr);
@@ -1281,9 +1291,10 @@ int dump_to_file(struct f_data *fd, int h)
 		unsigned c;
 		if (x == fd->data[y].l) c = '\n';
 		else {
-			c = fd->data[y].d[x].ch;
+			unsigned char at;
+			get_char_attr(fd, x, y, &c, &at);
 			if (c == 1) c = ' ';
-			if (fd->data[y].d[x].at & ATTR_FRAME && c >= 176 && c < 224) c = frame_dumb[c - 176];
+			if (at & ATTR_FRAME && c >= 176 && c < 224) c = frame_dumb[c - 176];
 		}
 #ifdef ENABLE_UTF8
 		if (fd->opt.cp == utf8_table && c >= 0x80) {
@@ -1668,14 +1679,15 @@ static void left(struct session *ses, struct f_data_c *f, int a)
 
 static int get_at_pos(struct f_data *f, int x, int y)
 {
-	chr *ch;
+	unsigned c;
+	unsigned char at;
 	struct line *ln;
 	if (y < 0 || y >= f->y) return -1;
 	ln = &f->data[y];
 	if (x < 0 || x >= ln->l) return 0;
-	ch = &ln->d[x];
-	if (ch->at & ATTR_FRAME) return 0;
-	return ch->ch != 0 && ch->ch != 1 && ch->ch != ' ' && ch->ch != '~';
+	get_char_attr(f, x, y, &c, &at);
+	if (at & ATTR_FRAME) return 0;
+	return c != 0 && c != 1 && c != ' ' && c != '~';
 }
 
 static void cursor_word(struct session *ses, struct f_data_c *f, int a)

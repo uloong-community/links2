@@ -32,9 +32,9 @@
 
 #include "com-defs.h"
 
-#define LINKS_COPYRIGHT "(C) 1999 - 2019 Mikulas Patocka\n(C) 2000 - 2019 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2019 Mikul\341s Patocka\n(C) 2000 - 2019 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2019 Mikul\341\271 Pato\350ka\n(C) 2000 - 2019 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT "(C) 1999 - 2020 Mikulas Patocka\n(C) 2000 - 2020 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2020 Mikul\341s Patocka\n(C) 2000 - 2020 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2020 Mikul\341\271 Pato\350ka\n(C) 2000 - 2020 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
 
 #if defined(__GNUC__) && defined(__GNUC_MINOR__)
 #if ((__GNUC__ >= 5 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 4))) && \
@@ -758,6 +758,12 @@ unsigned char *debug_stracpy(unsigned char *f, int l, const unsigned char *src);
 
 #endif
 
+#if defined(LEAK_DEBUG) && defined(LEAK_DEBUG_LIST)
+#define GTM_MOST_ALLOCATED	0
+#define GTM_LARGEST_BLOCKS	1
+unsigned char *get_top_memory(int mode, unsigned n);
+#endif
+
 #if !defined(HAVE_SIGSETJMP) || !defined(HAVE_SETJMP_H)
 #ifdef OOPS
 #undef OOPS
@@ -912,6 +918,7 @@ static inline int srch_cmp(unsigned char c1, unsigned char c2)
 int casestrcmp(const unsigned char *s1, const unsigned char *s2);
 int casecmp(const unsigned char *c1, const unsigned char *c2, size_t len);
 int casestrstr(const unsigned char *h, const unsigned char *n);
+unsigned hash_string(unsigned char *s);
 static inline int xstrcmp(const unsigned char *s1, const unsigned char *s2)
 {
 	if (!s1 && !s2) return 0;
@@ -1129,8 +1136,8 @@ extern int terminate_loop;
 int can_write(int fd);
 int can_read(int fd);
 int can_read_timeout(int fd, int sec);
-int close_stderr(void);
-void restore_stderr(int);
+int close_std_handle(int);
+void restore_std_handle(int, int);
 unsigned long select_info(int);
 void reinit_child(void);
 void select_loop(void (*)(void));
@@ -2512,6 +2519,7 @@ void set_window_ptr(struct window *, int, int);
 void get_parent_ptr(struct window *, int *, int *);
 void add_empty_window(struct terminal *, void (*)(void *), void *);
 void draw_to_window(struct window *, void (*)(struct terminal *, void *), void *);
+void redraw_window(struct window *);
 void redraw_all_terminals(void);
 void flush_terminal(struct terminal *);
 
@@ -2700,10 +2708,21 @@ struct link_def {
 	unsigned char *onmousemove;
 };
 
+struct compressed_chars {
+	list_entry_1st
+	int total_len;
+	int cpos;
+	list_entry_last
+	unsigned char chars[1];
+};
+
 struct line {
 	int l;
 	int allocated;
-	chr *d;
+	union {
+		chr *du;
+		unsigned char *dc;
+	} u;
 };
 
 struct point {
@@ -3114,7 +3133,10 @@ struct g_object_tag {
 #define MEANING_AUTOSCALE 1
 struct cached_image {
 	list_entry_1st
-	int refcount;
+	int cimg_refcount;
+
+	struct cached_image **hash_backlink;
+	struct cached_image *hash_fwdlink;
 
 	int background_color; /* nezaokrouhlene pozadi:
 			       * sRGB, (r<<16)+(g<<8)+b */
@@ -3265,13 +3287,17 @@ struct js_event_spec {
  * set RQ upcalls correctly
  */
 
+#define AF_HASH_SIZE		1024
+
 struct additional_files {
 	int refcount;
 	struct list_head af;	/* struct additional_file */
+	struct additional_file *hash[AF_HASH_SIZE];
 };
 
 struct additional_file {
 	list_entry_1st
+	struct additional_file *hash_fwdlink;
 	struct object_request *rq;
 	tcount use_tag;
 	tcount use_tag2;
@@ -3312,6 +3338,7 @@ struct f_data {
 	struct line *data;
 	struct link *links;
 	int nlinks;
+	struct list_head compressed_chars;
 #ifdef JS
 	struct js_event_spec **link_events;
 	int nlink_events;
@@ -3366,6 +3393,18 @@ struct f_data {
 #endif
 	list_entry_last
 };
+
+static inline void get_char_attr(struct f_data *f, int x, int y, unsigned *ch, unsigned char *at)
+{
+	struct line *ln = &f->data[y];
+	if (ln->allocated >= 0) {
+		*ch = ln->u.du[x].ch;
+		*at = ln->u.du[x].at;
+	} else {
+		*ch = ln->u.dc[x];
+		*at = ln->allocated & 0xff;
+	}
+}
 
 struct view_state {
 	int refcount;
@@ -3893,9 +3932,6 @@ struct mainmenu {
 
 struct history_item {
 	list_entry_1st
-#ifdef REORDER_LIST_ENTRIES
-	unsigned char pad;
-#endif
 	list_entry_last
 	unsigned char str[1];
 };
@@ -4359,6 +4395,7 @@ my_uintptr_t imgcache_info(int type);
 struct cached_image *find_cached_image(int bg, unsigned char *url, int xw, int
 		yw, int xyw_meaning, int scale, unsigned aspect);
 void add_image_to_cache(struct cached_image *ci);
+void deref_cached_image(struct cached_image *ci);
 
 #endif
 
@@ -4609,7 +4646,8 @@ int decode_color(unsigned char *, struct rgb *);
 #define SP_NOWRAP	8
 #define SP_REFRESH	9
 #define SP_SET_BASE	10
-#define SP_HR		11
+#define SP_FORCE_BREAK	11
+#define SP_HR		12
 
 struct frameset_param {
 	struct frameset_desc *parent;

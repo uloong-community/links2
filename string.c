@@ -315,4 +315,10 @@ int casestrstr(const unsigned char *h, const unsigned char *n)
 	return 0;
 }
 
-
+unsigned hash_string(unsigned char *u)
+{
+	unsigned hash = 0;
+	for (; *u; u++)
+		hash = hash * 0x11 + *u;
+	return hash;
+}

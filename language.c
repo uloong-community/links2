@@ -136,13 +136,17 @@ int get_default_charset(void)
 	}
 	if ((p = cast_uchar strchr(cast_const_char lang, '.'))) {
 		p++;
+	} else if ((i = get_cp_index(lang)) >= 0) {
+		goto ret_i;
 	} else {
 		if (strlen(cast_const_char lang) > 5 && !casestrcmp(cast_uchar (strchr(cast_const_char lang, 0) - 5), cast_uchar "@euro")) {
 			p = cast_uchar "ISO-8859-15";
 		} else {
 			int def_lang = get_language_from_lang(lang);
-			if (def_lang < 0)
-				def_lang = get_default_language();
+			if (def_lang < 0) {
+				i = 0;
+				goto ret_i;
+			}
 			p = cast_uchar translations[def_lang].t[T__DEFAULT_CHAR_SET].name;
 			if (!p)
 				p = cast_uchar "";

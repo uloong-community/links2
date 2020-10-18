@@ -767,7 +767,7 @@ fi
 
 PACKAGE=links
 
-VERSION=2.20.2
+VERSION=2.21
 
 if test "`cd $srcdir && pwd`" != "`pwd`" && test -f $srcdir/config.status; then
   { echo "configure: error: source directory already configured; run "make distclean" there first" 1>&2; exit 1; }
@@ -7452,7 +7452,7 @@ done
 EOF
 
 		fi
-		for ac_func in ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get0_verified_chain SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip
+		for ac_func in ASN1_STRING_get0_data ASN1_STRING_to_UTF8 OPENSSL_cleanup OPENSSL_init_ssl RAND_add RAND_egd RAND_file_name RAND_load_file RAND_write_file SSL_SESSION_is_resumable SSL_get0_verified_chain SSL_get1_peer_certificate SSL_get1_session SSL_load_error_strings SSL_set_security_level X509_check_host X509_check_ip
 do
 echo $ac_n "checking for $ac_func""... $ac_c" 1>&6
 echo "configure:7461: checking for $ac_func" >&5
@@ -11677,7 +11677,7 @@ else
 fi
 done
 
-		for ac_func in rsvg_handle_render_cairo
+		for ac_func in rsvg_handle_render_cairo rsvg_handle_read_stream_sync
 do
 echo $ac_n "checking for $ac_func""... $ac_c" 1>&6
 echo "configure:11678: checking for $ac_func" >&5

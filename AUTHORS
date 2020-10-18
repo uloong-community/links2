@@ -130,6 +130,7 @@ Kaloian Doganov <kaloian@europe.com>
 	Bulgarian translation
 
 Baris Metin <baris@gelecek.com.tr>
+Emir Yasin SARI <bitigchi@me.com>
 	Turkish translation
 
 Dmitry Pinchukov <dpinch@mail.ru>
@@ -382,3 +383,6 @@ Luc Schrijvers <begasus@gmail.com>
 Leorize <leorize+oss@disroot.org>
 Francois Revol
 	Haiku support
+
+pluvano <me@pluvano.com>
+	Delete the 4-pixel border in Xwindow

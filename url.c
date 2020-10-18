@@ -461,7 +461,7 @@ static int is_local_host(unsigned char *host)
 		struct utsname name;
 		memset(&name, 0, sizeof name);
 		EINTRLOOP(rs, uname(&name));
-		if (!rs) {
+		if (rs >= 0) {
 			if (test_qualified_name(host, cast_uchar name.nodename))
 				return 1;
 		}

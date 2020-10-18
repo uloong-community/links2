@@ -83,7 +83,7 @@ static void img_destruct_image(struct g_object *object)
 	if (goi->list_entry.next) del_from_list(goi);
 	if (goi->goti.go.xw && goi->goti.go.yw) {
 		 /* At least one dimension is zero */
-		goi->cimg->refcount--;
+		deref_cached_image(goi->cimg);
 	}
 	mem_free(goi);
 }
@@ -1176,7 +1176,6 @@ static void find_or_make_cached_image(struct g_object_image *image, unsigned cha
 		image->goti.go.yw, image->xyw_meaning, scale, aspect))){
 		/* We have to make a new image cache entry */
 		cimg = mem_alloc(sizeof(*cimg));
-		cimg->refcount = 1;
 		cimg->background_color = image->background;
 #ifdef DEBUG
 		if (!url)
@@ -1291,7 +1290,7 @@ next_chunk:
 	if (retval && !(cimg->state & 4)) goto next_chunk;
 	image->goti.go.xw = (int)image->cimg->xww;
 	image->goti.go.yw = (int)image->cimg->yww;
-	if (cimg->state == 0 || cimg->state == 8 || (!image->af->rq->ce && image->af->unknown_image_size)) if (image->af->need_reparse != -1) image->af->need_reparse = 1;
+	if (cimg->state == 0 || cimg->state == 8 || image->af->unknown_image_size) if (image->af->need_reparse != -1) image->af->need_reparse = 1;
 	if (im->insert_flag) add_to_list(current_f_data->images, image);
 	else image->list_entry.prev = image->list_entry.next = NULL;
 	return image;
@@ -1309,7 +1308,7 @@ void change_image (struct g_object_image *goi, unsigned char *url, unsigned char
 	if (goi->orig_src) mem_free(goi->orig_src);
 	goi->orig_src = stracpy(src);
 	if (!(goi->goti.go.xw && goi->goti.go.yw)) return;
-	goi->cimg->refcount--;
+	deref_cached_image(goi->cimg);
 	goi->af = request_additional_file(fdata, url);
 	goi->af->need_reparse = -1;
 

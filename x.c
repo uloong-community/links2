@@ -160,7 +160,6 @@ typedef XColor *XColor_p;
 #include <langinfo.h>
 #endif
 
-#define X_BORDER_WIDTH 4
 #define X_HASH_TABLE_SIZE 64
 
 #define X_MAX_CLIPBOARD_SIZE	(15*1024*1024)
@@ -1983,7 +1982,7 @@ static struct graphics_device *x_init_device(void)
 		dev->size.y1,
 		dev->size.x2,
 		dev->size.y2,
-		X_BORDER_WIDTH,
+		0,
 		x_depth,
 		InputOutput,
 		x_default_visual,

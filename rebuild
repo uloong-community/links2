@@ -137,8 +137,8 @@ if [ "$1" = reconf_aby_to_brain_nepouzival ]; then
 fi &&
 #cd Unicode;./gen; cd ..
 #cd intl; ./synclang; cd ..
-export CFLAGS="-Wall -g -O2 -pipe -ansi -U__STRICT_ANSI__ -fno-common $CFLAGS" &&
-#export CFLAGS="-Wall -g -O2 -pipe"
+export CFLAGS="-Wall -g -O2 -pipe -fno-common $CFLAGS" &&
+#export CFLAGS="-Wall -g -O2 -pipe -ansi -U__STRICT_ANSI__"
 export CXXFLAGS="$CXXFLAGS -Wall -g -O2 -pipe" &&
 ./configure --enable-graphics --enable-debuglevel=2 "$@" &&
 $make clean &&
