@@ -4981,7 +4981,7 @@ static_const struct translation translation_czech [] = {
   { "B" },
   { "http://links.twibright.com/user.html" },
   { "http://links.twibright.com/index_cz.php" },
-  { "http://links.twibright.com/kalibrace.html" },
+  { "file:///usr/share/links2/kalibrace.html" },
 };
 
 static_const struct translation translation_danish [] = {
@@ -7117,7 +7117,7 @@ static_const struct translation translation_english [] = {
   { "B" },
   { "http://links.twibright.com/user_en.html" },
   { "http://links.twibright.com/" },
-  { "http://links.twibright.com/calibration.html" },
+  { "file:///usr/share/links2/calibration.html" },
 };
 
 static_const struct translation translation_estonian [] = {
@@ -19221,7 +19221,7 @@ static_const struct translation translation_slovak [] = {
   { "B" },
   { "http://links.twibright.com/user.html" },
   { "http://links.twibright.com/index_cz.php" },
-  { "http://links.twibright.com/kalibrace.html" },
+  { "file:///usr/share/links2/kalibrace.html" },
 };
 
 static_const struct translation translation_spanish [] = {
