@@ -25,7 +25,7 @@ Build-Depends: debhelper-compat (= 13),
                libxt-dev,
                libzstd-dev,
                publicsuffix
-Standards-Version: 4.5.0
+Standards-Version: 4.5.1
 Homepage: http://links.twibright.com/
 Vcs-Browser: https://salsa.debian.org/debian/links2
 Vcs-Git: https://salsa.debian.org/debian/links2.git
@@ -39,6 +39,7 @@ Depends: ${misc:Depends},
          ${shlibs:Depends}
 Recommends: ca-certificates,
             xterm | x-terminal-emulator
+Suggests: mc
 Built-Using: ${Built-Using}
 Description: Web browser running in both graphics and text mode
  Links is a graphics and text mode WWW browser, similar to Lynx. It displays
@@ -54,6 +55,7 @@ Provides: www-browser
 Depends: ${misc:Depends},
          ${shlibs:Depends}
 Recommends: ca-certificates
+Suggests: mc
 Built-Using: ${Built-Using}
 Description: Web browser running in text mode
  Links is a text mode WWW browser, similar to Lynx. It displays tables,

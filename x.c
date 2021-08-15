@@ -183,7 +183,7 @@ static XVisualInfo vinfo;
 #pragma __pointer_size		64
 #endif
 
-static int x_fd;    /* x socket */
+static int x_fd = -1;    /* x socket */
 static unsigned char *x_display_string = NULL;
 static int x_screen;   /* screen */
 static int x_display_height, x_display_width;   /* screen dimensions */
@@ -1528,7 +1528,10 @@ static void x_process_events(void *data)
 static void x_after_fork(void)
 {
 	int rs;
-	EINTRLOOP(rs, close(x_fd));
+	if (x_fd != -1) {
+		EINTRLOOP(rs, close(x_fd));
+		x_fd = -1;
+	}
 }
 
 /* returns pointer to string with driver parameter or NULL */

@@ -708,7 +708,7 @@ static volatile int signal_mask[NUM_SIGNALS];
 static volatile struct signal_handler signal_handlers[NUM_SIGNALS];
 
 static pid_t signal_pid;
-int signal_pipe[2];
+int signal_pipe[2] = { -1, -1 };
 
 SIGNAL_HANDLER static void got_signal(int sig)
 {

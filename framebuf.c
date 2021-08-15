@@ -105,7 +105,7 @@ static struct itrm *fb_kbd;
 static struct graphics_device *fb_old_vd;
 static struct graphics_device *fb_block_dev;
 
-static int fb_handle;
+static int fb_handle = -1;
 static unsigned char *fb_mem, *fb_vmem;
 static unsigned fb_mem_size;
 static unsigned fb_mapped_size;
@@ -1287,6 +1287,8 @@ static unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore
 #undef LEN
 #endif
 
+	save_terminal();
+
 	TTY = 0;
 	EINTRLOOP(rs, ioctl(TTY, VT_GETMODE, &vt_omode));
 	if (rs == -1) {
@@ -1611,7 +1613,8 @@ fail5:
 	shutdown_virtual_devices();
 fail4:
 	EINTRLOOP(rs, fsync(fb_handle));
-	EINTRLOOP(rs, close(fb_handle));
+	close_socket(&fb_handle);
+	restore_terminal();
 fail3:
 	fb_switch_shutdown();
 fail2:
@@ -1636,7 +1639,7 @@ static void fb_shutdown_driver(void)
 	}
 	fb_shutdown_palette();
 	EINTRLOOP(rs, fsync(fb_handle));
-	EINTRLOOP(rs, close(fb_handle));
+	close_socket(&fb_handle);
 	EINTRLOOP(rs, munmap(fb_mem, fb_mapped_size));
 	shutdown_virtual_devices();
 	fb_switch_shutdown();
@@ -1647,12 +1650,17 @@ static void fb_shutdown_driver(void)
 	install_signal_handler(SIGINT, (void (*)(void *))NULL, NULL, 0);
 
 	if (in_gr_operation) internal_error("fb_shutdown_driver: in_gr_operation %d", in_gr_operation);
+
+	restore_terminal();
 }
 
 static void fb_after_fork(void)
 {
 	int rs;
-	EINTRLOOP(rs, close(fb_handle));
+	if (fb_handle != -1) {
+		EINTRLOOP(rs, close(fb_handle));
+		fb_handle = -1;
+	}
 }
 
 static unsigned char *fb_get_driver_param(void)
@@ -2074,8 +2082,10 @@ static int fb_block(struct graphics_device *dev)
 	if (have_cmap && fb_active) set_palette(&old_palette);
 	EINTRLOOP(rs, fsync(fb_handle));
 	fb_switch_shutdown();
+	fb_clear_videoram();
 	fb_show_cursor();
 	fb_print(cast_uchar "\n");
+	restore_terminal();
 	return 0;
 }
 
@@ -2090,6 +2100,7 @@ static int fb_unblock(struct graphics_device *dev)
 	if (e) {
 		fatal_exit("fb_switch_init failed: %s", e);
 	}
+	save_terminal();
 	fb_hide_cursor();
 	fb_pan_display();
 	current_virtual_device = fb_old_vd;

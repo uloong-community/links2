@@ -116,6 +116,164 @@ int get_http_code(unsigned char *head, int *code, int *version)
 	return 0;
 }
 
+static const unsigned char *months[12] = {
+	cast_uchar "Jan",
+	cast_uchar "Feb",
+	cast_uchar "Mar",
+	cast_uchar "Apr",
+	cast_uchar "May",
+	cast_uchar "Jun",
+	cast_uchar "Jul",
+	cast_uchar "Aug",
+	cast_uchar "Sep",
+	cast_uchar "Oct",
+	cast_uchar "Nov",
+	cast_uchar "Dec"
+};
+
+#ifdef HAVE_GMTIME
+static const unsigned char *days[7] = {
+	cast_uchar "Sun",
+	cast_uchar "Mon",
+	cast_uchar "Tue",
+	cast_uchar "Wed",
+	cast_uchar "Thu",
+	cast_uchar "Fri",
+	cast_uchar "Sat",
+};
+#endif
+
+time_t parse_http_date(unsigned char *date)	/* this functions is bad !!! */
+{
+#ifdef HAVE_MKTIME
+	time_t t = 0;
+	time_t offset;
+	/* Mon, 03 Jan 2000 21:29:33 GMT */
+	int y;
+	struct tm tm;
+	memset(&tm, 0, sizeof(struct tm));
+
+	date = cast_uchar strchr(cast_const_char date, ' ');
+	if (!date) return (time_t)-1;
+	date++;
+	if (*date >= '0' && *date <= '9') {
+			/* Sun, 06 Nov 1994 08:49:37 GMT */
+			/* Sunday, 06-Nov-94 08:49:37 GMT */
+		y = 0;
+		if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+		if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+		tm.tm_mday = (date[0] - '0') * 10 + date[1] - '0';
+		date += 2;
+		if (*date != ' ' && *date != '-') return (time_t)-1;
+		date += 1;
+		for (tm.tm_mon = 0; tm.tm_mon < 12; tm.tm_mon++)
+			if (!casecmp(date, months[tm.tm_mon], 3)) goto f1;
+		return (time_t)-1;
+		f1:
+		date += 3;
+		if (*date != '-' && *date != ' ') return (time_t)-1;
+		date++;
+		if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+		if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+		if (date[2] == ' ') {
+				/* Sunday, 06-Nov-94 08:49:37 GMT */
+			if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+			if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+			tm.tm_year = (date[0] >= '7' ? 1900 : 2000) + (date[0] - '0') * 10 + date[1] - '0' - 1900;
+			date += 2;
+		} else if (date[2] >= '0' && date[2] <= '9' && date[3] >= '0' && date[3] <= '9') {
+				/* Sun, 06 Nov 1994 08:49:37 GMT */
+			if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+			if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+			if (date[2] < '0' || date[2] > '9') return (time_t)-1;
+			if (date[3] < '0' || date[3] > '9') return (time_t)-1;
+			tm.tm_year = (date[0] - '0') * 1000 + (date[1] - '0') * 100 + (date[2] - '0') * 10 + date[3] - '0' - 1900;
+			date += 4;
+		} else return (time_t)-1;
+		if (*date != ' ') return (time_t)-1;
+		date++;
+	} else {
+			/* Sun Nov  6 08:49:37 1994 */
+		y = 1;
+		for (tm.tm_mon = 0; tm.tm_mon < 12; tm.tm_mon++)
+			if (!casecmp(date, months[tm.tm_mon], 3)) goto f2;
+		return (time_t)-1;
+		f2:
+		date += 3;
+		while (*date == ' ') date++;
+		if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+		tm.tm_mday = date[0] - '0';
+		date++;
+		if (*date != ' ') {
+			if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+			tm.tm_mday = tm.tm_mday * 10 + date[0] - '0';
+			date++;
+		}
+		if (*date != ' ') return (time_t)-1;
+		date++;
+	}
+
+	if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+	if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+	tm.tm_hour = (date[0] - '0') * 10 + date[1] - '0';
+	date += 2;
+	if (*date != ':') return (time_t)-1;
+	date++;
+	if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+	if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+	tm.tm_min = (date[0] - '0') * 10 + date[1] - '0';
+	date += 2;
+	if (*date != ':') return (time_t)-1;
+	date++;
+	if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+	if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+	tm.tm_sec = (date[0] - '0') * 10 + date[1] - '0';
+	date += 2;
+	if (y) {
+		if (*date != ' ') return (time_t)-1;
+		date++;
+		if (date[0] < '0' || date[0] > '9') return (time_t)-1;
+		if (date[1] < '0' || date[1] > '9') return (time_t)-1;
+		if (date[2] < '0' || date[2] > '9') return (time_t)-1;
+		if (date[3] < '0' || date[3] > '9') return (time_t)-1;
+		tm.tm_year = (date[0] - '0') * 1000 + (date[1] - '0') * 100 + (date[2] - '0') * 10 + date[3] - '0' - 1900;
+		date += 4;
+	}
+	if (*date != ' ' && *date) return (time_t)-1;
+
+	/*debug("%02d:%02d:%02d", tm.tm_hour, tm.tm_min, tm.tm_sec);*/
+#if defined(HAVE_TIMEGM) && !defined(HAIKU)
+	t = timegm(&tm);
+	if (t == (time_t)-1)
+		return (time_t)-1;
+	offset = 0;
+#else
+	t = mktime(&tm);
+	if (t == (time_t)-1)
+		return (time_t)-1;
+	memset(&tm, 0, sizeof(struct tm));
+	tm.tm_year = 80;
+	tm.tm_mday = 1;
+	offset = 315532800 - mktime(&tm);
+#endif
+	return (time_t)((uttime)t + (uttime)offset);
+#else
+	return (time_t)-1;
+#endif
+}
+
+unsigned char *print_http_date(time_t date)
+{
+	static unsigned char str[64];
+#ifdef HAVE_GMTIME
+	struct tm *tm = gmtime(&date);
+	snprintf(cast_char str, sizeof str, "%s %s %2d %02d:%02d:%02d %04d", days[tm->tm_wday], months[tm->tm_mon], tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec, tm->tm_year + 1900);
+#else
+	snprintf(cast_char str, sizeof str, "%.0f", (double)date);
+#endif
+	return str;
+}
+
 static struct {
 	char *name;
 	int bugs;
@@ -385,13 +543,14 @@ static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url)
 {
 	add_to_str(hdr, l, cast_uchar "User-Agent: ");
 	if (SCRUB_HEADERS) {
-		add_to_str(hdr, l, cast_uchar "Mozilla/5.0 (Windows NT 10.0; rv:68.0) Gecko/20100101 Firefox/68.0\r\n");
+		add_to_str(hdr, l, cast_uchar "Mozilla/5.0 (Windows NT 10.0; rv:78.0) Gecko/20100101 Firefox/78.0\r\n");
 	} else if (!(*http_options.header.fake_useragent)) {
 
 		/*
 		 * Google started to return css-styled page for searches.
 		 * It returns non-css page if the user agent begins with Lynx.
 		 */
+#if 0
 		if (url &&
 			(casestrstr(url, cast_uchar "/www.google.") ||
 			 casestrstr(url, cast_uchar "/google.")) &&
@@ -402,6 +561,7 @@ static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url)
 			!strstr(cast_const_char url, "&tbm=isch")
 			)
 				add_to_str(hdr, l, cast_uchar("Lynx/"));
+#endif
 
 		add_to_str(hdr, l, cast_uchar("Links (" VERSION_STRING "; "));
 		add_to_str(hdr, l, system_name);
@@ -993,7 +1153,7 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 		unsigned char *cookie;
 		unsigned char *ch = head;
 		while ((cookie = parse_http_header(ch, cast_uchar "Set-Cookie", &ch))) {
-			set_cookie(NULL, host, cookie);
+			set_cookie(host, cookie);
 			mem_free(cookie);
 		}
 	}
@@ -1054,7 +1214,7 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 	e->head = head;
 	if ((d = parse_http_header(head, cast_uchar "Expires", NULL))) {
 		time_t t = parse_http_date(d);
-		if (t && e->expire_time != 1) e->expire_time = t;
+		if (t != (time_t)-1 && e->expire_time != 1) e->expire_time = t;
 		mem_free(d);
 	}
 	if ((d = parse_http_header(head, cast_uchar "Pragma", NULL))) {
@@ -1071,9 +1231,8 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 			}
 			if (!casecmp(f, cast_uchar "max-age=", 8)) {
 				if (e->expire_time != 1) {
-					errno = 0;
-					EINTRLOOPX(e->expire_time, time(NULL), (time_t)-1);
-					e->expire_time += atoi(cast_const_char(f + 8));
+					e->expire_time = get_absolute_seconds();
+					e->expire_time = (time_t)((uttime)e->expire_time + (uttime)atoi(cast_const_char(f + 8)));
 				}
 			}
 			while (*f && *f != ',') f++;

@@ -806,7 +806,7 @@ void load_url(unsigned char *url, unsigned char *prev_url, struct status *stat, 
 			goto skip_cache;
 		}
 		if (!aggressive_cache && no_cache > NC_ALWAYS_CACHE) {
-			if (e->expire_time && e->expire_time < time(NULL)) {
+			if (e->expire_time && e->expire_time < get_absolute_seconds()) {
 				if (no_cache < NC_IF_MOD) no_cache = NC_IF_MOD;
 				e->refcount--;
 				goto skip_cache;

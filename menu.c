@@ -9,6 +9,17 @@
 static struct history file_history = { 0, { &file_history.items, &file_history.items } };
 
 
+static void remove_zeroes(unsigned char *string)
+{
+	int l = (int)strlen(cast_const_char string);
+
+	while (l && string[l-1]=='0') {
+		l--;
+		string[l] = 0;
+	}
+}
+
+
 static unsigned char * const version_texts[] = {
 	TEXT_(T_LINKS_VERSION),
 	TEXT_(T_OPERATING_SYSTEM_TYPE),
@@ -985,71 +996,95 @@ static void terminal_options_ok(void *p)
 	cls_redraw_all_terminals();
 }
 
-static unsigned char * const td_labels[] = { TEXT_(T_NO_FRAMES), TEXT_(T_VT_100_FRAMES), TEXT_(T_LINUX_OR_OS2_FRAMES), TEXT_(T_KOI8R_FRAMES), TEXT_(T_FREEBSD_FRAMES), TEXT_(T_USE_11M), TEXT_(T_RESTRICT_FRAMES_IN_CP850_852), TEXT_(T_BLOCK_CURSOR), TEXT_(T_COLOR), TEXT_(T_BRAILLE_TERMINAL), NULL };
+static unsigned char * const td_labels[] = {
+	TEXT_(T_NO_FRAMES),
+	TEXT_(T_VT_100_FRAMES),
+	TEXT_(T_LINUX_OR_OS2_FRAMES),
+	TEXT_(T_KOI8R_FRAMES),
+	TEXT_(T_FREEBSD_FRAMES),
+#ifdef ENABLE_UTF8
+	TEXT_(T_UTF8_FRAMES),
+#endif
+	TEXT_(T_USE_11M),
+	TEXT_(T_RESTRICT_FRAMES_IN_CP850_852),
+	TEXT_(T_BLOCK_CURSOR),
+	TEXT_(T_COLOR),
+	TEXT_(T_BRAILLE_TERMINAL),
+	NULL
+};
 
 static void terminal_options(struct terminal *term, void *xxx, void *ses_)
 {
+	int a;
 	struct dialog *d;
 	struct term_spec *ts = new_term_spec(term->term);
-	d = mem_calloc(sizeof(struct dialog) + 12 * sizeof(struct dialog_item));
+	d = mem_calloc(sizeof(struct dialog) + 13 * sizeof(struct dialog_item));
 	d->title = TEXT_(T_TERMINAL_OPTIONS);
 	d->fn = checkbox_list_fn;
 	d->udata = (void *)td_labels;
 	d->refresh = terminal_options_ok;
-	d->items[0].type = D_CHECKBOX;
-	d->items[0].gid = 1;
-	d->items[0].gnum = TERM_DUMB;
-	d->items[0].dlen = sizeof(int);
-	d->items[0].data = (void *)&ts->mode;
-	d->items[1].type = D_CHECKBOX;
-	d->items[1].gid = 1;
-	d->items[1].gnum = TERM_VT100;
-	d->items[1].dlen = sizeof(int);
-	d->items[1].data = (void *)&ts->mode;
-	d->items[2].type = D_CHECKBOX;
-	d->items[2].gid = 1;
-	d->items[2].gnum = TERM_LINUX;
-	d->items[2].dlen = sizeof(int);
-	d->items[2].data = (void *)&ts->mode;
-	d->items[3].type = D_CHECKBOX;
-	d->items[3].gid = 1;
-	d->items[3].gnum = TERM_KOI8;
-	d->items[3].dlen = sizeof(int);
-	d->items[3].data = (void *)&ts->mode;
-	d->items[4].type = D_CHECKBOX;
-	d->items[4].gid = 1;
-	d->items[4].gnum = TERM_FREEBSD;
-	d->items[4].dlen = sizeof(int);
-	d->items[4].data = (void *)&ts->mode;
-	d->items[5].type = D_CHECKBOX;
-	d->items[5].gid = 0;
-	d->items[5].dlen = sizeof(int);
-	d->items[5].data = (void *)&ts->m11_hack;
-	d->items[6].type = D_CHECKBOX;
-	d->items[6].gid = 0;
-	d->items[6].dlen = sizeof(int);
-	d->items[6].data = (void *)&ts->restrict_852;
-	d->items[7].type = D_CHECKBOX;
-	d->items[7].gid = 0;
-	d->items[7].dlen = sizeof(int);
-	d->items[7].data = (void *)&ts->block_cursor;
-	d->items[8].type = D_CHECKBOX;
-	d->items[8].gid = 0;
-	d->items[8].dlen = sizeof(int);
-	d->items[8].data = (void *)&ts->col;
-	d->items[9].type = D_CHECKBOX;
-	d->items[9].gid = 0;
-	d->items[9].dlen = sizeof(int);
-	d->items[9].data = (void *)&ts->braille;
-	d->items[10].type = D_BUTTON;
-	d->items[10].gid = B_ENTER;
-	d->items[10].fn = ok_dialog;
-	d->items[10].text = TEXT_(T_OK);
-	d->items[11].type = D_BUTTON;
-	d->items[11].gid = B_ESC;
-	d->items[11].fn = cancel_dialog;
-	d->items[11].text = TEXT_(T_CANCEL);
-	d->items[12].type = D_END;
+	a = 0;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_DUMB;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_VT100;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_LINUX;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_KOI8;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_FREEBSD;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+#ifdef ENABLE_UTF8
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 1;
+	d->items[a].gnum = TERM_UTF8;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->mode;
+#endif
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->m11_hack;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->restrict_852;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->block_cursor;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->col;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a++].data = (void *)&ts->braille;
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ENTER;
+	d->items[a].fn = ok_dialog;
+	d->items[a++].text = TEXT_(T_OK);
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ESC;
+	d->items[a].fn = cancel_dialog;
+	d->items[a++].text = TEXT_(T_CANCEL);
+	d->items[a].type = D_END;
 	do_dialog(term, d, getml(d, NULL));
 }
 
@@ -1457,16 +1492,6 @@ static void videoopt_fn(struct dialog_data *dlg)
 	dlg_format_buttons(dlg, term, dlg->items+dlg->n-2, 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
-static void remove_zeroes(unsigned char *string)
-{
-	int l=(int)strlen(cast_const_char string);
-
-	while(l&&(string[l-1]=='0')){
-		l--;
-		string[l]=0;
-	}
-}
-
 static void video_options(struct terminal *term, void *xxx, void *ses_)
 {
 	struct dialog *d;
@@ -1853,6 +1878,8 @@ void reset_settings_for_tor(void)
 	max_tries = 3;
 	receive_timeout = 120;
 	unrestartable_receive_timeout = 600;
+
+	max_cookie_age = 0;
 
 	max_format_cache_entries = 5;
 	memory_cache_size = 4194304;
@@ -2526,7 +2553,6 @@ static void ftpopt_fn(struct dialog_data *dlg)
 	y += LL;
 	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 2, 2, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
 }
-
 
 static void dlg_ftp_options(struct terminal *term, void *xxx, void *yyy)
 {
@@ -3374,7 +3400,6 @@ static void miscopt_fn(struct dialog_data *dlg)
 	dlg_format_buttons(dlg, term, dlg->items+dlg->n-2, 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
 }
 
-
 static void miscelaneous_options(struct terminal *term, void *xxx, void *ses_)
 {
 	struct session *ses = (struct session *)ses_;
@@ -3487,6 +3512,123 @@ static void miscelaneous_options(struct terminal *term, void *xxx, void *ses_)
 		d->items[a].data = (void *)&save_history;
 		a++;
 	}
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ENTER;
+	d->items[a].fn = ok_dialog;
+	d->items[a].text = TEXT_(T_OK);
+	a++;
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ESC;
+	d->items[a].fn = cancel_dialog;
+	d->items[a].text = TEXT_(T_CANCEL);
+	a++;
+	d->items[a].type = D_END;
+	do_dialog(term, d, getml(d, NULL));
+}
+
+#define C_LEN	9
+static unsigned char max_cookie_age_str[C_LEN];
+
+static void refresh_cookies(void *xxx)
+{
+	max_cookie_age = atof(cast_const_char max_cookie_age_str);
+}
+
+static int clear_cookies(struct dialog_data *dlg, struct dialog_item_data *di)
+{
+	unsigned char *s = init_str();
+	int l = 0;
+	unsigned long cnt = free_cookies();
+	clear_cookies_file();
+	add_num_to_str(&s, &l, cnt);
+	msg_box(
+		dlg->win->term,
+		getml(s, NULL),
+		TEXT_(T_CLEAR_COOKIES),
+		AL_CENTER,
+		s, cast_uchar " ", TEXT_(T_COOKIES_WERE_CLEARED), MSG_BOX_END,
+		(void *)NULL,
+		1,
+		TEXT_(T_OK), msg_box_null, B_ENTER
+	);
+	return 0;
+}
+
+static unsigned char * const cookies_texts[] = { TEXT_(T_ENABLE_COOKIES), TEXT_(T_SAVE_COOKIES), TEXT_(T_MAX_COOKIE_AGE), NULL };
+
+static void cookiesopt_fn(struct dialog_data *dlg)
+{
+	struct terminal *term = dlg->win->term;
+	int max = 0, min = 0;
+	int w, rw;
+	int y = 0;
+	if (dlg->win->term->spec->braille) y += LL;
+	checkboxes_width(term, cookies_texts, 2, &max, max_text_width);
+	checkboxes_width(term, cookies_texts, 2, &min, min_text_width);
+	max_text_width(term, cookies_texts[2], &max, AL_LEFT);
+	min_text_width(term, cookies_texts[2], &min, AL_LEFT);
+	max_buttons_width(term, dlg->items + dlg->n - 3, 3, &max);
+	min_buttons_width(term, dlg->items + dlg->n - 3, 3, &min);
+	w = term->x * 9 / 10 - 2 * DIALOG_LB;
+	if (w > max) w = max;
+	if (w < min) w = min;
+	if (w > term->x - 2 * DIALOG_LB) w = term->x - 2 * DIALOG_LB;
+	if (w < 5) w = 5;
+	rw = 0;
+	y += LL;
+	dlg_format_checkboxes(dlg, NULL, dlg->items, 2, 0, &y, w, &rw, cookies_texts);
+	dlg_format_text_and_field(dlg, NULL, cookies_texts[2], dlg->items + 2, 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
+	y += LL;
+	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 3, 3, 0, &y, w, &rw, AL_CENTER);
+	w = rw;
+	dlg->xw = rw + 2 * DIALOG_LB;
+	dlg->yw = y + 2 * DIALOG_TB;
+	center_dlg(dlg);
+	draw_dlg(dlg);
+	y = dlg->y + DIALOG_TB;
+	y += LL;
+	dlg_format_checkboxes(dlg, term, dlg->items, 2, dlg->x + DIALOG_LB, &y, w, NULL, cookies_texts);
+	y += LL;
+	dlg_format_text_and_field(dlg, term, cookies_texts[2], dlg->items + 2, dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
+	y += LL;
+	dlg_format_buttons(dlg, term, dlg->items + dlg->n - 3, 3, dlg->x + DIALOG_LB, &y, w, &rw, AL_CENTER);
+}
+
+static void cookies_options(struct terminal *term, void *xxx, void *yyy)
+{
+	int a;
+	struct dialog *d;
+
+	snprintf(cast_char max_cookie_age_str, C_LEN, "%f", max_cookie_age);
+	remove_zeroes(max_cookie_age_str);
+
+	d = mem_calloc(sizeof(struct dialog) + 6 * sizeof(struct dialog_item));
+	d->title = TEXT_(T_COOKIES);
+	d->fn = cookiesopt_fn;
+	d->refresh = refresh_cookies;
+	a=0;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a].data = (void *)&enable_cookies;
+	a++;
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].gid = 0;
+	d->items[a].dlen = sizeof(int);
+	d->items[a].data = (void *)&save_cookies;
+	a++;
+	d->items[a].type = D_FIELD;
+	d->items[a].dlen = C_LEN;
+	d->items[a].data = max_cookie_age_str;
+	d->items[a].fn = check_float;
+	d->items[a].gid = 0;
+	d->items[a].gnum = 999999900;
+	a++;
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = 0;
+	d->items[a].fn = clear_cookies;
+	d->items[a].text = TEXT_(T_CLEAR_COOKIES);
+	a++;
 	d->items[a].type = D_BUTTON;
 	d->items[a].gid = B_ENTER;
 	d->items[a].fn = ok_dialog;
@@ -4087,6 +4229,7 @@ static_const struct menu_item setup_menu_5[] = {
 };
 
 static_const struct menu_item setup_menu_6[] = {
+	{ TEXT_(T_COOKIES), cast_uchar "", TEXT_(T_HK_COOKIES), cookies_options, NULL, 0, 1 },
 	{ TEXT_(T_MISCELANEOUS_OPTIONS), cast_uchar "", TEXT_(T_HK_MISCELANEOUS_OPTIONS), miscelaneous_options, NULL, 0, 1 },
 };
 

@@ -1,3 +1,51 @@
+=== RELEASE 2.23 ===
+
+Tue May 18 20:35:55 CEST 2021 mikulas:
+
+	Fix a bug that the user could set floating-point parameters to nan
+	via command-line argument or config file option
+
+Tue May 18 20:22:35 CEST 2021 mikulas:
+
+	Fix broken display if the user uses custom font and non-default
+	aspect ratio
+
+Wed May 12 20:08:48 CEST 2021 mikulas:
+
+	Fix a bug that the code incorrectly assumed that mktime returns UTC
+
+Sat May  1 17:56:50 CEST 2021 mikulas:
+
+	Add an option that enables cookie saving
+
+=== RELEASE 2.22 ===
+
+Sat Jan 23 18:11:41 CET 2021 mikulas:
+
+	Save and restore the terminal using xterm escape codes
+
+Sat Nov 28 19:27:47 CET 2020 mikulas:
+
+	Save and restore the console using "cons.saver" from
+	Midnight Commander
+
+Sat Nov 28 11:05:42 CET 2020 mikulas:
+
+	Support UTF-8 frames
+
+Sun Nov 22 17:20:29 CET 2020 Emir Yasin SARI <bitigchi@me.com>:
+
+	Updated the Turkish translation
+
+Sat Aug 22 10:05:27 CEST 2020 Ing. Daniel G. Gionco <dggionco@hotmail.com>:
+
+	Updated the Spanish translation
+
+Wed Aug 12 20:04:38 CEST 2020 mikulas:
+
+	Fixed a bug in displaying non-printable characters
+	(reported by Jean-Philippe MENGUAL <jpmengual@debian.org>)
+
 === RELEASE 2.21 ===
 
 Sun Aug  2 15:26:02 cet 2020 mikulas:

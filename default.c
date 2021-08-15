@@ -453,7 +453,7 @@ static unsigned char *p_arse_options(int argc, unsigned char *argv[], struct opt
 	return cast_uchar "";
 }
 
-static unsigned char *get_token(unsigned char **line)
+unsigned char *get_token(unsigned char **line)
 {
 	unsigned char *s = NULL;
 	int l = 0;
@@ -584,6 +584,20 @@ unsigned char *read_config_file(unsigned char *name)
 	return s;
 }
 
+void delete_config_file(unsigned char *name)
+{
+	int rs;
+#if defined(OPENVMS)
+	/* delete all versions of the file */
+	int count = 0;
+	do {
+		EINTRLOOP(rs, unlink(cast_const_char name));
+	} while (!rs && ++count < 65536);
+#else
+	EINTRLOOP(rs, unlink(cast_const_char name));
+#endif
+}
+
 int write_to_config_file(unsigned char *name, unsigned char *c, int do_sync)
 {
 	int rr;
@@ -638,14 +652,8 @@ try_new_count:
 		err = errno;
 		goto unlink_err;
 	}
-#if defined(OPENVMS)
-	/* delete all versions of the file */
-	count = 0;
-	do {
-		EINTRLOOP(rs, unlink(cast_const_char name));
-	} while (!rs && ++count < 65536);
-#elif !defined(RENAME_OVER_EXISTING_FILES)
-	EINTRLOOP(rs, unlink(cast_const_char name));
+#if defined(OPENVMS) || !defined(RENAME_OVER_EXISTING_FILES)
+	delete_config_file(name);
 #endif
 	EINTRLOOP(rs, rename(cast_const_char tmp_name, cast_const_char name));
 	if (rs) {
@@ -922,7 +930,7 @@ static void add_nm(struct option *o, unsigned char **s, int *l)
 	add_chr_to_str(s, l, ' ');
 }
 
-static void add_quoted_to_str(unsigned char **s, int *l, unsigned char *q)
+void add_quoted_to_str(unsigned char **s, int *l, unsigned char *q)
 {
 	add_chr_to_str(s, l, '"');
 	while (*q) {
@@ -974,11 +982,11 @@ static unsigned char *dbl_rd(struct option *o, unsigned char *c)
 
 	d = strtod(cast_const_char tok, &end);
 
-	if (*end) {
+	if (*end || tok[strspn(cast_const_char tok, "0123456789.eE+-")]) {
 		mem_free(tok);
 		return cast_uchar "Number expected";
 	}
-	if (d < 0 || d > o->max || 100*d < o->min || 100*d > o->max) {
+	if (d < 0 || d > o->max || 100 * d < o->min || 100 * d > o->max) {
 		mem_free(tok);
 		return cast_uchar "Out of range";
 	}
@@ -1221,7 +1229,7 @@ static unsigned char *term_rd(struct option *o, unsigned char *c)
 	ts = new_term_spec(w);
 	mem_free(w);
 	if (!(w = get_token(&c))) goto err;
-	if (strlen(cast_const_char w) != 1 || w[0] < '0' || w[0] > '4') goto err_f;
+	if (strlen(cast_const_char w) != 1 || w[0] < '0' || w[0] > '5') goto err_f;
 	ts->mode = w[0] - '0';
 	mem_free(w);
 	if (!(w = get_token(&c))) goto err;
@@ -1856,6 +1864,15 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 " -save-url-history <0>/<1>\n"
 "  Save URL history on exit.\n"
 "\n"
+" -enable-cookies <0>/<1>\n"
+"  Enable cookiest.\n"
+"\n"
+" -save-cookies <0>/<1>\n"
+"  Save cookies on exit.\n"
+"\n"
+" -max-cookie-age <fp-value>\n"
+"  Maximum cookie age in days. 0 - unlimited\n"
+"\n"
 " -display-red-gamma <fp-value>\n"
 "  Red gamma of display.\n"
 "    (default 2.2)\n"
@@ -2187,10 +2204,14 @@ unsigned G_SCROLL_BAR_AREA_COLOR = G_DEFAULT_SCROLL_BAR_AREA_COLOR;
 unsigned G_SCROLL_BAR_BAR_COLOR = G_DEFAULT_SCROLL_BAR_BAR_COLOR;
 unsigned G_SCROLL_BAR_FRAME_COLOR = G_DEFAULT_SCROLL_BAR_FRAME_COLOR;
 
-unsigned char bookmarks_file[MAX_STR_LEN]="";
-int bookmarks_codepage=0; /* changed to utf-8 table in init_charset() */
+unsigned char bookmarks_file[MAX_STR_LEN] = "";
+int bookmarks_codepage = 0; /* changed to utf-8 table in init_charset() */
 
 int save_history = 1;
+
+int enable_cookies = 1;
+int save_cookies = 1;
+double max_cookie_age = 0;
 
 struct document_setup dds = {
 	0, /* assumed codepage */
@@ -2303,6 +2324,9 @@ static struct option links_options[] = {
 	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, bookmarks_file, "bookmarks_file", "bookmarks-file"},
 	{1, gen_cmd, cp_rd, cp_wr, 0, 0, &bookmarks_codepage, "bookmarks_codepage", "bookmarks-codepage"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &save_history, "save_url_history", "save-url-history"},
+	{1, gen_cmd, num_rd, num_wr, 0, 1, &enable_cookies, "enable_cookies", "enable-cookies"},
+	{1, gen_cmd, num_rd, num_wr, 0, 1, &save_cookies, "save_cookies", "save-cookies"},
+	{1, gen_cmd, dbl_rd, dbl_wr, 0, 999999900, &max_cookie_age, "max_cookie_age", "max-cookie-age"},
 	{1, gen_cmd, dbl_rd, dbl_wr, 1, 10000, &display_red_gamma, "display_red_gamma", "display-red-gamma"},
 	{1, gen_cmd, dbl_rd, dbl_wr, 1, 10000, &display_green_gamma, "display_green_gamma", "display-green-gamma"},
 	{1, gen_cmd, dbl_rd, dbl_wr, 1, 10000, &display_blue_gamma, "display_blue_gamma", "display-blue-gamma"},
@@ -2485,6 +2509,5 @@ void save_url_history(void)
 	write_to_config_file(history_file, hs, 0);
 	mem_free(history_file);
 	mem_free(hs);
-	return;
 }
 

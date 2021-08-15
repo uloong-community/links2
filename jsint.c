@@ -181,7 +181,7 @@ a_znova:
 	for (;*str&&WHITECHAR(*str);str++); /* skip whitechars */
 
 	/*debug("set_cookie: \"%s\"", str);*/
-	set_cookie(fd->ses->term, fd->rq->url, str);
+	set_cookie(fd->rq->url, str);
 
 	str=next;
 	goto a_znova;
@@ -3191,6 +3191,7 @@ unsigned char * js_upcall_get_cookies(void *context)
 	unsigned char *s=init_str();
 	int l=0;
 	int nc=0;
+	time_t now;
 	struct cookie *c;
 	struct list_head *lc;
 	unsigned char *server, *data;
@@ -3216,9 +3217,10 @@ ty_uz_se_nevratis:
 	if (fd->js->ctx->cookies)add_to_str(&s,&l,fd->js->ctx->cookies);
 	else {mem_free(s);s=NULL;}
 	return s;
-	ok:
+ok:
+	now = get_absolute_seconds();
 	foreach(struct cookie, c, lc, all_cookies) if (is_in_domain(c->domain, server)) if (is_path_prefix(c->path, data)) {
-		if (cookie_expired(c)) {
+		if (cookie_expired(c, now)) {
 			lc = lc->prev;
 			del_from_list(c);
 			free_cookie(c);
