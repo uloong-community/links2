@@ -32,9 +32,9 @@
 
 #include "com-defs.h"
 
-#define LINKS_COPYRIGHT "(C) 1999 - 2020 Mikulas Patocka\n(C) 2000 - 2020 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2020 Mikul\341s Patocka\n(C) 2000 - 2020 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
-#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2020 Mikul\341\271 Pato\350ka\n(C) 2000 - 2020 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT "(C) 1999 - 2021 Mikulas Patocka\n(C) 2000 - 2021 Petr Kulhavy, Karel Kulhavy, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_1 "(C) 1999 - 2021 Mikul\341s Patocka\n(C) 2000 - 2021 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
+#define LINKS_COPYRIGHT_8859_2 "(C) 1999 - 2021 Mikul\341\271 Pato\350ka\n(C) 2000 - 2021 Petr Kulhav\375, Karel Kulhav\375, Martin Pergel"
 
 #if defined(__GNUC__) && defined(__GNUC_MINOR__)
 #if ((__GNUC__ >= 5 || (__GNUC__ == 4 && __GNUC_MINOR__ >= 4))) && \
@@ -1032,6 +1032,7 @@ void check_filename(unsigned char **);
 int check_shell_url(unsigned char *);
 void do_signal(int sig, void (*handler)(int));
 uttime get_time(void);
+time_t get_absolute_seconds(void);
 uttime get_absolute_time(void);
 void ignore_signals(void);
 void block_stdin(void);
@@ -1075,6 +1076,9 @@ static inline void test_detach_console(void)
 }
 int os_default_language(void);
 int os_default_charset(void);
+
+void save_terminal(void);
+void restore_terminal(void);
 
 #ifdef WIN
 #define OS_REPORT_ERROR_BUFFER	8192
@@ -1591,8 +1595,10 @@ struct cookie {
 	unsigned char *name, *value;
 	unsigned char *server;
 	unsigned char *path, *domain;
+	time_t created;
 	time_t expires; /* zero means undefined */
 	int secure;
+	int saved_cookie;
 	list_entry_last
 };
 
@@ -1609,13 +1615,15 @@ struct c_domain {
 extern struct list_head all_cookies;
 extern struct list_head c_domains;
 
-int set_cookie(struct terminal *, unsigned char *, unsigned char *);
+void set_cookie(unsigned char *, unsigned char *);
 void add_cookies(unsigned char **, int *, unsigned char *);
+void clear_cookies_file(void);
+void do_save_cookies(void);
 void init_cookies(void);
-void free_cookies(void);
+unsigned long free_cookies(void);
 int is_in_domain(unsigned char *d, unsigned char *s);
 int is_path_prefix(unsigned char *d, unsigned char *s);
-int cookie_expired(struct cookie *c);
+int cookie_expired(struct cookie *c, time_t now);
 void free_cookie(struct cookie *c);
 
 /* auth.c */
@@ -1632,6 +1640,8 @@ int find_auth(unsigned char *url, unsigned char *realm);
 int get_http_code(unsigned char *head, int *code, int *version);
 unsigned char *parse_http_header(unsigned char *, unsigned char *, unsigned char **);
 unsigned char *parse_header_param(unsigned char *, unsigned char *, int);
+time_t parse_http_date(unsigned char *);
+unsigned char *print_http_date(time_t);
 void http_func(struct connection *);
 void proxy_func(struct connection *);
 
@@ -1794,9 +1804,11 @@ struct itrm;
 extern unsigned char init_seq[];
 extern unsigned char init_seq_x_mouse[];
 extern unsigned char init_seq_tw_mouse[];
+extern unsigned char init_set_xterm[];
 extern unsigned char term_seq[];
 extern unsigned char term_seq_x_mouse[];
 extern unsigned char term_seq_tw_mouse[];
+extern unsigned char term_seq_xterm[];
 
 #if defined(GRDRV_SVGALIB) || defined(GRDRV_FB) || defined(GRDRV_GRX)
 #define GRDRV_VIRTUAL_DEVICES
@@ -2171,6 +2183,7 @@ struct font_cache_entry {
 
 struct cached_image;
 
+int compute_width(int ix, int iy, int required_length);
 void g_print_text(struct graphics_device *device, int x, int y, struct style *style, unsigned char *text, int *width);
 int g_text_width(struct style *style, unsigned char *text);
 int g_char_width(struct style *style, unsigned ch);
@@ -2485,6 +2498,7 @@ struct term_spec {
 #define TERM_LINUX	2
 #define TERM_KOI8	3
 #define TERM_FREEBSD	4
+#define TERM_UTF8	5
 
 #define ATTR_FRAME	0x80
 
@@ -3604,7 +3618,6 @@ void fd_loaded(struct object_request *, void *);
 
 extern struct list_head sessions;
 
-time_t parse_http_date(unsigned char *);
 unsigned char *encode_url(unsigned char *);
 unsigned char *decode_url(unsigned char *);
 struct session *get_download_ses(struct download *);
@@ -4817,7 +4830,10 @@ extern unsigned char default_target[MAX_STR_LEN];
 
 unsigned char *parse_options(int, char *[]);
 void init_home(void);
+unsigned char *get_token(unsigned char **line);
+void add_quoted_to_str(unsigned char **s, int *l, unsigned char *q);
 unsigned char *read_config_file(unsigned char *);
+void delete_config_file(unsigned char *);
 int write_to_config_file(unsigned char *, unsigned char *, int);
 void load_config(void);
 void write_config(struct terminal *);
@@ -5003,6 +5019,10 @@ extern unsigned char bookmarks_file[MAX_STR_LEN];
 extern int bookmarks_codepage;
 
 extern int save_history;
+
+extern int enable_cookies;
+extern int save_cookies;
+extern double max_cookie_age;
 
 extern struct document_setup dds;
 

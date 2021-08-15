@@ -279,6 +279,9 @@
 /* Define if you have the gettimeofday function.  */
 #define HAVE_GETTIMEOFDAY 1
 
+/* Define if you have the gmtime function.  */
+#define HAVE_GMTIME 1
+
 /* Define if you have the herror function.  */
 #define HAVE_HERROR 1
 
@@ -488,6 +491,9 @@
 
 /* Define if you have the tfind function.  */
 /* #undef HAVE_TFIND */
+
+/* Define if you have the timegm function.  */
+/* #undef HAVE_TIMEGM */
 
 /* Define if you have the tsearch function.  */
 /* #undef HAVE_TSEARCH */
@@ -913,11 +919,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.21"
+#define VERSION "2.23"
 
 
 /* */
-#define VERSION "2.21"
+#define VERSION "2.23"
 
 /* */
 /* #undef HAVE_OPENMP */

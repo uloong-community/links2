@@ -286,7 +286,7 @@ static int dos_mouse_event(void)
 	return 0;
 }
 
-void dos_save_screen(void)
+void save_terminal(void)
 {
 	unsigned char *sc;
 	screen_backbuffer_x = ScreenCols();
@@ -303,7 +303,7 @@ void dos_save_screen(void)
 	screen_backbuffer = sc;
 }
 
-void dos_restore_screen(void)
+void restore_terminal(void)
 {
 	if (screen_backbuffer) {
 		unsigned char *sc;
@@ -322,8 +322,6 @@ static void ansi_initialize(void)
 	if (screen_initialized)
 		return;
 
-	dos_save_screen();
-
 	ScreenClear();
 	cursor_x = 0;
 	cursor_y = 0;
@@ -337,7 +335,6 @@ static void ansi_terminate(void)
 		return;
 
 	ScreenSetCursor(0, 0);
-	dos_restore_screen();
 	screen_initialized = 0;
 }
 

@@ -1613,7 +1613,7 @@ int check_float(struct dialog_data *dlg, struct dialog_item_data *di)
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_NUMBER), AL_CENTER, TEXT_(T_NUMBER_EXPECTED), MSG_BOX_END, NULL, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
 		return 1;
 	}
-	if (d < 0 || d > di->item->gnum || 100*d < di->item->gid || 100*d > di->item->gnum) {
+	if (d < 0 || d > di->item->gnum || 100 * d < di->item->gid || 100 * d > di->item->gnum) {
 		msg_box(dlg->win->term, NULL, TEXT_(T_BAD_NUMBER), AL_CENTER, TEXT_(T_NUMBER_OUT_OF_RANGE), MSG_BOX_END, NULL, 1, TEXT_(T_CANCEL), msg_box_null, B_ENTER | B_ESC);
 		return 1;
 	}
@@ -2075,10 +2075,13 @@ void dlg_format_field(struct dialog_data *dlg, struct terminal *term, struct dia
 {
 	if (dlg->win->term->spec->braille) w = dlg->win->term->x;
 	if (term) {
+		int l = gf_val(item->item->dlen, item->item->dlen * G_DIALOG_FIELD_WIDTH);
 		item->x = x;
 		item->y = *y;
 		item->l = w;
-		if (rw && item->l > *rw) if ((*rw = item->l) > w) *rw = w;
+		if (item->l > l)
+			item->l = l;
+		if (rw && item->l > *rw) *rw = item->l;
 	}
 	(*y) += LL;
 }

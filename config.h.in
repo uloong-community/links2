@@ -281,6 +281,9 @@
 /* Define if you have the gettimeofday function.  */
 #undef HAVE_GETTIMEOFDAY
 
+/* Define if you have the gmtime function.  */
+#undef HAVE_GMTIME
+
 /* Define if you have the herror function.  */
 #undef HAVE_HERROR
 
@@ -502,6 +505,9 @@
 
 /* Define if you have the tfind function.  */
 #undef HAVE_TFIND
+
+/* Define if you have the timegm function.  */
+#undef HAVE_TIMEGM
 
 /* Define if you have the tsearch function.  */
 #undef HAVE_TSEARCH

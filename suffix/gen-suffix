@@ -9,7 +9,7 @@ fi
 echo
 echo Generating suffix tables.
 for file in suffix suffix_x; do
-	echo -n $file" "
+	printf $file" "
 	if [ $file = suffix ]; then
 		filter="grep -v !"
 	else

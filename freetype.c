@@ -224,7 +224,7 @@ int freetype_type_character(struct style *st, int char_number, unsigned char **d
 	FT_Bitmap converted_bitmap;
 #endif
 	FT_Error err;
-	int j, x;
+	int j, x, ox;
 	int start_x, start_y;
 	int len_x, len_y;
 	int offset_x, offset_y;
@@ -240,8 +240,30 @@ int freetype_type_character(struct style *st, int char_number, unsigned char **d
 	if (freetype_load_metric(st, char_number, xp, y))
 		return -1;
 
-	if (st->mono_space >= 0) {
-		*xp = st->mono_space;
+	ox = *xp;
+	*xp = compute_width(*xp, y, st->height);
+	if (ox != *xp) {
+		FT_Matrix ft;
+		FT_UInt glyph_index;
+		ft.xx = 0x10000 * *xp / ox;
+		ft.yy = 0x10000;
+		ft.xy = 0;
+		ft.yx = 0;
+		FT_Set_Transform(face, &ft, NULL);
+		glyph_index = FT_Get_Char_Index(face, char_number);
+		if (!glyph_index) {
+			/*fprintf(stderr, "missing glyph: %d\n", char_number);*/
+			return -1;
+		}
+		if ((err = FT_Load_Glyph(face, glyph_index, select_lcd(FT_LOAD_TARGET_NORMAL, FT_LOAD_TARGET_LCD)))) {
+			error("FT_Load_Glyph failed: %d", err);
+			return -1;
+		}
+		ft.xx = 0x10000;
+		ft.yy = 0x10000;
+		ft.xy = 0;
+		ft.yx = 0;
+		FT_Set_Transform(face, &ft, NULL);
 	}
 
 	slot = face->glyph;

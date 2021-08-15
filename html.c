@@ -1467,6 +1467,8 @@ static void html_div(unsigned char *a)
 		} else if (strstr(cast_const_char al, "plain-text-white-space")) {
 			format_.attr |= AT_FIXED;
 			par_format.align = AL_NO_BREAKABLE;
+		} else if (!strcmp(cast_const_char al, "bz_extra_private_groups")) {
+			html_top.invisible = INVISIBLE;
 		}
 		mem_free(al);
 	}
@@ -3013,7 +3015,7 @@ do {					\
 			int xl;
 			put_chrs(lt, (int)(html - lt));
 			xl = 1;
-			while (xl < 240 && eof - html > xl + 1 && html[xl + 1] < ' ' && html[xl + 1] != 9 && html[xl + 1] != 10 && html[xl + 1] != 13) xl++;
+			while (xl < 240 && eof - html > xl && html[xl] < ' ' && html[xl] != 9 && html[xl] != 10 && html[xl] != 13) xl++;
 			put_chrs(cast_uchar "................................................................................................................................................................................................................................................", xl);
 			html += xl;
 			goto set_lt;

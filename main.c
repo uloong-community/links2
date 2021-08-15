@@ -556,6 +556,7 @@ static void terminate_all_subsystems(void)
 	finalize_bookmarks();
 	free_conv_table();
 	free_blacklist();
+	do_save_cookies();
 	free_cookies();
 	free_auth();
 	check_bottom_halves();

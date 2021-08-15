@@ -472,6 +472,14 @@ void ignore_signals(void)
 #endif
 }
 
+time_t get_absolute_seconds(void)
+{
+	time_t t;
+	errno = 0;
+	EINTRLOOPX(t, time(NULL), (time_t)-1);
+	return t;
+}
+
 uttime get_absolute_time(void)
 {
 	struct timeval tv;
@@ -607,13 +615,6 @@ void unhandle_terminal_resize(void)
 }
 
 #if defined(OS2)
-
-int is_xterm(void)
-{
-	static int xt = -1;
-	if (xt == -1) xt = !!getenv("WINDOWID");
-	return xt;
-}
 
 void get_terminal_size(int *x, int *y)
 {
@@ -960,7 +961,7 @@ int is_xterm(void)
 	return 0;
 }
 
-#elif defined(WIN) || defined(INTERIX)
+#elif defined(WIN) || defined(INTERIX) || defined(OS2)
 
 int is_xterm(void)
 {
@@ -978,6 +979,11 @@ int is_xterm(void)
 
 #endif
 
+#if defined(__linux__) || defined(__LINUX__)
+static int cons_control[2] = { -1, -1 };
+static int cons_status[2] = { -1, -1 };
+#endif
+
 void close_fork_tty(void)
 {
 	struct terminal *t;
@@ -990,8 +996,14 @@ void close_fork_tty(void)
 	struct list_head *lk;
 	int rs;
 #ifndef NO_SIGNAL_HANDLERS
-	EINTRLOOP(rs, close(signal_pipe[0]));
-	EINTRLOOP(rs, close(signal_pipe[1]));
+	if (signal_pipe[0] != -1) EINTRLOOP(rs, close(signal_pipe[0]));
+	if (signal_pipe[1] != -1) EINTRLOOP(rs, close(signal_pipe[1]));
+#endif
+#if defined(__linux__) || defined(__LINUX__)
+	if (cons_control[0] != -1) EINTRLOOP(rs, close(cons_control[0]));
+	if (cons_control[1] != -1) EINTRLOOP(rs, close(cons_control[1]));
+	if (cons_status[0] != -1) EINTRLOOP(rs, close(cons_status[0]));
+	if (cons_status[1] != -1) EINTRLOOP(rs, close(cons_status[1]));
 #endif
 #ifdef G
 	if (drv && drv->after_fork) drv->after_fork();
@@ -2720,6 +2732,36 @@ int get_input_handle(void)
 #endif /* defined(HAVE_BEGINTHREAD) && defined(HAVE__READ_KBD) */
 
 
+#if defined(__linux__) || defined(__LINUX__)
+static unsigned char *is_on_linux_console(void)
+{
+	static unsigned char tty_name[MAX_STR_LEN];
+	int r = readlink("/proc/self/fd/0", cast_char tty_name, sizeof tty_name);
+	if (r >= 1 && r < (int)sizeof(tty_name)) {
+#define pfx1 "/dev/tty"
+#define pfx2 "/dev/vc/"
+		unsigned char c;
+		tty_name[r] = 0;
+		if (!memcmp(tty_name, pfx1, strlen(pfx1))) {
+			c = tty_name[strlen(pfx1)];
+			if (!(c >= '1' && c <= '9'))
+				return NULL;
+			return tty_name;
+		}
+		if (!memcmp(tty_name, pfx2, strlen(pfx2))) {
+			c = tty_name[strlen(pfx2)];
+			if (!(c >= '1' && c <= '9'))
+				return NULL;
+			return tty_name;
+		}
+#undef pfx1
+#undef pfx2
+	}
+	return NULL;
+}
+#endif
+
+
 #if defined(USE_GPM) || defined(GRDRV_FB)
 
 /* GPM installs its own signal handlers and we don't want them */
@@ -2828,6 +2870,12 @@ void *handle_mouse(int cons, void (*fn)(void *, unsigned char *, int), void *dat
 	int h;
 	Gpm_Connect conn;
 	struct gpm_mouse_spec *gms;
+
+#if defined(__linux__) || defined(__LINUX__)
+	if (!is_on_linux_console())
+		return NULL;
+#endif
+
 	conn.eventMask = (unsigned short)~(unsigned)GPM_MOVE;
 	conn.defaultMask = GPM_MOVE;
 	conn.minMod = 0;
@@ -3394,6 +3442,186 @@ int os_default_charset(void)
 #endif
 
 
+#if defined(__linux__) || defined(__LINUX__)
+
+static pid_t cons_pid = -1;
+
+static int cons_x = -1, cons_y = -1;
+
+static void abort_save(void)
+{
+	if (cons_pid > 0)
+		kill(cons_pid, SIGKILL);
+	cons_pid = -1;
+	close_socket(&cons_control[0]);
+	close_socket(&cons_control[1]);
+	close_socket(&cons_status[0]);
+	close_socket(&cons_status[1]);
+}
+
+static const char * const cons_savers[] = {
+	"/usr/lib/mc/cons.saver",
+	"/usr/libexec/mc/cons.saver",
+};
+
+void save_terminal(void)
+{
+	int rs;
+	int p;
+	unsigned char *cons;
+	unsigned char st;
+
+	if (!(cons = is_on_linux_console()))
+		return;
+
+	for (p = 0; p < (int)array_elements(cons_savers); p++) {
+		EINTRLOOP(rs, access(cons_savers[p], X_OK));
+		if (!rs)
+			goto ok;
+	}
+	return;
+ok:
+
+	c_pipe(cons_control);
+	c_pipe(cons_status);
+
+	block_signals(SIGTERM, 0);
+
+	cons_pid = fork();
+	if (!cons_pid) {
+		EINTRLOOP(rs, dup2(cons_control[0], 0));
+		if (rs < 0) _exit(1);
+		EINTRLOOP(rs, dup2(cons_status[1], 1));
+		if (rs < 0) _exit(1);
+		close_fork_tty();
+
+		execl(cons_savers[p], cons_savers[p], cast_const_char cons, NULL);
+		_exit(1);
+	}
+	if (cons_pid < 0) {
+		abort_save();
+		goto ret;
+	}
+	close_socket(&cons_control[0]);
+	close_socket(&cons_status[1]);
+
+	if (hard_read(cons_status[0], &st, 1) != 1 || st != 3) {
+		abort_save();
+		goto ret;
+	}
+
+	if (hard_write(cons_control[1], cast_uchar "1", 1) != 1) {
+		abort_save();
+		goto ret;
+	}
+	if (hard_read(cons_status[0], &st, 1) != 1 || st != 3) {
+		abort_save();
+		goto ret;
+	}
+
+	if (hard_write(cons_control[1], cast_uchar "3", 1) != 1) {
+		abort_save();
+		goto ret;
+	}
+	if (hard_read(cons_status[0], &st, 1) != 1 || st != 3) {
+		abort_save();
+		goto ret;
+	}
+
+	get_terminal_size(&cons_x, &cons_y);
+
+ret:
+	unblock_signals();
+}
+
+void restore_terminal(void)
+{
+	if (cons_pid > 0) {
+		int cx, cy;
+		unsigned char st;
+
+		get_terminal_size(&cx, &cy);
+		if (cons_x == cx && cons_y == cy) {
+			if (hard_write(cons_control[1], cast_uchar "4", 1) != 1) {
+				abort_save();
+				return;
+			}
+			if (hard_read(cons_status[0], &st, 1) != 1 || st != 3) {
+				abort_save();
+				return;
+			}
+		}
+		if (hard_write(cons_control[1], cast_uchar "2", 1) != 1) {
+			abort_save();
+			return;
+		}
+		cons_pid = -1;
+		close_socket(&cons_control[1]);
+		close_socket(&cons_status[0]);
+	}
+}
+
+#elif defined(OS2)
+
+static int saved_x, saved_y;
+static USHORT saved_len;
+static unsigned char *saved_buffer;
+static USHORT cursor_x, cursor_y;
+
+void save_terminal(void)
+{
+	size_t len;
+	if (is_xterm())
+		return;
+	get_terminal_size(&saved_x, &saved_y);
+	len = saved_x * saved_y * 4;
+	saved_len = len;
+	if (len != saved_len)
+		return;
+	saved_buffer = _tmalloc(saved_len);
+	if (!saved_buffer)
+		return;
+	if (VioReadCellStr(saved_buffer, &saved_len, 0, 0, 0))
+		goto x;
+	if (VioGetCurPos(&cursor_y, &cursor_x, 0))
+		goto x;
+	return;
+x:
+	_tfree(saved_buffer);
+	saved_buffer = NULL;
+}
+
+void restore_terminal(void)
+{
+	int x, y;
+	if (is_xterm())
+		return;
+	if (!saved_buffer)
+		return;
+	get_terminal_size(&x, &y);
+	if (x != saved_x || y != saved_y)
+		goto x;
+	VioWrtCellStr(saved_buffer, saved_len, 0, 0, 0);
+	VioSetCurPos(cursor_y, cursor_x, 0);
+x:
+	_tfree(saved_buffer);
+	saved_buffer = NULL;
+}
+
+#elif defined(DOS)
+
+#else
+
+void save_terminal(void)
+{
+}
+
+void restore_terminal(void)
+{
+}
+
+#endif
+
 void os_report_error_va(const char *caption, const char *msg, va_list l)
 {
 #ifdef OS2
@@ -3403,7 +3631,7 @@ void os_report_error_va(const char *caption, const char *msg, va_list l)
 	WinMessageBox(HWND_DESKTOP, NULLHANDLE, msg_buffer, caption, 0, MB_CANCEL | MB_ERROR | MB_APPLMODAL | MB_MOVEABLE);
 	os2_exit_pm();
 #endif
-#ifdef WIN
+#if defined(WIN) && !(defined(_UWIN) && !defined(GRDRV_PMSHELL))
 	char msg_buffer[OS_REPORT_ERROR_BUFFER];
 	vsnprintf(msg_buffer, sizeof msg_buffer, msg, l);
 	MessageBoxA(NULL, msg_buffer, caption, MB_OK | MB_ICONEXCLAMATION);
