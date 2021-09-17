@@ -1,5 +1,5 @@
 KOI8-U
-"koi8-u"
+"koi8-u", "1168"
 #
 # UNIX Ukrainian (koi8-u) to UNICODE translation table
 #

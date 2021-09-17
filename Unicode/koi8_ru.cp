@@ -1,5 +1,5 @@
 KOI8-RU
-"koi8-ru"
+"koi8-ru", "1167"
 #
 # UNIX Belarusian and Ukrainian (koi8-u) to UNICODE translation table
 #

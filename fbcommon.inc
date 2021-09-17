@@ -295,7 +295,7 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 			goto use_memcpy;
 		l = -(size_t)src & 0xf;
 		if (l) {
-			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*(src - 0x10 + l)) : "memory");
+			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*(src - 0x10 + l)) : "xmm0", "memory");
 			memcpy(dest, buffer + 0x10 - l, l < len ? l : len);
 			if (l >= len)
 				return;
@@ -315,7 +315,7 @@ static inline void memcpy_to_fb_inline(unsigned char *dest, unsigned char *src, 
 		" : "=r"(dest), "=r"(src), "=r"(len) : "0"(dest), "1"(src), "2"(len) : "xmm0", "memory", "cc");
 		l = len & 0xf;
 		if (l) {
-			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*src) : "memory");
+			__asm__ volatile ("movntdqa %1, %%xmm0; movdqu %%xmm0, %0" : "=m"(buffer) : "m"(*src) : "xmm0", "memory");
 			memcpy(dest, buffer, l);
 		}
 		return;
@@ -571,7 +571,7 @@ static void memmove_in_fb(unsigned char *dest, unsigned char *src, size_t len)
 		buffer = new_buffer;
 	}
 	memcpy_to_fb(buffer, src, len, 1);
-	memcpy_to_fb(dest, buffer, len, 1);
+	memcpy_to_fb(dest, buffer, len, 0);
 	return;
 
 	fallback_to_memmove:

@@ -14,7 +14,7 @@ Forwarded: not-needed
  print "association \"-=BEGIN DEBIAN CONVERT=-\" \"\" \"\" 23 1\n";
 --- a/default.c
 +++ b/default.c
-@@ -797,7 +797,7 @@
+@@ -805,7 +805,7 @@
  		while (home_links[0] && dir_sep(home_links[strlen(cast_const_char home_links) - 1])) home_links[strlen(cast_const_char home_links) - 1] = 0;
  		EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  		if (!rs && S_ISDIR(st.st_mode)) {
@@ -23,7 +23,7 @@ Forwarded: not-needed
  		} else {
  			fprintf(stderr, "CONFIG_DIR set to %s. But directory %s doesn't exist.\n\007", config_dir, home_links);
  			portable_sleep(3000);
-@@ -808,11 +808,11 @@
+@@ -816,11 +816,11 @@
  	} else {
  		add_dot_links:
  #if defined(DOS)
@@ -38,7 +38,7 @@ Forwarded: not-needed
  #endif
  	}
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
-@@ -840,7 +840,7 @@
+@@ -848,7 +848,7 @@
  #ifdef DOS
  	add_to_strn(&home_links, cast_uchar "links.cfg");
  #else
@@ -47,7 +47,7 @@ Forwarded: not-needed
  #endif
  	EINTRLOOP(rs, stat(cast_const_char home_links, &st));
  	if (rs) {
-@@ -883,7 +883,7 @@
+@@ -891,7 +891,7 @@
  	get_compiler_name();
  	links_home = get_home(&first_use);
  	if (!links_home) {
@@ -125,7 +125,7 @@ Forwarded: not-needed
  
  .TP
  \f3-http-bugs.bug-no-accept-charset \f2<0>/<1>\f1
-@@ -391,7 +391,7 @@
+@@ -403,7 +403,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -134,7 +134,7 @@ Forwarded: not-needed
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -588,7 +588,7 @@
+@@ -600,7 +600,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -143,7 +143,7 @@ Forwarded: not-needed
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -723,13 +723,16 @@
+@@ -735,13 +735,16 @@
  jump at the end
  .TP
  .B ^X
@@ -162,7 +162,7 @@ Forwarded: not-needed
  .TP
  .B ENTER
  enter line
-@@ -750,7 +753,7 @@
+@@ -762,7 +765,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -171,7 +171,7 @@ Forwarded: not-needed
  .TP
  .B ^W
  auto complete line
-@@ -761,40 +764,48 @@
+@@ -773,40 +776,48 @@
  
  .SH FILES
  .TP

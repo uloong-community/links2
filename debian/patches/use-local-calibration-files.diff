@@ -4,7 +4,7 @@ Forwarded: not-needed
 
 --- a/intl/czech.lng
 +++ b/intl/czech.lng
-@@ -704,4 +704,4 @@
+@@ -715,4 +715,4 @@
  T_HK_BEOS_TERMINAL, "B",
  T_URL_MANUAL, "http://links.twibright.com/user.html",
  T_URL_HOMEPAGE, "http://links.twibright.com/index_cz.php",
@@ -12,7 +12,7 @@ Forwarded: not-needed
 +T_URL_CALIBRATION, "file:///usr/share/links2/kalibrace.html",
 --- a/intl/english.lng
 +++ b/intl/english.lng
-@@ -704,4 +704,4 @@
+@@ -715,4 +715,4 @@
  T_HK_BEOS_TERMINAL, "B",
  T_URL_MANUAL, "http://links.twibright.com/user_en.html",
  T_URL_HOMEPAGE, "http://links.twibright.com/",
@@ -20,7 +20,7 @@ Forwarded: not-needed
 +T_URL_CALIBRATION, "file:///usr/share/links2/calibration.html",
 --- a/intl/slovak.lng
 +++ b/intl/slovak.lng
-@@ -704,4 +704,4 @@
+@@ -715,4 +715,4 @@
  T_HK_BEOS_TERMINAL, "B",
  T_URL_MANUAL, "http://links.twibright.com/user.html",
  T_URL_HOMEPAGE, "http://links.twibright.com/index_cz.php",
@@ -28,7 +28,7 @@ Forwarded: not-needed
 +T_URL_CALIBRATION, "file:///usr/share/links2/kalibrace.html",
 --- a/language.inc
 +++ b/language.inc
-@@ -4967,7 +4967,7 @@
+@@ -5044,7 +5044,7 @@
    { "B" },
    { "http://links.twibright.com/user.html" },
    { "http://links.twibright.com/index_cz.php" },
@@ -37,7 +37,7 @@ Forwarded: not-needed
  };
  
  static_const struct translation translation_danish [] = {
-@@ -7097,7 +7097,7 @@
+@@ -7207,7 +7207,7 @@
    { "B" },
    { "http://links.twibright.com/user_en.html" },
    { "http://links.twibright.com/" },
@@ -46,7 +46,7 @@ Forwarded: not-needed
  };
  
  static_const struct translation translation_estonian [] = {
-@@ -19167,7 +19167,7 @@
+@@ -19464,7 +19464,7 @@
    { "B" },
    { "http://links.twibright.com/user.html" },
    { "http://links.twibright.com/index_cz.php" },

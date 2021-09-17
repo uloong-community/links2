@@ -164,6 +164,8 @@ typedef XColor *XColor_p;
 
 #define X_MAX_CLIPBOARD_SIZE	(15*1024*1024)
 
+#define SELECTION_NOTIFY_TIMEOUT 10000
+
 static int x_default_window_width;
 static int x_default_window_height;
 
@@ -273,9 +275,9 @@ static inline struct window_info *get_window_info(struct graphics_device *dev)
  * provede. Takze jakmile se vrati rizeni do select smycky, tak se provede flush.
  */
 
-static void x_wait_for_event(void)
+static int x_wait_for_event(int sec)
 {
-	can_read_timeout(x_fd, -1);
+	return can_read_timeout(x_fd, sec);
 }
 
 static void x_process_events(void *data);
@@ -2819,6 +2821,7 @@ static void selection_request(XEvent *event)
 	MESSAGE(txt);
 	}
 #endif
+	x_prepare_for_failure(X_ChangeProperty);
 	if (req->target == XA_STRING) {
 		unsigned char *str, *p;
 		if (!x_my_clipboard) str = stracpy(cast_uchar "");
@@ -2876,27 +2879,40 @@ static void selection_request(XEvent *event)
 #endif
 		sel.property = None;
 	}
+	if (x_test_for_failure())
+		return;
+	x_prepare_for_failure(X_SendEvent);
 	XSendEvent(x_display, sel.requestor, 0, 0, (XEvent_p)&sel);
-	XFlush(x_display);
-	X_SCHEDULE_PROCESS_EVENTS();
+	x_test_for_failure();
 }
 
 static unsigned char *x_get_clipboard_text(void)
 {
 	XEvent event;
 	Atom type_atom = x_utf8_string_atom;
+	uttime t;
 
 	retry:
 	XConvertSelection(x_display, XA_PRIMARY, type_atom, x_sel_atom, fake_window, CurrentTime);
 
+	t = get_time();
+
 	while (1) {
+		uttime tt;
+		int w;
 		XSync(x_display, False);
 		if (XCheckTypedEvent(x_display,SelectionRequest, &event)) {
 			selection_request(&event);
 			continue;
 		}
 		if (XCheckTypedEvent(x_display,SelectionNotify, &event)) break;
-		x_wait_for_event();
+		tt = get_time() - t;
+		if (tt > SELECTION_NOTIFY_TIMEOUT)
+			w = 0;
+		else
+			w = (SELECTION_NOTIFY_TIMEOUT - tt + 999) / 1000;
+		if (!x_wait_for_event(w))
+			goto no_new_sel;
 	}
 	if (event.xselection.property) {
 		unsigned_char_p buffer;

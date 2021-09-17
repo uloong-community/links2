@@ -997,7 +997,9 @@ void close_fork_tty(void)
 	int rs;
 #ifndef NO_SIGNAL_HANDLERS
 	if (signal_pipe[0] != -1) EINTRLOOP(rs, close(signal_pipe[0]));
+#ifndef __minix__
 	if (signal_pipe[1] != -1) EINTRLOOP(rs, close(signal_pipe[1]));
+#endif
 #endif
 #if defined(__linux__) || defined(__LINUX__)
 	if (cons_control[0] != -1) EINTRLOOP(rs, close(cons_control[0]));

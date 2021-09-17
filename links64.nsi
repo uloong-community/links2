@@ -88,7 +88,6 @@ File c:\cygwin64\bin\cygcroco-0.6-3.dll
 File c:\cygwin64\bin\cygcrypto-1.1.dll
 File c:\cygwin64\bin\cygdatrie-1.dll
 File c:\cygwin64\bin\cygdeflate-0.dll
-File c:\cygwin64\bin\cygevent-2-0-5.dll
 File c:\cygwin64\bin\cygexpat-1.dll
 File c:\cygwin64\bin\cygffi-6.dll
 File c:\cygwin64\bin\cygfontconfig-1.dll
@@ -182,7 +181,6 @@ Delete "$INSTDIR\cygcroco-0.6-3.dll"
 Delete "$INSTDIR\cygcrypto-1.1.dll"
 Delete "$INSTDIR\cygdatrie-1.dll"
 Delete "$INSTDIR\cygdeflate-0.dll"
-Delete "$INSTDIR\cygevent-2-0-5.dll"
 Delete "$INSTDIR\cygexpat-1.dll"
 Delete "$INSTDIR\cygffi-6.dll"
 Delete "$INSTDIR\cygfontconfig-1.dll"
