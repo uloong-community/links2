@@ -3339,7 +3339,7 @@ static_const struct table_entry table_koi8_r [] = {
 	{ 0, 0 }
 };
 
-static_const const_char_ptr aliases_koi8_r [] = {"koi8-r", NULL };
+static_const const_char_ptr aliases_koi8_r [] = {"koi8-r", "878", NULL };
 
 static_const struct table_entry table_koi8_u [] = {
 	{ 0x80, 0x2500 },
@@ -3473,7 +3473,7 @@ static_const struct table_entry table_koi8_u [] = {
 	{ 0, 0 }
 };
 
-static_const const_char_ptr aliases_koi8_u [] = {"koi8-u", NULL };
+static_const const_char_ptr aliases_koi8_u [] = {"koi8-u", "1168", NULL };
 
 static_const struct table_entry table_koi8_ru [] = {
 	{ 0x80, 0x2500 },
@@ -3607,7 +3607,7 @@ static_const struct table_entry table_koi8_ru [] = {
 	{ 0, 0 }
 };
 
-static_const const_char_ptr aliases_koi8_ru [] = {"koi8-ru", NULL };
+static_const const_char_ptr aliases_koi8_ru [] = {"koi8-ru", "1167", NULL };
 
 static_const struct table_entry table_tcvn5712 [] = {
 	{ 0x80, 0x00C0 },

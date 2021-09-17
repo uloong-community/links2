@@ -783,6 +783,7 @@ static void connected(void *c_)
 		}
 		c->ssl = getSSL();
 		if (!c->ssl) {
+			c->ssl = DUMMY;
 			ret1 = ret2 = 0;
 			mem_free(h);
 			goto ssl_error;

@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.23)
+AM_INIT_AUTOMAKE(links, 2.24)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -50,8 +50,12 @@ AC_CACHE_CHECK([for EMX], ac_cv_have_emx,
 	kill me!
 	#endif ], ac_cv_have_emx=yes, ac_cv_have_emx=no)
 )
-test "$ac_cv_have_emx" = yes && LDFLAGS="`echo "$LDFLAGS" | sed "s/-Zexe//g" | sed "s/-Zbin-files//g"`"
-test "$ac_cv_have_emx" = yes && test "$static_link" = 0 && LDFLAGS="$LDFLAGS -Zcrtdll"
+if test "$ac_cv_have_emx" = yes; then
+	LDFLAGS="`echo "$LDFLAGS" | sed "s/-Zexe//g" | sed "s/-Zbin-files//g"`"
+	test "$static_link" = 0 && LDFLAGS="$LDFLAGS -Zcrtdll"
+	ac_cv_type_pid_t=yes
+	ac_cv_type_size_t=yes
+fi
 
 AC_CACHE_CHECK([for OpenWatcom], ac_cv_have_watcom,
 	AC_TRY_COMPILE(, [#ifndef __WATCOMC__

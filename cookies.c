@@ -375,8 +375,8 @@ er:
 		if (name) mem_free(name);
 		if (value) mem_free(value);
 		if (secure) mem_free(secure);
-		if (expires) mem_free(expires);
 		if (created) mem_free(created);
+		if (expires) mem_free(expires);
 	}
 
 	mem_free(cookies_file);
