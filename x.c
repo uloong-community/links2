@@ -2785,13 +2785,13 @@ retry_print_ascii:
 }
 
 /* gets string in UTF8 */
-static void x_set_clipboard_text(struct graphics_device *dev, unsigned char *text)
+static void x_set_clipboard_text(unsigned char *text)
 {
 	x_clear_clipboard();
 	if (text) {
 		x_my_clipboard = stracpy(text);
 
-		XSetSelectionOwner (x_display, XA_PRIMARY, get_window_info(dev)->window, CurrentTime);
+		XSetSelectionOwner(x_display, XA_PRIMARY, fake_window, CurrentTime);
 		XFlush (x_display);
 		X_SCHEDULE_PROCESS_EVENTS();
 	}

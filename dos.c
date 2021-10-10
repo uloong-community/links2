@@ -289,6 +289,7 @@ static int dos_mouse_event(void)
 void save_terminal(void)
 {
 	unsigned char *sc;
+	want_draw();
 	screen_backbuffer_x = ScreenCols();
 	screen_backbuffer_y = ScreenRows();
 	screen_default_attr = ScreenAttrib;
@@ -301,10 +302,12 @@ void save_terminal(void)
 	ScreenRetrieve(sc);
 	ScreenGetCursor(&saved_cursor_y, &saved_cursor_x);
 	screen_backbuffer = sc;
+	done_draw();
 }
 
 void restore_terminal(void)
 {
+	want_draw();
 	if (screen_backbuffer) {
 		unsigned char *sc;
 		if (ScreenCols() == screen_backbuffer_x && ScreenRows() == screen_backbuffer_y) {
@@ -315,6 +318,7 @@ void restore_terminal(void)
 		screen_backbuffer = NULL;
 		mem_free(sc);
 	}
+	done_draw();
 }
 
 static void ansi_initialize(void)

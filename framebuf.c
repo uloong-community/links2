@@ -2146,7 +2146,7 @@ struct graphics_driver fb_driver = {
 	NULL,								/* get_real_colors */
 	(void (*)(struct graphics_device *, unsigned char *))NULL,	/* set_title */
 	(int (*)(unsigned char *, int))NULL,				/* exec */
-	(void (*)(struct graphics_device *, unsigned char *))NULL,	/* set_clipboard_text */
+	(void (*)(unsigned char *))NULL,				/* set_clipboard_text */
 	(unsigned char *(*)(void))NULL,					/* get_clipboard_text */
 	0,				/* depth (filled in fb_init_driver function) */
 	0, 0,				/* size (in X is empty) */
