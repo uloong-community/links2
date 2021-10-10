@@ -1969,7 +1969,7 @@ struct graphics_driver {
 		    else run command directly
 		 */
 
-	void (*set_clipboard_text)(struct graphics_device *gd, unsigned char *text);
+	void (*set_clipboard_text)(unsigned char *text);
 	unsigned char *(*get_clipboard_text)(void);
 
 	int depth; /* Data layout

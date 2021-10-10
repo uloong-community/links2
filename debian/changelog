@@ -1,3 +1,9 @@
+links2 (2.25-1) unstable; urgency=medium
+
+  * New upstream bug fix release 2.25.
+
+ -- Axel Beckert <abe@debian.org>  Mon, 11 Oct 2021 00:23:00 +0200
+
 links2 (2.24-1) unstable; urgency=medium
 
   * New upstream release 2.24.

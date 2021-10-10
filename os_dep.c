@@ -1411,7 +1411,7 @@ void set_clipboard_text(struct terminal *term, unsigned char *data)
 {
 #ifdef G
 	if (F && drv->set_clipboard_text) {
-		drv->set_clipboard_text(term->dev, data);
+		drv->set_clipboard_text(data);
 		return;
 	}
 #endif
