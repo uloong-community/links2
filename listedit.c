@@ -1238,12 +1238,12 @@ static int list_item_mark(struct dialog_data *dlg, struct dialog_item_data *usel
 	rd.n = 0;
 
 	if (ld->current_pos != ld->list) ld->current_pos->type ^= 4;
-	rd.n = -1;
 	if (next_in_tree(ld, ld->current_pos) == ld->list) /* already at the bottom */
 	{
 		draw_to_window(dlg->win, redraw_list_line, &rd);
 		return 0;
 	}
+	rd.n = -1;
 	ld->current_pos = next_in_tree(ld, ld->current_pos);
 	ld->win_pos++;
 	if (ld->win_pos > ld->n_items - 1)  /* scroll down */

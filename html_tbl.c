@@ -456,6 +456,7 @@ static struct table *parse_table(unsigned char *html, unsigned char *eof, unsign
 	int i, j, k;
 	struct rgb l_col;
 	int c_al = AL_TR, c_val = VAL_TR, c_width = W_AUTO, c_span = 0;
+	int norow = 1;
 	memcpy(&l_col, bgcolor, sizeof(struct rgb));
 	*end = html;
 	if (bad_html) {
@@ -542,6 +543,7 @@ static struct table *parse_table(unsigned char *html, unsigned char *eof, unsign
 		c_span = 0;
 		goto see;
 	}
+	if (t_namelen == 3 && !casecmp(t_name, cast_uchar "/TR", 3)) norow = 1;
 	if (t_namelen == 3 && (!casecmp(t_name, cast_uchar "/TR", 3) || !casecmp(t_name, cast_uchar "/TD", 3) || !casecmp(t_name, cast_uchar "/TH", 3))) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (p) CELL(t, x, y)->end = html, p = 0;
@@ -560,6 +562,7 @@ static struct table *parse_table(unsigned char *html, unsigned char *eof, unsign
 		get_valign(t_attr, &l_val);
 		get_bgcolor(t_attr, &l_col);
 		y++, x = 0;
+		norow = 0;
 		goto see;
 	}
 	if (t_namelen == 5 && ((!casecmp(t_name, cast_uchar "THEAD", 5)) || (!casecmp(t_name, cast_uchar "TBODY", 5)) || (!casecmp(t_name, cast_uchar "TFOOT", 5)))) {
@@ -573,6 +576,7 @@ static struct table *parse_table(unsigned char *html, unsigned char *eof, unsign
 	if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 	if (p) CELL(t, x, y)->end = html, p = 0;
 	if (y == -1) y = 0, x = 0;
+	if (norow && x) y++, x = 0, norow = 0;
 	nc:
 	cell = new_cell(t, x, y);
 	if (cell->used) {

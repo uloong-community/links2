@@ -126,6 +126,15 @@
 /* Define if you have the SSL_set_security_level function.  */
 /* #undef HAVE_SSL_SET_SECURITY_LEVEL */
 
+/* Define if you have the WebPDecodeRGBA function.  */
+/* #undef HAVE_WEBPDECODERGBA */
+
+/* Define if you have the WebPFree function.  */
+/* #undef HAVE_WEBPFREE */
+
+/* Define if you have the X509_VERIFY_PARAM_set_flags function.  */
+/* #undef HAVE_X509_VERIFY_PARAM_SET_FLAGS */
+
 /* Define if you have the X509_check_host function.  */
 /* #undef HAVE_X509_CHECK_HOST */
 
@@ -798,6 +807,9 @@
 /* Define if you have the <values.h> header file.  */
 /* #undef HAVE_VALUES_H */
 
+/* Define if you have the <webp/decode.h> header file.  */
+/* #undef HAVE_WEBP_DECODE_H */
+
 /* Define if you have the <windowsx.h> header file.  */
 /* #undef HAVE_WINDOWSX_H */
 
@@ -897,6 +909,9 @@
 /* Define if you have the watt library (-lwatt).  */
 /* #undef HAVE_LIBWATT */
 
+/* Define if you have the webp library (-lwebp).  */
+/* #undef HAVE_LIBWEBP */
+
 /* Define if you have the x86 library (-lx86).  */
 /* #undef HAVE_LIBX86 */
 
@@ -919,11 +934,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.25"
+#define VERSION "2.26"
 
 
 /* */
-#define VERSION "2.25"
+#define VERSION "2.26"
 
 /* */
 /* #undef HAVE_OPENMP */
@@ -1155,6 +1170,9 @@
 
 /* SVG */
 /* #undef HAVE_SVG */
+
+/* WebP */
+/* #undef HAVE_WEBP */
 
 /* Gpm_Event has wdx and wdy */
 /* #undef HAVE_WDX_WDY */

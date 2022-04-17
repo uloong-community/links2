@@ -1426,26 +1426,6 @@ static void dp_wr(struct option *o, unsigned char **s, int *l)
 	}
 }
 
-static unsigned char *ip_rd(struct option *o, unsigned char *c)
-{
-	unsigned char *e;
-	e = str_rd(o, c);
-	if (e) return e;
-	if (*(unsigned char *)o->ptr && numeric_ip_address(o->ptr, NULL) == -1) return cast_uchar "Invalid IP address";
-	return NULL;
-}
-
-static unsigned char *ipv6_rd(struct option *o, unsigned char *c)
-{
-	unsigned char *e;
-	e = str_rd(o, c);
-	if (e) return e;
-#ifdef SUPPORT_IPV6
-	if (*(unsigned char *)o->ptr && numeric_ipv6_address(o->ptr, NULL, NULL) == -1) return cast_uchar "Invalid IPv6 address";
-#endif
-	return NULL;
-}
-
 static unsigned char *gen_cmd(struct option *o, unsigned char ***argv, int *argc)
 {
 	unsigned char *e;
@@ -1665,10 +1645,10 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Timeout for connection when trying multiple addresses or keepalive connection.\n"
 "    (default: 3)\n"
 "\n"
-" -bind-address <ip address>\n"
+" -bind-address <ip address or interface name>\n"
 "  Use a specific local IP address.\n"
 "\n"
-" -bind-address-ipv6 <ipv6 address>\n"
+" -bind-address-ipv6 <ipv6 address or interface name>\n"
 "  Use a specific local IPv6 address.\n"
 "\n"
 " -no-libevent\n"
@@ -1676,9 +1656,6 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -no-openmp\n"
 "  Don't use OpenMP.\n"
-"\n"
-" -async-dns <0>/<1>\n"
-"  Asynchronous DNS resolver on(1)/off(0).\n"
 "\n"
 " -download-utime <0>/<1>\n"
 "  Set time of downloaded files to last modification time reported by server.\n"
@@ -1767,6 +1744,13 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -ssl.client-cert-password <text>\n"
 "  Password for the user private key.\n"
+"\n"
+" -async-dns <0>/<1>\n"
+"  Asynchronous DNS resolver on(1)/off(0).\n"
+"\n"
+" -dns-over-https <url>\n"
+"  DNS over HTTPS url.\n"
+"    (default: blank)\n"
 "\n"),(
 " -http-bugs.http10 <0>/<1>\n"
 "    (default 0)\n"
@@ -2139,7 +2123,6 @@ int unrestartable_receive_timeout = 600;
 int timeout_multiple_addresses = 3;
 unsigned char bind_ip_address[16] = "";
 unsigned char bind_ipv6_address[INET6_ADDRSTRLEN] = "";
-int async_lookup = 1;
 int download_utime = 0;
 
 int max_format_cache_entries = 5;
@@ -2157,6 +2140,8 @@ struct ssl_options ssl_options = { SSL_WARN_ON_INVALID_CERTIFICATE,
 	0,
 #endif
 	"", "", "" };
+int async_lookup = 1;
+unsigned char dns_over_https[MAX_STR_LEN] = "";
 struct http_options http_options = { 0, 1, 0, 0, 0, { 0, 0, REFERER_REAL_SAME_SERVER, "", "", "" } };
 struct ftp_options ftp_options = { "somebody@host.domain", 1, 0, 1 };
 struct smb_options smb_options = { 0 };
@@ -2269,11 +2254,10 @@ static struct option links_options[] = {
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &receive_timeout, "receive_timeout", "receive-timeout"},
 	{1, gen_cmd, num_rd, num_wr, 1, 9999, &unrestartable_receive_timeout, "unrestartable_receive_timeout", "unrestartable-receive-timeout"},
 	{1, gen_cmd, num_rd, num_wr, 1, 999, &timeout_multiple_addresses, "timeout_when_trying_multiple_addresses", "timeout-when-trying-multiple-addresses"},
-	{1, gen_cmd, ip_rd, str_wr, 0, 16, bind_ip_address, "bind_address", "bind-address"},
-	{1, gen_cmd, ipv6_rd, str_wr, 0, INET6_ADDRSTRLEN, bind_ipv6_address, "bind_address_ipv6", "bind-address-ipv6"},
+	{1, gen_cmd, str_rd, str_wr, 0, 16, bind_ip_address, "bind_address", "bind-address"},
+	{1, gen_cmd, str_rd, str_wr, 0, INET6_ADDRSTRLEN, bind_ipv6_address, "bind_address_ipv6", "bind-address-ipv6"},
 	{1, set_cmd, NULL, NULL, 0, 0, &disable_libevent, NULL, "no-libevent"},
 	{1, set_cmd, NULL, NULL, 0, 0, &disable_openmp, NULL, "no-openmp"},
-	{1, gen_cmd, num_rd, num_wr, 0, 1, &async_lookup, "async_dns", "async-dns"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &download_utime, "download_utime", "download-utime"},
 	{1, gen_cmd, num_rd, num_wr, 0, 999, &max_format_cache_entries, "format_cache_size", "format-cache-size"},
 	{1, gen_cmd, num_rd, num_wr, 0, MAXINT, &memory_cache_size, "memory_cache_size", "memory-cache-size"},
@@ -2296,6 +2280,8 @@ static struct option links_options[] = {
 	{1, gen_cmd, str_rd, NULL, 0, MAX_STR_LEN, &ssl_options.client_cert_password, NULL, "ssl.client-cert-password"},
 	{1, gen_cmd, str_rd, NULL, 0, MAX_STR_LEN, &ssl_options.client_cert_key, "client_cert_key", "http.client_cert_key"}, /* backward compatibility with Debian patches */
 	{1, gen_cmd, str_rd, NULL, 0, MAX_STR_LEN, &ssl_options.client_cert_crt, "client_cert_crt", "http.client_cert_crt"}, /* backward compatibility with Debian patches */
+	{1, gen_cmd, num_rd, num_wr, 0, 1, &async_lookup, "async_dns", "async-dns"},
+	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, dns_over_https, "dns_over_https", "dns-over-https"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.http10, "http_bugs.http10", "http-bugs.http10"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &http_options.allow_blacklist, "http_bugs.allow_blacklist", "http-bugs.allow-blacklist"},
 	{1, gen_cmd, NULL, NULL, 0, 1, NULL, "http_bugs.bug_302_redirect", NULL},
@@ -2366,6 +2352,7 @@ static struct option links_options[] = {
 	{1, NULL, prog_rd, prog_wr, 0, 0, &tn3270_prog, "tn3270", NULL},
 	{1, NULL, prog_rd, prog_wr, 0, 0, &mms_prog, "mms", NULL},
 	{1, NULL, prog_rd, prog_wr, 0, 0, &magnet_prog, "magnet", NULL},
+	{1, NULL, prog_rd, prog_wr, 0, 0, &gopher_prog, "gopher", NULL},
 	{1, NULL, block_rd, block_wr, 0, 0, NULL, "imageblock", NULL},
 	{1, NULL, dp_rd, dp_wr, 0, 0, NULL, "video_driver", NULL},
 	{0, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL},

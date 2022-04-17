@@ -827,7 +827,7 @@ static void download_data(struct status *stat, void *down_)
 				if (!strcmp(cast_const_char down->url, cast_const_char prev_down_url) || down->redirect_cnt >= MAX_CACHED_REDIRECTS) cache = NC_RELOAD;
 				allow_flags = get_allow_flags(prev_down_url);
 				mem_free(prev_down_url);
-				load_url(down->url, NULL, &down->stat, PRI_DOWNLOAD, cache, 1, allow_flags, down->last_pos);
+				load_url(down->url, NULL, &down->stat, PRI_DOWNLOAD, cache, 1, 0, allow_flags, down->last_pos);
 				return;
 			} else {
 				if (stat->state >= 0) change_connection(&down->stat, NULL, PRI_CANCEL);
@@ -1178,7 +1178,7 @@ void start_download(struct session *ses, unsigned char *file, int mode)
 	down->ses = ses;
 	down->remotetime = 0;
 	add_to_list(downloads, down);
-	load_url(url, NULL, &down->stat, PRI_DOWNLOAD, NC_CACHE, 1, ses->dn_allow_flags, down->last_pos);
+	load_url(url, NULL, &down->stat, PRI_DOWNLOAD, NC_CACHE, 1, 0, ses->dn_allow_flags, down->last_pos);
 	display_download(ses->term, down, ses);
 }
 

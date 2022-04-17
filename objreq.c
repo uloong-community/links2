@@ -109,7 +109,7 @@ static int auth_ok(struct dialog_data *dlg, struct dialog_item_data *item)
 		mem_free(passwd);
 		rq->hold = 0;
 		change_connection(&rq->stat, NULL, PRI_CANCEL);
-		load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_RELOAD, 0, 0, 0);
+		load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_RELOAD, 0, 0, 0, 0);
 	}
 	cancel_dialog(dlg, item);
 	return 0;
@@ -198,7 +198,7 @@ static void cert_action(struct object_request *rq, int yes)
 	if (yes > 0) {
 		rq->hold = 0;
 		change_connection(&rq->stat, NULL, PRI_CANCEL);
-		load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_CACHE, 0, 0, 0);
+		load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_CACHE, 0, 0, 0, 0);
 	} else {
 		rq->hold = 0;
 		rq->dont_print_error = 1;
@@ -319,7 +319,7 @@ void request_object(struct terminal *term, unsigned char *url, unsigned char *pr
 	if (rqp) *rqp = rq;
 	rq->count = obj_req_count++;
 	add_to_list(requests, rq);
-	load_url(url, prev_url, &rq->stat, pri, cache, 0, allow_flags, 0);
+	load_url(url, prev_url, &rq->stat, pri, cache, 0, 0, allow_flags, 0);
 }
 
 static void set_ce_internal(struct object_request *rq)
@@ -368,7 +368,7 @@ static void objreq_end(struct status *stat, void *data)
 				allow_flags = get_allow_flags(rq->url);
 				mem_free(rq->url);
 				rq->url = u;
-				load_url(u, rq->prev_url, &rq->stat, rq->pri, cache, 0, allow_flags, 0);
+				load_url(u, rq->prev_url, &rq->stat, rq->pri, cache, 0, 0, allow_flags, 0);
 				return;
 			} else {
 				maxrd:
@@ -383,7 +383,7 @@ static void objreq_end(struct status *stat, void *data)
 				mem_free(realm);
 				if (rq->redirect_cnt++ >= MAX_REDIRECTS) goto maxrd;
 				change_connection(stat, NULL, PRI_CANCEL);
-				load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_RELOAD, 0, 0, 0);
+				load_url(rq->url, rq->prev_url, &rq->stat, rq->pri, NC_RELOAD, 0, 0, 0, 0);
 				return;
 			}
 			user = get_user_name(rq->url);

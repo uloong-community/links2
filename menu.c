@@ -218,6 +218,10 @@ static void menu_version(void *term_)
 	add_to_str(&s, &l, cast_uchar ", ");
 	add_svg_version(&s, &l);
 #endif
+#ifdef HAVE_WEBP
+	add_to_str(&s, &l, cast_uchar ", ");
+	add_webp_version(&s, &l);
+#endif
 	add_to_str(&s, &l, cast_uchar "\n");
 #endif
 
@@ -1664,7 +1668,7 @@ static void dlg_net_options(struct terminal *term, void *xxx, void *yyy)
 	snprint(time_str, 5, receive_timeout);
 	snprint(unrtime_str, 5, unrestartable_receive_timeout);
 	snprint(addrtime_str, 4, timeout_multiple_addresses);
-	d = mem_calloc(sizeof(struct dialog) + 12 * sizeof(struct dialog_item));
+	d = mem_calloc(sizeof(struct dialog) + 11 * sizeof(struct dialog_item));
 	d->title = TEXT_(T_NETWORK_OPTIONS);
 	d->fn = group_fn;
 	d->udata = (void *)net_msg;
@@ -1729,12 +1733,6 @@ static void dlg_net_options(struct terminal *term, void *xxx, void *yyy)
 		d->items[a].dlen = sizeof(bind_ipv6_address);
 		d->items[a++].fn = check_local_ipv6_address;
 	}
-#endif
-#ifndef NO_ASYNC_LOOKUP
-	net_msg[a] = TEXT_(T_ASYNC_DNS_LOOKUP);
-	d->items[a].type = D_CHECKBOX;
-	d->items[a].data = (unsigned char *)&async_lookup;
-	d->items[a++].dlen = sizeof(int);
 #endif
 	net_msg[a] = TEXT_(T_SET_TIME_OF_DOWNLOADED_FILES);
 	d->items[a].type = D_CHECKBOX;
@@ -2337,6 +2335,105 @@ static void dlg_ssl_options(struct terminal *term, void *xxx, void *yyy)
 
 #endif
 
+static unsigned char * const dns_msg[] = {
+#ifndef NO_ASYNC_LOOKUP
+	TEXT_(T_ASYNC_DNS_LOOKUP),
+#endif
+	TEXT_(T_DNS_OVER_HTTPS_URL),
+};
+
+static void dns_options_fn(struct dialog_data *dlg)
+{
+	struct terminal *term = dlg->win->term;
+	int max = 0, min = 0;
+	int w, rw;
+	int i;
+	int y = 0;
+	i = 0;
+#ifndef NO_ASYNC_LOOKUP
+	max_group_width(term, dns_msg + i, dlg->items, 1, &max);
+	min_group_width(term, dns_msg + i, dlg->items, 1, &min);
+	i++;
+#endif
+	for (; i < dlg->n - 2; i++) {
+		max_text_width(term, dns_msg[i], &max, AL_LEFT);
+		min_text_width(term, dns_msg[i], &min, AL_LEFT);
+	}
+	max_buttons_width(term, dlg->items + dlg->n - 2, 2, &max);
+	min_buttons_width(term, dlg->items + dlg->n - 2, 2, &min);
+	w = dlg->win->term->x * 9 / 10 - 2 * DIALOG_LB;
+	if (w > max) w = max;
+	if (w < min) w = min;
+	if (w > dlg->win->term->x - 2 * DIALOG_LB) w = dlg->win->term->x - 2 * DIALOG_LB;
+	if (w < 1) w = 1;
+	rw = 0;
+	i = 0;
+#ifndef NO_ASYNC_LOOKUP
+	dlg_format_group(dlg, NULL, dns_msg, dlg->items, 1, 0, &y, w, &rw);
+	y += LL;
+	i++;
+#else
+	if (!dlg->win->term->spec->braille) y -= LL;
+#endif
+	for (; i < dlg->n - 2; i++) {
+		dlg_format_text_and_field(dlg, NULL, dns_msg[i], &dlg->items[i], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
+		if (!dlg->win->term->spec->braille) y += LL;
+	}
+	dlg_format_buttons(dlg, NULL, dlg->items + dlg->n - 2, 2, 0, &y, w, &rw, AL_CENTER);
+	w = rw;
+	dlg->xw = w + 2 * DIALOG_LB;
+	dlg->yw = y + 2 * DIALOG_TB;
+	center_dlg(dlg);
+	draw_dlg(dlg);
+	y = dlg->y + DIALOG_TB;
+	y += LL;
+	i = 0;
+#ifndef NO_ASYNC_LOOKUP
+	dlg_format_group(dlg, term, dns_msg, dlg->items, 1, dlg->x + DIALOG_LB, &y, w, &rw);
+	y += LL;
+	i++;
+#else
+	if (!dlg->win->term->spec->braille) y -= LL;
+#endif
+	for (; i < dlg->n - 2; i++) {
+		dlg_format_text_and_field(dlg, term, dns_msg[i], &dlg->items[i], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
+		y += LL;
+	}
+	dlg_format_buttons(dlg, term, &dlg->items[dlg->n - 2], 2, dlg->x + DIALOG_LB, &y, w, NULL, AL_CENTER);
+}
+
+static void dlg_dns_options(struct terminal *term, void *xxx, void *yyy)
+{
+	struct dialog *d;
+	int a = 0;
+	d = mem_calloc(sizeof(struct dialog) + 5 * sizeof(struct dialog_item));
+	d->title = TEXT_(T_DNS_OPTIONS);
+	d->fn = dns_options_fn;
+	d->refresh = refresh_network;
+#ifndef NO_ASYNC_LOOKUP
+	d->items[a].type = D_CHECKBOX;
+	d->items[a].dlen = sizeof(int);
+	d->items[a].data = (unsigned char *)&async_lookup;
+	a++;
+#endif
+	d->items[a].type = D_FIELD;
+	d->items[a].dlen = MAX_STR_LEN;
+	d->items[a].data = dns_over_https;
+	a++;
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ENTER;
+	d->items[a].fn = ok_dialog;
+	d->items[a].text = TEXT_(T_OK);
+	a++;
+	d->items[a].type = D_BUTTON;
+	d->items[a].gid = B_ESC;
+	d->items[a].fn = cancel_dialog;
+	d->items[a].text = TEXT_(T_CANCEL);
+	a++;
+	d->items[a].type = D_END;
+	do_dialog(term, d, getml(d, NULL));
+}
+
 static unsigned char * const http_labels[] = { TEXT_(T_USE_HTTP_10), TEXT_(T_ALLOW_SERVER_BLACKLIST), TEXT_(T_DO_NOT_SEND_ACCEPT_CHARSET),
 #ifdef HAVE_ANY_COMPRESSION
 	TEXT_(T_DO_NOT_ADVERTISE_COMPRESSION_SUPPORT),
@@ -2638,6 +2735,7 @@ static unsigned char * const prg_msg[] = {
 	TEXT_(T_TN3270_PROG),
 	TEXT_(T_MMS_PROG),
 	TEXT_(T_MAGNET_PROG),
+	TEXT_(T_GOPHER_PROG),
 	TEXT_(T_SHELL_PROG),
 	cast_uchar ""
 };
@@ -2650,6 +2748,8 @@ static void netprog_fn(struct dialog_data *dlg)
 	int y = gf_val(-1, -G_BFU_FONT_SIZE);
 	int a;
 	a=0;
+	max_text_width(term, prg_msg[a], &max, AL_LEFT);
+	min_text_width(term, prg_msg[a++], &min, AL_LEFT);
 	max_text_width(term, prg_msg[a], &max, AL_LEFT);
 	min_text_width(term, prg_msg[a++], &min, AL_LEFT);
 	max_text_width(term, prg_msg[a], &max, AL_LEFT);
@@ -2676,6 +2776,9 @@ static void netprog_fn(struct dialog_data *dlg)
 	rw = 0;
 	a=0;
 	if (term->spec->braille) y += LL;
+	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
+	a++;
+	if (!term->spec->braille) y += LL;
 	dlg_format_text_and_field(dlg, NULL, prg_msg[a], &dlg->items[a], 0, &y, w, &rw, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
 	if (!term->spec->braille) y += LL;
@@ -2723,6 +2826,9 @@ static void netprog_fn(struct dialog_data *dlg)
 	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
 	a++;
 	if (!term->spec->braille) y += LL;
+	dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
+	a++;
+	if (!term->spec->braille) y += LL;
 #ifdef G
 	if (have_extra_exec()) {
 		dlg_format_text_and_field(dlg, term, prg_msg[a], &dlg->items[a], dlg->x + DIALOG_LB, &y, w, NULL, COLOR_DIALOG_TEXT, AL_LEFT);
@@ -2738,7 +2844,7 @@ static void net_programs(struct terminal *term, void *xxx, void *yyy)
 {
 	struct dialog *d;
 	int a;
-	d = mem_calloc(sizeof(struct dialog) + 8 * sizeof(struct dialog_item));
+	d = mem_calloc(sizeof(struct dialog) + 9 * sizeof(struct dialog_item));
 #ifdef G
 	if (have_extra_exec()) d->title = TEXT_(T_MAIL_TELNET_AND_SHELL_PROGRAMS);
 	else
@@ -2762,6 +2868,9 @@ static void net_programs(struct terminal *term, void *xxx, void *yyy)
 	d->items[a].type = D_FIELD;
 	d->items[a].dlen = MAX_STR_LEN;
 	d->items[a++].data = get_prog(&magnet_prog);
+	d->items[a].type = D_FIELD;
+	d->items[a].dlen = MAX_STR_LEN;
+	d->items[a++].data = get_prog(&gopher_prog);
 #ifdef G
 	if (have_extra_exec()) {
 		d->items[a].type = D_FIELD;
@@ -3662,6 +3771,7 @@ static void free_fonts(void *fonts_)
 
 static int select_font(struct dialog_data *dlg, struct dialog_item_data *di)
 {
+	unsigned char * decc_volatile empty = cast_uchar "";
 	struct list_of_fonts *fonts;
 	int n_fonts;
 	int i;
@@ -3684,11 +3794,11 @@ static int select_font(struct dialog_data *dlg, struct dialog_item_data *di)
 
 	mi = new_menu(MENU_FREE_ITEMS | MENU_FONT_LIST | (bold * MENU_FONT_LIST_BOLD) | (monospaced * MENU_FONT_LIST_MONO));
 
-	add_to_menu(&mi, TEXT_(T_BUILT_IN_FONT), cast_uchar "", cast_uchar "", font_selected, cast_uchar "", 0, 0);
+	add_to_menu(&mi, TEXT_(T_BUILT_IN_FONT), empty, empty, font_selected, empty, 0, 0);
 	for (i = 0; i < n_fonts; i++) {
 		if (!strcmp(cast_const_char fonts[i].file, cast_const_char di->cdata))
 			current_font = i + 1;
-		add_to_menu(&mi, fonts[i].name, cast_uchar "", cast_uchar "", font_selected, fonts[i].file, 0, i + 1);
+		add_to_menu(&mi, fonts[i].name, empty, empty, font_selected, fonts[i].file, 0, i + 1);
 	}
 
 	do_menu_selected(dlg->win->term, mi, di->cdata, current_font, free_fonts, fonts);
@@ -4165,6 +4275,7 @@ static_const struct menu_item net_options_menu[] = {
 #ifdef HAVE_SSL_CERTIFICATES
 	{ TEXT_(T_SSL_OPTIONS), cast_uchar "", TEXT_(T_HK_SSL_OPTIONS), dlg_ssl_options, NULL, 0, 0 },
 #endif
+	{ TEXT_(T_DNS_OPTIONS), cast_uchar "", TEXT_(T_HK_DNS_OPTIONS), dlg_dns_options, NULL, 0, 0 },
 	{ TEXT_(T_HTTP_OPTIONS), cast_uchar "", TEXT_(T_HK_HTTP_OPTIONS), dlg_http_options, NULL, 0, 0 },
 	{ TEXT_(T_FTP_OPTIONS), cast_uchar "", TEXT_(T_HK_FTP_OPTIONS), dlg_ftp_options, NULL, 0, 0 },
 #ifndef DISABLE_SMB
@@ -4181,6 +4292,7 @@ static_const struct menu_item net_options_ipv6_menu[] = {
 #ifdef HAVE_SSL_CERTIFICATES
 	{ TEXT_(T_SSL_OPTIONS), cast_uchar "", TEXT_(T_HK_SSL_OPTIONS), dlg_ssl_options, NULL, 0, 0 },
 #endif
+	{ TEXT_(T_DNS_OPTIONS), cast_uchar "", TEXT_(T_HK_DNS_OPTIONS), dlg_dns_options, NULL, 0, 0 },
 	{ TEXT_(T_HTTP_OPTIONS), cast_uchar "", TEXT_(T_HK_HTTP_OPTIONS), dlg_http_options, NULL, 0, 0 },
 	{ TEXT_(T_FTP_OPTIONS), cast_uchar "", TEXT_(T_HK_FTP_OPTIONS), dlg_ftp_options, NULL, 0, 0 },
 #ifndef DISABLE_SMB

@@ -63,6 +63,7 @@ static void my_freeaddrinfo(struct addrinfo *res)
 struct dnsentry {
 	list_entry_1st
 	uttime absolute_time;
+	uttime timeout;
 	struct lookup_result addr;
 	list_entry_last
 	unsigned char name[1];
@@ -72,23 +73,9 @@ struct dnsentry {
 struct dnsquery *dns_queue = NULL;
 #endif
 
-struct dnsquery {
-#ifndef THREAD_SAFE_LOOKUP
-	struct dnsquery *next_in_queue;
-#endif
-	void (*fn)(void *, int);
-	void *data;
-	int h;
-	struct dnsquery **s;
-	struct lookup_result *addr;
-	int addr_preference;
-	unsigned char name[1];
-};
-
 static int dns_cache_addr_preference = -1;
 static struct list_head dns_cache = {&dns_cache, &dns_cache};
 
-static void end_dns_lookup(struct dnsquery *q, int a);
 static int shrink_dns_cache(int u);
 
 static int get_addr_byte(unsigned char **ptr, unsigned char *res, unsigned char stp)
@@ -237,22 +224,18 @@ skip_addr:
 
 #endif
 
-#if MAX_ADDRESSES > 1
 static int memcmp_host_address(struct host_address *a, struct host_address *b)
 {
 	if (a->af != b->af || a->scope_id != b->scope_id)
 		return 1;
 	return memcmp(a->addr, b->addr, sizeof a->addr);
 }
-#endif
 
-static void add_address(struct lookup_result *host, int af, unsigned char *address, unsigned scope_id, int preference)
+void add_address(struct lookup_result *host, int af, unsigned char *address, unsigned scope_id, int preference)
 {
 	struct host_address neww;
 	struct host_address *e, *t;
-#if MAX_ADDRESSES > 1
 	struct host_address *n;
-#endif
 	if (af != AF_INET && preference == ADDR_PREFERENCE_IPV4_ONLY)
 		return;
 #ifdef SUPPORT_IPV6
@@ -267,7 +250,6 @@ static void add_address(struct lookup_result *host, int af, unsigned char *addre
 	neww.scope_id = scope_id;
 	e = &host->a[host->n];
 	t = e;
-#if MAX_ADDRESSES > 1
 	for (n = host->a; n != e; n++) {
 		if (!memcmp_host_address(n, &neww))
 			return;
@@ -283,7 +265,6 @@ static void add_address(struct lookup_result *host, int af, unsigned char *addre
 #endif
 	}
 	memmove(t + 1, t, (e - t) * sizeof(struct host_address));
-#endif
 	memcpy(t, &neww, sizeof(struct host_address));
 	host->n++;
 }
@@ -329,7 +310,6 @@ static int use_getaddrinfo(unsigned char *name, struct addrinfo *hints, int pref
 
 void rotate_addresses(struct lookup_result *host)
 {
-#if MAX_ADDRESSES > 1
 	int first_type, first_different, i;
 
 	if (host->n <= 2)
@@ -352,7 +332,6 @@ do_swap:
 		memmove(&host->a[2], &host->a[1], (first_different - 1) * sizeof(struct host_address));
 		memcpy(&host->a[1], &ha, sizeof(struct host_address));
 	}
-#endif
 }
 
 void do_real_lookup(unsigned char *name, int preference, struct lookup_result *host)
@@ -471,11 +450,11 @@ static void end_real_lookup(void *q_)
 	end:
 	set_handlers(q->h, NULL, NULL, NULL);
 	EINTRLOOP(rs, close(q->h));
-	end_dns_lookup(q, r);
+	end_dns_lookup(q, r, -1);
 }
 #endif
 
-static int do_lookup(struct dnsquery *q, int force_async)
+static void do_lookup(struct dnsquery *q, int force_async)
 {
 	/*debug("starting lookup for %s", q->name);*/
 #ifndef NO_ASYNC_LOOKUP
@@ -485,34 +464,30 @@ static int do_lookup(struct dnsquery *q, int force_async)
 		sync_lookup:
 #endif
 		do_real_lookup(q->name, q->addr_preference, q->addr);
-		end_dns_lookup(q, !q->addr->n);
-		return 0;
+		end_dns_lookup(q, !q->addr->n, -1);
 #ifndef NO_ASYNC_LOOKUP
 	} else {
 		q->h = start_thread(lookup_fn, q, (int)((unsigned char *)strchr(cast_const_char q->name, 0) + 1 - (unsigned char *)q), 1);
 		if (q->h == -1) goto sync_lookup;
 		set_handlers(q->h, end_real_lookup, NULL, q);
-		return 1;
 	}
 #endif
 }
 
-static int do_queued_lookup(struct dnsquery *q)
+static void do_queued_lookup(struct dnsquery *q)
 {
 #ifndef THREAD_SAFE_LOOKUP
-	q->next_in_queue = NULL;
 	if (!dns_queue) {
 		dns_queue = q;
 		/*debug("direct lookup");*/
 #endif
-		return do_lookup(q, 0);
+		do_lookup(q, 0);
 #ifndef THREAD_SAFE_LOOKUP
 	} else {
 		/*debug("queuing lookup for %s", q->name);*/
 		if (dns_queue->next_in_queue) internal_error("DNS queue corrupted");
 		dns_queue->next_in_queue = q;
 		dns_queue = q;
-		return 1;
 	}
 #endif
 }
@@ -546,13 +521,15 @@ static void free_dns_entry(struct dnsentry *dnsentry)
 	mem_free(dnsentry);
 }
 
-static void end_dns_lookup(struct dnsquery *q, int a)
+void end_dns_lookup(struct dnsquery *q, int a, uttime timeout)
 {
 	struct dnsentry *dnsentry;
 	size_t sl;
 	void (*fn)(void *, int);
 	void *data;
-	/*debug("end lookup %s", q->name);*/
+	/*debug("end lookup %s: %d, %lu", q->name, a, (unsigned long)timeout);*/
+	if (timeout > DNS_TIMEOUT)
+		timeout = DNS_TIMEOUT;
 #ifndef THREAD_SAFE_LOOKUP
 	if (q->next_in_queue) {
 		/*debug("processing next in queue: %s", q->next_in_queue->name);*/
@@ -580,6 +557,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 	strcpy(cast_char dnsentry->name, cast_const_char q->name);
 	memcpy(&dnsentry->addr, q->addr, sizeof(struct lookup_result));
 	dnsentry->absolute_time = get_absolute_time();
+	dnsentry->timeout = timeout;
 	add_to_list(dns_cache, dnsentry);
 	e:
 	if (q->s) *q->s = NULL;
@@ -589,7 +567,7 @@ static void end_dns_lookup(struct dnsquery *q, int a)
 	fn(data, a);
 }
 
-int find_host_no_cache(unsigned char *name, struct lookup_result *addr, void **qp, void (*fn)(void *, int), void *data)
+void find_host_no_cache(unsigned char *name, int no_doh, struct lookup_result *addr, void **qp, void (*fn)(void *, int), void *data)
 {
 	struct dnsquery *q;
 	retry:
@@ -598,30 +576,45 @@ int find_host_no_cache(unsigned char *name, struct lookup_result *addr, void **q
 		if (out_of_memory(0, NULL, 0))
 			goto retry;
 		fn(data, 1);
-		return 0;
 	}
+#ifndef THREAD_SAFE_LOOKUP
+	q->next_in_queue = NULL;
+#endif
 	q->fn = fn;
 	q->data = data;
-	q->s = (struct dnsquery **)qp;
+	q->s = qp;
+	q->doh = NULL;
 	q->addr = addr;
 	q->addr_preference = ipv6_options.addr_preference;
 	strcpy(cast_char q->name, cast_const_char name);
 	if (qp) *qp = q;
-	return do_queued_lookup(q);
+	if (is_noproxy_host(name))
+		no_doh = 1;
+	if (!numeric_ip_address(name, NULL))
+		no_doh = 1;
+#ifdef SUPPORT_IPV6
+	if (!numeric_ipv6_address(name, NULL, NULL))
+		no_doh = 1;
+#endif
+	if (!no_doh && *dns_over_https) {
+		do_doh_lookup(q);
+	} else {
+		do_queued_lookup(q);
+	}
 }
 
-int find_host(unsigned char *name, struct lookup_result *addr, void **qp, void (*fn)(void *, int), void *data)
+int find_host_in_cache(unsigned char *name, struct lookup_result *addr, void **qp, void (*fn)(void *, int), void *data)
 {
 	struct dnsentry *dnsentry;
 	if (qp) *qp = NULL;
 	if (!find_in_dns_cache(name, &dnsentry)) {
-		if (get_absolute_time() - dnsentry->absolute_time > DNS_TIMEOUT) goto timeout;
+		if (get_absolute_time() - dnsentry->absolute_time >= dnsentry->timeout) goto timeout;
 		memcpy(addr, &dnsentry->addr, sizeof(struct lookup_result));
 		fn(data, 0);
 		return 0;
 	}
 	timeout:
-	return find_host_no_cache(name, addr, qp, fn, data);
+	return -1;
 }
 
 void kill_dns_request(void **qp)
@@ -649,11 +642,11 @@ void dns_prefetch(unsigned char *name)
 	addr = (struct lookup_result *)malloc(sizeof(struct lookup_result));
 	if (!addr)
 		return;
-	find_host(name, addr, NULL, dns_prefetch_end, addr);
+	if (find_host_in_cache(name, addr, NULL, dns_prefetch_end, addr))
+		find_host_no_cache(name, 0, addr, NULL, dns_prefetch_end, addr);
 #endif
 }
 
-#if MAX_ADDRESSES > 1
 void dns_set_priority(unsigned char *name, struct host_address *address, int prefer)
 {
 	int i;
@@ -672,7 +665,6 @@ void dns_set_priority(unsigned char *name, struct host_address *address, int pre
 		memcpy(&dnsentry->addr.a[dnsentry->addr.n - 1], address, sizeof(struct host_address));
 	}
 }
-#endif
 
 void dns_clear_host(unsigned char *name)
 {
@@ -686,6 +678,7 @@ unsigned long dns_info(int type)
 {
 	switch (type) {
 		case CI_FILES:
+			shrink_dns_cache(SH_CHECK_QUOTA);
 			return list_size(&dns_cache);
 		default:
 			internal_error("dns_info: bad request");
@@ -703,7 +696,7 @@ static int shrink_dns_cache(int u)
 		d = list_struct(dns_cache.prev, struct dnsentry);
 		goto delete_last;
 	}
-	foreach(struct dnsentry, d, ld, dns_cache) if (u == SH_FREE_ALL || now - d->absolute_time > DNS_TIMEOUT) {
+	foreach(struct dnsentry, d, ld, dns_cache) if (u == SH_FREE_ALL || now - d->absolute_time >= d->timeout) {
 delete_last:
 		ld = d->list_entry.prev;
 		free_dns_entry(d);
@@ -800,6 +793,7 @@ void flood_memory(void)
 	while (1) {
 		while ((de = mem_alloc_mayfail(s))) {
 			de->absolute_time = get_absolute_time();
+			de->timeout = DNS_TIMEOUT;
 			memset(&de->addr, 0, sizeof de->addr);
 			de->name[0] = 0;
 			add_to_list(list, de);

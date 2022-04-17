@@ -325,7 +325,7 @@ links_ssl *getSSL(void)
 			ssl_load_private_certificates(ctx);
 #endif
 		}
-#ifdef X509_V_FLAG_TRUSTED_FIRST
+#if defined(HAVE_X509_VERIFY_PARAM_SET_FLAGS) && defined(X509_V_FLAG_TRUSTED_FIRST)
 #if defined(OPENSSL_VERSION_NUMBER) && OPENSSL_VERSION_NUMBER < 0x10003000
 		X509_VERIFY_PARAM_set_flags(SSL_CTX_get_cert_store(ctx)->param, X509_V_FLAG_TRUSTED_FIRST);
 #else

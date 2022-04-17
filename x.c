@@ -2910,7 +2910,7 @@ static unsigned char *x_get_clipboard_text(void)
 		if (tt > SELECTION_NOTIFY_TIMEOUT)
 			w = 0;
 		else
-			w = (SELECTION_NOTIFY_TIMEOUT - tt + 999) / 1000;
+			w = (SELECTION_NOTIFY_TIMEOUT - (unsigned)tt + 999) / 1000;
 		if (!x_wait_for_event(w))
 			goto no_new_sel;
 	}

@@ -160,8 +160,10 @@ static void add_row_gray(unsigned *my_restrict row_buf, unsigned char *my_restri
 ATTR_NOINLINE
 #endif
 static void add_col_color(scale_t *my_restrict col_buf,
-#if defined(__GNUC__) && __GNUC__ == 3
+#ifdef __GNUC__
+#if __GNUC__ == 3
 	volatile
+#endif
 #endif
 	unsigned short *my_restrict ptr,
 	size_t line_skip, size_t n, ulonglong weight)
@@ -194,8 +196,10 @@ static void add_col_color(scale_t *my_restrict col_buf,
 /* n is in pixels. pixel is 3 unsigned shorts in series */
  /* We assume unsigned short holds at least 16 bits. */
 static void add_row_color(scale_t *my_restrict row_buf,
-#if defined(__GNUC__) && __GNUC__ == 3
+#ifdef __GNUC__
+#if __GNUC__ == 3
 	volatile
+#endif
 #endif
 	unsigned short *my_restrict ptr,
 	size_t n, ulonglong weight)

@@ -389,3 +389,13 @@ pluvano <me@pluvano.com>
 
 Ing. Daniel G. Gionco <dggionco@hotmail.com>
 	Updated the Spanish translation
+
+Timur Adamov <nbvec222@gmail.com>
+	Handle the "TD" tag outside "TR" the same way as in other browsers
+
+zinov@waifu.club:
+	Fix a bug when form submit url contained '#'
+
+Martin Michel <martin.famic.de>:
+	Updated the German translation
+	Updated the initial bookmarks

@@ -1068,8 +1068,10 @@ static void fb_ps2_in(void *nic)
 		if (dw & 0x08) dw |= -0x10;
 	}
 
-	mouse_x += dx;
-	mouse_y += dy;
+	if (fb_active) {
+		mouse_x += dx;
+		mouse_y += dy;
+	}
 
 	if (mouse_x >= fb_xsize) mouse_x = fb_xsize - 1;
 	if (mouse_y >= fb_ysize) mouse_y = fb_ysize - 1;
@@ -2077,7 +2079,7 @@ static int fb_block(struct graphics_device *dev)
 	fb_block_dev = dev;
 	unhandle_fb_mouse();
 	fb_old_vd = current_virtual_device;
-	current_virtual_device=NULL;
+	current_virtual_device = NULL;
 	svgalib_block_itrm(fb_kbd);
 	if (have_cmap && fb_active) set_palette(&old_palette);
 	EINTRLOOP(rs, fsync(fb_handle));
