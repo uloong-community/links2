@@ -61,6 +61,11 @@ static void destroy_decoder (struct cached_image *cimg)
 			svg_destroy_decoder(cimg);
 			break;
 #endif
+#ifdef HAVE_WEBP
+		case IM_WEBP:
+			webp_destroy_decoder(cimg);
+			break;
+#endif
 		}
 		mem_free(cimg->decoder);
 	}
@@ -774,6 +779,10 @@ static void type(struct cached_image *cimg, unsigned char *content_type, unsigne
 	if (data[0] == '<' && data[1] == '?')
 		goto have_svg;
 #endif
+#ifdef HAVE_WEBP
+	if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F')
+		goto have_webp;
+#endif
 	if (data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G')
 		goto have_png;
 	if (data[0] == 'G' && data[1] == 'I' && data[2] == 'F')
@@ -819,6 +828,13 @@ static void type(struct cached_image *cimg, unsigned char *content_type, unsigne
 		svg_start(cimg);
 	} else
 #endif /* #ifdef HAVE_SVG */
+#ifdef HAVE_WEBP
+	if (dtest(cast_uchar "image/webp",content_type)) {
+		have_webp:
+		cimg->image_type=IM_WEBP;
+		webp_start(cimg);
+	} else
+#endif /* #ifdef HAVE_WEBP */
 	{
 		/* Error */
 		img_end(cimg);
@@ -916,6 +932,11 @@ static int img_process_download(struct g_object_image *goi, struct f_data_c *fda
 			svg_restart(cimg,data,length);
 			break;
 #endif /* #ifdef HAVE_SVG */
+#ifdef HAVE_WEBP
+		case IM_WEBP:
+			webp_restart(cimg,data,length);
+			break;
+#endif /* #ifdef HAVE_WEBP */
 #ifdef DEBUG
 		default:
 			fprintf(stderr,"cimg->image_type=%d\n",cimg->state);
@@ -942,6 +963,10 @@ img_process_download.\n");
 #ifdef HAVE_SVG
 				if (cimg->image_type==IM_SVG)
 					svg_finish(cimg);
+#endif
+#ifdef HAVE_WEBP
+				if (cimg->image_type==IM_WEBP)
+					webp_finish(cimg);
 #endif
 			}
 			cimg->eof_hit=1;
@@ -1344,6 +1369,9 @@ int known_image_type(unsigned char *type)
 #ifdef HAVE_SVG
 	if (!casestrcmp(type, cast_uchar "image/svg+xml")) return 1;
 	if (!casestrcmp(type, cast_uchar "image/svg")) return 1;
+#endif
+#ifdef HAVE_WEBP
+	if (!casestrcmp(type, cast_uchar "image/webp")) return 1;
 #endif
 #endif
 	return 0;

@@ -141,11 +141,11 @@ Timeout for connection when trying multiple addresses or when resuming a keepali
 (default: 3)
 
 .TP
-\f3-bind-address \f2<ip address>\f1
+\f3-bind-address \f2<ip address or interface name>\f1
 Use a specific local IP address.
 
 .TP
-\f3-bind-address-ipv6 \f2<ipv6 address>\f1
+\f3-bind-address-ipv6 \f2<ipv6 address or interface name>\f1
 Use a specific local IPv6 address.
 
 .TP
@@ -155,10 +155,6 @@ Don't use libevent library.
 .TP
 \f3-no-openmp\f1
 Don't use OpenMP.
-
-.TP
-\f3-async-dns \f2<0>/<1>\f1
-Asynchronous DNS resolver on(1)/off(0).
 
 .TP
 \f3-download-utime \f2<0>/<1>\f1
@@ -257,6 +253,14 @@ Name of the PEM encoded file with the user certificate for client certificate au
 .TP
 \f3-ssl.client-cert-password \f2<text>\f1
 Password for the user private key.
+
+.TP
+\f3-async-dns \f2<0>/<1>\f1
+Asynchronous DNS resolver on(1)/off(0).
+
+.TP
+\f3-dns-over-https \f2<url>\f1
+DNS over HTTPS url.
 
 .TP
 \f3-http-bugs.http10 \f2<0>/<1>\f1

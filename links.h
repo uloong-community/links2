@@ -1181,11 +1181,7 @@ void omp_end(void);
 
 /* dns.c */
 
-#ifdef USE_GETADDRINFO
 #define MAX_ADDRESSES		64
-#else
-#define MAX_ADDRESSES		1
-#endif
 
 struct host_address {
 	int af;
@@ -1206,6 +1202,22 @@ struct lookup_state {
 	int target_port;
 };
 
+struct dnsquery_doh;
+
+struct dnsquery {
+#ifndef THREAD_SAFE_LOOKUP
+	struct dnsquery *next_in_queue;
+#endif
+	void (*fn)(void *, int);
+	void *data;
+	int h;
+	void **s;
+	struct dnsquery_doh *doh;
+	struct lookup_result *addr;
+	int addr_preference;
+	unsigned char name[1];
+};
+
 #ifdef SUPPORT_IPV6
 extern int support_ipv6;
 #else
@@ -1216,20 +1228,24 @@ int numeric_ip_address(unsigned char *name, unsigned char address[4]);
 #ifdef SUPPORT_IPV6
 int numeric_ipv6_address(unsigned char *name, unsigned char address[16], unsigned *scope_id);
 #endif
+void add_address(struct lookup_result *host, int af, unsigned char *address, unsigned scope_id, int preference);
 void rotate_addresses(struct lookup_result *);
 void do_real_lookup(unsigned char *, int, struct lookup_result *);
-int find_host(unsigned char *, struct lookup_result *, void **, void (*)(void *, int), void *);
-int find_host_no_cache(unsigned char *, struct lookup_result *, void **, void (*)(void *, int), void *);
+void end_dns_lookup(struct dnsquery *, int, uttime);
+void find_host_no_cache(unsigned char *, int, struct lookup_result *, void **, void (*)(void *, int), void *);
+int find_host_in_cache(unsigned char *, struct lookup_result *, void **, void (*)(void *, int), void *);
 void kill_dns_request(void **);
 void dns_prefetch(unsigned char *);
-#if MAX_ADDRESSES > 1
 void dns_set_priority(unsigned char *, struct host_address *, int);
-#endif
 void dns_clear_host(unsigned char *);
 unsigned long dns_info(int type);
 unsigned char *print_address(struct host_address *);
 int ipv6_full_access(void);
 void init_dns(void);
+
+/* doh.c */
+
+void do_doh_lookup(struct dnsquery *);
 
 /* cache.c */
 
@@ -1300,6 +1316,7 @@ typedef struct {
 } links_ssl;
 #endif
 
+#define PRI_DOH		0
 #define PRI_MAIN	0
 #define PRI_DOWNLOAD	0
 #define PRI_FRAME	1
@@ -1350,6 +1367,7 @@ struct connection {
 	off_t est_length;
 	int unrestartable;
 	int no_compress;
+	int doh;
 	struct remaining_info prg;
 	struct timer *timer;
 	int detached;
@@ -1474,6 +1492,7 @@ struct status {
 	list_entry_last
 };
 
+int is_noproxy_host(unsigned char *host);
 int is_noproxy_url(unsigned char *url);
 unsigned char *get_proxy_string(unsigned char *url);
 unsigned char *get_proxy(unsigned char *url);
@@ -1493,7 +1512,7 @@ void abort_connection(struct connection *c);
 #define ALLOW_SMB		1
 #define ALLOW_FILE		2
 #define ALLOW_ALL		(ALLOW_SMB | ALLOW_FILE)
-void load_url(unsigned char *, unsigned char *, struct status *, int, int, int, int, off_t);
+void load_url(unsigned char *, unsigned char *, struct status *, int, int, int, int, int, off_t);
 void change_connection(struct status *, struct status *, int);
 void detach_connection(struct status *, off_t, int, int);
 void abort_all_connections(void);
@@ -1698,11 +1717,12 @@ void smb_func(struct connection *);
 
 /* mailto.c */
 
-void magnet_func(struct session *, unsigned char *);
 void mailto_func(struct session *, unsigned char *);
 void telnet_func(struct session *, unsigned char *);
 void tn3270_func(struct session *, unsigned char *);
 void mms_func(struct session *, unsigned char *);
+void magnet_func(struct session *, unsigned char *);
+void gopher_func(struct session *, unsigned char *);
 
 /* kbd.c */
 
@@ -3143,6 +3163,10 @@ struct g_object_tag {
 #define IM_SVG 5
 #endif /* #ifdef HAVE_SVG */
 
+#ifdef HAVE_WEBP
+#define IM_WEBP 6
+#endif /* #ifdef HAVE_WEBP */
+
 #define MEANING_DIMS	  0
 #define MEANING_AUTOSCALE 1
 struct cached_image {
@@ -4342,6 +4366,19 @@ void add_svg_version(unsigned char **s, int *l);
 
 #endif
 
+/* webp.c */
+
+#if defined(G) && defined(HAVE_WEBP)
+
+void webp_start(struct cached_image *cimg);
+void webp_restart(struct cached_image *cimg, unsigned char *data, int length);
+void webp_finish(struct cached_image *cimg);
+void webp_destroy_decoder(struct cached_image *cimg);
+
+void add_webp_version(unsigned char **s, int *l);
+
+#endif
+
 /* img.c */
 
 #ifdef G
@@ -4890,7 +4927,6 @@ extern int unrestartable_receive_timeout;
 extern int timeout_multiple_addresses;
 extern unsigned char bind_ip_address[16];
 extern unsigned char bind_ipv6_address[INET6_ADDRSTRLEN];
-extern int async_lookup;
 extern int download_utime;
 
 extern int max_format_cache_entries;
@@ -4942,6 +4978,9 @@ struct ssl_options {
 };
 
 extern struct ssl_options ssl_options;
+
+extern int async_lookup;
+extern unsigned char dns_over_https[MAX_STR_LEN];
 
 struct http_header_options {
 	int fake_firefox;
@@ -5153,6 +5192,7 @@ extern struct list_head telnet_prog;
 extern struct list_head tn3270_prog;
 extern struct list_head mms_prog;
 extern struct list_head magnet_prog;
+extern struct list_head gopher_prog;
 
 unsigned char *get_compress_by_extension(unsigned char *ext, unsigned char *ext_end);
 unsigned char *get_content_type_by_extension(unsigned char *url);

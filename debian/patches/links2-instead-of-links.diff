@@ -116,7 +116,7 @@ Forwarded: not-needed
  existing instance.
  
  .TP
-@@ -268,7 +268,7 @@
+@@ -272,7 +272,7 @@
  \f3-http-bugs.allow-blacklist \f2<0>/<1>\f1
  (default 1)
  "1" defaults to using list of servers that have broken HTTP/1.1 support.
@@ -125,7 +125,7 @@ Forwarded: not-needed
  
  .TP
  \f3-http-bugs.bug-no-accept-charset \f2<0>/<1>\f1
-@@ -403,7 +403,7 @@
+@@ -407,7 +407,7 @@
  
  .TP
  \f3-user-gamma \f2<fp-value>\f1
@@ -134,7 +134,7 @@ Forwarded: not-needed
  
  .TP
  \f3-bfu-aspect \f2<fp-value>\f1
-@@ -600,7 +600,7 @@
+@@ -604,7 +604,7 @@
  Ignore colors specified in html document in graphics mode.
  
  .PP
@@ -143,7 +143,7 @@ Forwarded: not-needed
  
  .SH NAVIGATION KEYS
  The keys you may use while navigating are
-@@ -735,13 +735,16 @@
+@@ -739,13 +739,16 @@
  jump at the end
  .TP
  .B ^X
@@ -162,7 +162,7 @@ Forwarded: not-needed
  .TP
  .B ENTER
  enter line
-@@ -762,7 +765,7 @@
+@@ -766,7 +769,7 @@
  delete from beginning of the line
  .TP
  .B ^K
@@ -171,7 +171,7 @@ Forwarded: not-needed
  .TP
  .B ^W
  auto complete line
-@@ -773,40 +776,48 @@
+@@ -777,40 +780,48 @@
  
  .SH FILES
  .TP

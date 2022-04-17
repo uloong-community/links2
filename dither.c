@@ -54,8 +54,10 @@
 static int *red_table = DUMMY, *green_table = DUMMY, *blue_table = DUMMY;
 static int table_16 = 1;
 static unsigned short *
-#if defined(__GNUC__) && __GNUC__ == 3
+#ifdef __GNUC__
+#if __GNUC__ == 3
 volatile
+#endif
 #endif
 real_colors_table = NULL;
 

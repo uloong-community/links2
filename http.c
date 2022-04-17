@@ -23,7 +23,7 @@ static void http_get_header(struct connection *c);
 static void test_restart(struct connection *c);
 static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url);
 static void add_referer(unsigned char **hdr, int *l, unsigned char *url, unsigned char *prev_url);
-static void add_accept(unsigned char **hdr, int *l);
+static void add_accept(unsigned char **hdr, int *l, struct connection *c);
 static void add_accept_language(unsigned char **hdr, int *l, struct http_connection_info *info);
 static void add_accept_encoding(unsigned char **hdr, int *l, unsigned char *url, struct connection *c);
 static void add_accept_charset(unsigned char **hdr, int *l, struct http_connection_info *info);
@@ -484,20 +484,28 @@ static void http_send_header(struct connection *c)
 	if (proxy) add_proxy_auth_string(&hdr, &l, c->url);
 	if (!info->https_forward) {
 		test_restart(c);
-		add_referer(&hdr, &l, host, c->prev_url);
-		add_accept(&hdr, &l);
-		add_accept_language(&hdr, &l, info);
-		add_accept_encoding(&hdr, &l, host, c);
-		add_accept_charset(&hdr, &l, info);
+		if (!c->doh) {
+			add_referer(&hdr, &l, host, c->prev_url);
+		}
+		add_accept(&hdr, &l, c);
+		if (!c->doh) {
+			add_accept_language(&hdr, &l, info);
+			add_accept_encoding(&hdr, &l, host, c);
+			add_accept_charset(&hdr, &l, info);
+		}
 		add_dnt(&hdr, &l);
 		add_connection(&hdr, &l, http10, proxy, !info->send_close);
-		add_upgrade(&hdr, &l);
-		add_if_modified(&hdr, &l, c);
-		add_range(&hdr, &l, host, c);
-		add_pragma_no_cache(&hdr, &l, c->no_cache);
-		add_auth_string(&hdr, &l, host);
+		if (!c->doh) {
+			add_upgrade(&hdr, &l);
+			add_if_modified(&hdr, &l, c);
+			add_range(&hdr, &l, host, c);
+			add_pragma_no_cache(&hdr, &l, c->no_cache);
+			add_auth_string(&hdr, &l, host);
+		}
 		add_post_header(&hdr, &l, &post);
-		add_cookies(&hdr, &l, host);
+		if (!c->doh) {
+			add_cookies(&hdr, &l, host);
+		}
 		add_extra_options(&hdr, &l);
 	}
 	add_to_str(&hdr, &l, cast_uchar "\r\n");
@@ -543,7 +551,7 @@ static void add_user_agent(unsigned char **hdr, int *l, unsigned char *url)
 {
 	add_to_str(hdr, l, cast_uchar "User-Agent: ");
 	if (SCRUB_HEADERS) {
-		add_to_str(hdr, l, cast_uchar "Mozilla/5.0 (Windows NT 10.0; rv:78.0) Gecko/20100101 Firefox/78.0\r\n");
+		add_to_str(hdr, l, cast_uchar "Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0\r\n");
 	} else if (!(*http_options.header.fake_useragent)) {
 
 		/*
@@ -648,9 +656,11 @@ static void add_referer(unsigned char **hdr, int *l, unsigned char *url, unsigne
 	}
 }
 
-static void add_accept(unsigned char **hdr, int *l)
+static void add_accept(unsigned char **hdr, int *l, struct connection *c)
 {
-	if (SCRUB_HEADERS) {
+	if (c->doh) {
+		add_to_str(hdr, l, cast_uchar "Accept: application/dns-message\r\n");
+	} else if (SCRUB_HEADERS) {
 		add_to_str(hdr, l, cast_uchar "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\n");
 	} else {
 		add_to_str(hdr, l, cast_uchar "Accept: */*\r\n");
@@ -1149,7 +1159,7 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 		return;
 	}
 #endif
-	if (h != 401 && h != 407) {
+	if (h != 401 && h != 407 && !c->doh) {
 		unsigned char *cookie;
 		unsigned char *ch = head;
 		while ((cookie = parse_http_header(ch, cast_uchar "Set-Cookie", &ch))) {
@@ -1212,6 +1222,8 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 	e->http_code = h;
 	if (e->head) mem_free(e->head);
 	e->head = head;
+	if (c->doh)
+		e->expire_time = 1;
 	if ((d = parse_http_header(head, cast_uchar "Expires", NULL))) {
 		time_t t = parse_http_date(d);
 		if (t != (time_t)-1 && e->expire_time != 1) e->expire_time = t;
@@ -1352,12 +1364,15 @@ static void http_got_header(struct connection *c, struct read_buffer *rb)
 
 	/*
 	 * Truncate entry if:
+	 *	- we are using DNS-over-HTTPS
 	 *	- it is compressed (the mix of an old and new document
 	 *	  would likely produce decompression error).
 	 *	- it was http authentication (the user doesn't need to see the
 	 *	  authentication message).
 	 */
-	if ((d = parse_http_header(e->head, cast_uchar "Content-Encoding", NULL))) {
+	if (c->doh) {
+		truncate_entry(e, c->from, 0);
+	} else if ((d = parse_http_header(e->head, cast_uchar "Content-Encoding", NULL))) {
 		mem_free(d);
 		truncate_entry(e, c->from, 0);
 	} else if (previous_http_code == 401 || previous_http_code == 407) {

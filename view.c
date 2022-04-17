@@ -2253,6 +2253,7 @@ unsigned char *get_form_url(struct session *ses, struct f_data_c *f, struct form
 		else add_to_strn(&go, cast_uchar "?");
 		add_to_strn(&go, data);
 		if (pos) {
+			add_to_strn(&go, cast_uchar "#");
 			add_to_strn(&go, pos);
 			mem_free(pos);
 		}
@@ -2271,7 +2272,7 @@ unsigned char *get_form_url(struct session *ses, struct f_data_c *f, struct form
 		for (i = 0; i < len; i++) {
 			unsigned char p[3];
 			sprintf(cast_char p, "%02x", (int)data[i]);
-			add_to_str(&go, &l, p);
+			add_bytes_to_str(&go, &l, p, 2);
 		}
 	}
 	x:

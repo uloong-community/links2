@@ -2728,7 +2728,7 @@ static void html_link(unsigned char *a)
 	    !casestrcmp(name, cast_uchar "prerender") ||
 	    !casestrcmp(name, cast_uchar "preload")) {
 		unsigned char *pre_url = join_urls(format_.href_base, url);
-		if (!dmp) load_url(pre_url, format_.href_base, NULL, PRI_PRELOAD, NC_ALWAYS_CACHE, 0, 0, 0);
+		if (!dmp) load_url(pre_url, format_.href_base, NULL, PRI_PRELOAD, NC_ALWAYS_CACHE, 0, 0, 0, 0);
 		mem_free(pre_url);
 		goto skip;
 	}

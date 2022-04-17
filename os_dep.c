@@ -2738,7 +2738,8 @@ int get_input_handle(void)
 static unsigned char *is_on_linux_console(void)
 {
 	static unsigned char tty_name[MAX_STR_LEN];
-	int r = readlink("/proc/self/fd/0", cast_char tty_name, sizeof tty_name);
+	int r;
+	EINTRLOOP(r, (int)readlink("/proc/self/fd/0", cast_char tty_name, sizeof tty_name));
 	if (r >= 1 && r < (int)sizeof(tty_name)) {
 #define pfx1 "/dev/tty"
 #define pfx2 "/dev/vc/"

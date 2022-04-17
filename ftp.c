@@ -273,14 +273,14 @@ static struct ftp_connection_info *add_file_cmd_to_str(struct connection *c, int
 		}
 		if (strlen(cast_const_char port_string) >= sizeof(port_string))
 			internal_error("buffer overflow in get_pasv_socket_ipv6: %d > %d", (int)strlen(cast_const_char port_string), (int)sizeof(port_string));
-	}
 #ifdef HAVE_IPTOS
-	if (ftp_options.set_tos) {
-		int rx;
-		int on = IPTOS_THROUGHPUT;
-		EINTRLOOP(rx, setsockopt(c->sock2, IPPROTO_IP, IP_TOS, (char *)&on, sizeof(int)));
-	}
+		if (ftp_options.set_tos) {
+			int rx;
+			int on = IPTOS_THROUGHPUT;
+			EINTRLOOP(rx, setsockopt(c->sock2, IPPROTO_IP, IP_TOS, (char *)&on, sizeof(int)));
+		}
 #endif
+	}
 	dd = d;
 	while (*dd == '/') dd++;
 	de = cast_uchar strchr(cast_const_char dd, 0);

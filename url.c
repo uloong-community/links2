@@ -31,6 +31,7 @@ static_const struct {
 		{"tn3270", 0, NULL, tn3270_func,	0, 0, 0, 0, 1},
 		{"mms", 0, NULL, mms_func,		1, 0, 1, 0, 1},
 		{"magnet", 0, NULL, magnet_func,	1, 0, 0, 0, 1},
+		{"gopher", 0, NULL, gopher_func,	1, 0, 0, 0, 1},
 #ifdef JS
 		{"javascript", 0, NULL, javascript_func,1, 0, 0, 0, 0},
 #endif
@@ -266,6 +267,7 @@ static void translate_directories(unsigned char *url)
 	int lo = !casecmp(url, cast_uchar "file://", 7);
 	if (!casecmp(url, cast_uchar "javascript:", 11)) return;
 	if (!casecmp(url, cast_uchar "magnet:", 7)) return;
+	if (!casecmp(url, cast_uchar "gopher:", 7)) return;
 	if (!dd || dd == url /*|| *--dd != '/'*/) return;
 	if (!dsep(*dd)) {
 		dd--;
