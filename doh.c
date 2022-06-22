@@ -187,8 +187,17 @@ void do_doh_lookup(struct dnsquery *q)
 		if (!casecmp(dns_over_https, cast_uchar "http://", 7) || !casecmp(dns_over_https, cast_uchar "https://", 8)) {
 			add_to_str(&u, &ul, dns_over_https);
 		} else {
+			int ipv6 = 0;
 			add_to_str(&u, &ul, cast_uchar "https://");
+#ifdef SUPPORT_IPV6
+			if (!numeric_ipv6_address(dns_over_https, NULL, NULL))
+				ipv6 = 1;
+#endif
+			if (ipv6)
+				add_chr_to_str(&u, &ul, '[');
 			add_to_str(&u, &ul, dns_over_https);
+			if (ipv6)
+				add_chr_to_str(&u, &ul, ']');
 			add_to_str(&u, &ul, cast_uchar "/dns-query");
 		}
 		add_chr_to_str(&u, &ul, POST_CHAR);

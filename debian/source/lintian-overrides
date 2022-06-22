@@ -1,2 +1,12 @@
 # Upstream refused to change this
 links2 source: deprecated-configure-filename
+
+# Long lines are common in translation files
+links2 source: very-long-line-length-in-source-file * > 512 [intl/*.lng:*]
+
+# False positives, valid code, partially indeed ugly. but likely on purpose.
+links2 source: very-long-line-length-in-source-file * > 512 [Makefile.am:27]
+links2 source: very-long-line-length-in-source-file * > 512 [Makefile.in:81]
+links2 source: very-long-line-length-in-source-file * > 512 [configure.in:312]
+links2 source: very-long-line-length-in-source-file * > 512 [descrip.mms:79]
+links2 source: very-long-line-length-in-source-file * > 512 [html.c:615]

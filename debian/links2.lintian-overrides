@@ -1,26 +1,26 @@
 # Translations
-links2 binary: spelling-error-in-binary usr/bin/links2 Ment Meant
-links2 binary: spelling-error-in-binary usr/bin/links2 Programm Program
-links2 binary: spelling-error-in-binary usr/bin/links2 adress address
-links2 binary: spelling-error-in-binary usr/bin/links2 convertor converter
-links2 binary: spelling-error-in-binary usr/bin/links2 loggin login
-links2 binary: spelling-error-in-binary usr/bin/links2 proces process
-links2 binary: spelling-error-in-binary usr/bin/links2 suport support
-links2 binary: spelling-error-in-binary usr/bin/links2 Ressources Resources
-links2 binary: spelling-error-in-binary usr/bin/links2 Autorisation Authorisation
-links2 binary: spelling-error-in-binary usr/bin/links2 coul could
-links2 binary: spelling-error-in-binary usr/bin/links2 meny many
-links2 binary: spelling-error-in-binary usr/bin/links2 Acces Access
-links2 binary: spelling-error-in-binary usr/bin/links2 recommand recommend
-links2 binary: spelling-error-in-binary usr/bin/links2 mor more
-links2 binary: spelling-error-in-binary usr/bin/links2 Warnig Warning
-links2 binary: spelling-error-in-binary usr/bin/links2 Buit Built
-links2 binary: spelling-error-in-binary usr/bin/links2 inaccesible inaccessible
-links2 binary: spelling-error-in-binary usr/bin/links2 requiere require
+links2: spelling-error-in-binary Ment Meant [usr/bin/links2]
+links2: spelling-error-in-binary Programm Program [usr/bin/links2]
+links2: spelling-error-in-binary adress address [usr/bin/links2]
+links2: spelling-error-in-binary convertor converter [usr/bin/links2]
+links2: spelling-error-in-binary loggin login [usr/bin/links2]
+links2: spelling-error-in-binary proces process [usr/bin/links2]
+links2: spelling-error-in-binary suport support [usr/bin/links2]
+links2: spelling-error-in-binary Ressources Resources [usr/bin/links2]
+links2: spelling-error-in-binary Autorisation Authorisation [usr/bin/links2]
+links2: spelling-error-in-binary coul could [usr/bin/links2]
+links2: spelling-error-in-binary meny many [usr/bin/links2]
+links2: spelling-error-in-binary Acces Access [usr/bin/links2]
+links2: spelling-error-in-binary recommand recommend [usr/bin/links2]
+links2: spelling-error-in-binary mor more [usr/bin/links2]
+links2: spelling-error-in-binary Warnig Warning [usr/bin/links2]
+links2: spelling-error-in-binary Buit Built [usr/bin/links2]
+links2: spelling-error-in-binary inaccesible inaccessible [usr/bin/links2]
+links2: spelling-error-in-binary requiere require [usr/bin/links2]
 
 # Part of a compiled in font
-links2 binary: spelling-error-in-binary usr/bin/links2 konW know
+links2: spelling-error-in-binary konW know [usr/bin/links2]
 
 # Part of the application, no documentation
-links2: package-contains-documentation-outside-usr-share-doc usr/share/links2/calibration.html
-links2: package-contains-documentation-outside-usr-share-doc usr/share/links2/kalibrace.html
+links2: package-contains-documentation-outside-usr-share-doc [usr/share/links2/calibration.html]
+links2: package-contains-documentation-outside-usr-share-doc [usr/share/links2/kalibrace.html]

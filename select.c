@@ -585,6 +585,16 @@ void kill_timer(struct timer *tm)
 #endif
 }
 
+int verify_handle(int fd)
+{
+#if defined(USE_POLL) && defined(USE_LIBEVENT)
+	if (!event_enabled)
+#endif
+		if (fd >= (int)FD_SETSIZE)
+			return -1;
+	return 0;
+}
+
 void (*get_handler(int fd, int tp))(void *)
 {
 	if (fd < 0)
@@ -602,7 +612,7 @@ void (*get_handler(int fd, int tp))(void *)
 void *get_handler_data(int fd)
 {
 	if (fd < 0)
-		internal_error("get_handler: handle %d", fd);
+		internal_error("get_handler_data: handle %d", fd);
 	if (fd >= w_max)
 		return NULL;
 	return threads[fd].data;

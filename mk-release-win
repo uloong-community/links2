@@ -30,7 +30,7 @@ export LDFLAGS
 mkdir -p links-text
 cd links-text
 if [ ! -f config.h -o ! -f Makefile ]; then
-	../../links-current/configure --enable-utf8 --disable-graphics --without-x --without-libevent --enable-debuglevel=0
+	../../links-current/configure --enable-utf8 --disable-graphics --without-x --enable-debuglevel=0
 fi
 make -j12
 cp links.exe ..
@@ -43,7 +43,7 @@ cd links-graphics
 if [ ! -f config.h -o ! -f Makefile ]; then
 	CPPFLAGS="-DUSE_WIN32_HEAP"
 	export CPPFLAGS
-	../../links-current/configure --disable-utf8 --enable-graphics --without-x --without-libevent --enable-debuglevel=0
+	../../links-current/configure --disable-utf8 --enable-graphics --without-x --enable-debuglevel=0
 fi
 make -j12 LDFLAGS="-mwindows"
 cp links.exe ../links-g.exe
