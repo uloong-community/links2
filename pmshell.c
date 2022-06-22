@@ -523,8 +523,8 @@ static int win_x(struct pm_window *win)
 #ifdef WIN
 	int x = GET_X_LPARAM(win->lastpos);
 #endif
-	if (x < 0) x = -1;
-	if (x > win->x) x = win->x;
+	if (x >= win->x) x = win->x - 1;
+	if (x < 0) x = 0;
 	return x;
 }
 
@@ -536,8 +536,8 @@ static int win_y(struct pm_window *win)
 #ifdef WIN
 	int y = GET_Y_LPARAM(win->lastpos);
 #endif
-	if (y < 0) y = -1;
-	if (y > win->y) y = win->y;
+	if (y >= win->y) y = win->y - 1;
+	if (y < 0) y = 0;
 	return y;
 }
 

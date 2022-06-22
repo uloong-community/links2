@@ -1134,9 +1134,9 @@ void debug_test_free(unsigned char *file, int line);
 #define FD_ZERO(p)      memset((void *)(p), 0, sizeof(*(p)))
 #endif
 
-
 extern int terminate_loop;
 
+void portable_sleep(unsigned msec);
 int can_write(int fd);
 int can_read(int fd);
 int can_read_timeout(int fd, int sec);
@@ -1153,11 +1153,9 @@ void add_event_string(unsigned char **, int *, struct terminal *);
 struct timer;
 struct timer *install_timer(uttime, void (*)(void *), void *);
 void kill_timer(struct timer *);
-void portable_sleep(unsigned msec);
-
+int verify_handle(int);
 #define H_READ	0
 #define H_WRITE	1
-
 void (*get_handler(int, int))(void *);
 void *get_handler_data(int);
 extern unsigned char *sh_file;

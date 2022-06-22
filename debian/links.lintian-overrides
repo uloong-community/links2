@@ -1,19 +1,19 @@
 # Translations
-links binary: spelling-error-in-binary usr/bin/links Ment Meant
-links binary: spelling-error-in-binary usr/bin/links Programm Program
-links binary: spelling-error-in-binary usr/bin/links adress address
-links binary: spelling-error-in-binary usr/bin/links convertor converter
-links binary: spelling-error-in-binary usr/bin/links loggin login
-links binary: spelling-error-in-binary usr/bin/links proces process
-links binary: spelling-error-in-binary usr/bin/links suport support
-links binary: spelling-error-in-binary usr/bin/links Ressources Resources
-links binary: spelling-error-in-binary usr/bin/links Autorisation Authorisation
-links binary: spelling-error-in-binary usr/bin/links coul could
-links binary: spelling-error-in-binary usr/bin/links meny many
-links binary: spelling-error-in-binary usr/bin/links Acces Access
-links binary: spelling-error-in-binary usr/bin/links recommand recommend
-links binary: spelling-error-in-binary usr/bin/links mor more
-links binary: spelling-error-in-binary usr/bin/links Warnig Warning
-links binary: spelling-error-in-binary usr/bin/links Buit Built
-links binary: spelling-error-in-binary usr/bin/links inaccesible inaccessible
-links binary: spelling-error-in-binary usr/bin/links requiere require
+links: spelling-error-in-binary Ment Meant [usr/bin/links]
+links: spelling-error-in-binary Programm Program [usr/bin/links]
+links: spelling-error-in-binary adress address [usr/bin/links]
+links: spelling-error-in-binary convertor converter [usr/bin/links]
+links: spelling-error-in-binary loggin login [usr/bin/links]
+links: spelling-error-in-binary proces process [usr/bin/links]
+links: spelling-error-in-binary suport support [usr/bin/links]
+links: spelling-error-in-binary Ressources Resources [usr/bin/links]
+links: spelling-error-in-binary Autorisation Authorisation [usr/bin/links]
+links: spelling-error-in-binary coul could [usr/bin/links]
+links: spelling-error-in-binary meny many [usr/bin/links]
+links: spelling-error-in-binary Acces Access [usr/bin/links]
+links: spelling-error-in-binary recommand recommend [usr/bin/links]
+links: spelling-error-in-binary mor more [usr/bin/links]
+links: spelling-error-in-binary Warnig Warning [usr/bin/links]
+links: spelling-error-in-binary Buit Built [usr/bin/links]
+links: spelling-error-in-binary inaccesible inaccessible [usr/bin/links]
+links: spelling-error-in-binary requiere require [usr/bin/links]
