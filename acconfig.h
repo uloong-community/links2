@@ -1,20 +1,11 @@
 
 @BOTTOM@
 
-/* Define to 1 if NLS is requested.  */
-#undef ENABLE_NLS
+/* */
+#undef VERSION
 
-/* Define as 1 if you have catgets and don't want to use GNU gettext.  */
-#undef HAVE_CATGETS
-
-/* Define as 1 if you have gettext and don't want to use GNU gettext.  */
-#undef HAVE_GETTEXT
-
-/* Define if your locale.h file contains LC_MESSAGES.  */
-#undef HAVE_LC_MESSAGES
-
-/* Define to 1 if you have the stpcpy function.  */
-#undef HAVE_STPCPY
+/* */
+#undef HAVE_OPENMP
 
 /* */
 #undef HAVE_TYPEOF
@@ -23,40 +14,136 @@
 #undef HAVE_LONG_LONG
 
 /* */
+#undef HAVE_POINTER_COMPARISON_BUG
+
+/* */
+#undef HAVE_MAXINT_CONVERSION_BUG
+
+/* */
+#undef HAVE_STDLIB_H_X
+
+/* */
+#undef HAVE_SOCKLEN_T
+
+/* */
+#undef HAVE_VOLATILE
+
+/* */
+#undef HAVE_ERRNO
+
+/* */
+#undef C_BIG_ENDIAN
+
+/* */
+#undef C_LITTLE_ENDIAN
+
+/* */
+#undef RENAME_OVER_EXISTING_FILES
+
+/* */
+#undef HAVE_STRLEN
+
+/* */
+#undef HAVE_STRCPY
+
+/* */
+#undef HAVE_STRCHR
+
+/* */
+#undef HAVE_STRRCHR
+
+/* */
+#undef HAVE_STRCMP
+
+/* */
+#undef HAVE_STRNCMP
+
+/* */
+#undef HAVE_STRCASECMP
+
+/* */
+#undef HAVE_STRNCASECMP
+
+/* */
+#undef HAVE_STRCSPN
+
+/* */
+#undef HAVE_STRSPN
+
+/* */
+#undef HAVE_STRSTR
+
+/* */
+#undef HAVE_MEMCMP
+
+/* */
+#undef HAVE_MEMCHR
+
+/* */
+#undef HAVE_MEMCPY
+
+/* */
+#undef HAVE_MEMMOVE
+
+/* */
+#undef HAVE_MEMSET
+
+/* */
+#undef HAVE_STRERROR
+
+/* */
 #undef HAVE_SIGSETJMP
 
 /* */
-#undef HAVE_CHMOD
+#undef DEBUGLEVEL
 
 /* */
-#undef HAVE_ALARM
+#undef HAVE_CLOCK_GETTIME
 
 /* */
-#undef HAVE_CFMAKERAW
+#undef HAVE_GETHOSTBYNAME
 
 /* */
-#undef HAVE_GETHOSTBYADDR
+#undef HAVE_GETHOSTBYNAME_BUG
 
 /* */
-#undef HAVE_DHCP_OPTION
+#undef SUPPORT_IPV6
 
 /* */
-#undef HAVE_HERROR
+#undef SUPPORT_IPV6_SCOPE
+
+/* */
+#undef HAVE_POW
+
+/* */
+#undef HAVE_POWF
+
+/* */
+#undef JS
+
+/* */
+#undef CHCEME_FLEXI_LIBU
+
+/* */
+#undef HAVE_PCRE
+
+/* */
+#undef HAVE_REGEX
+
+/* */
+#undef ENABLE_UTF8
 
 /* */
 #undef HAVE_BEGINTHREAD
 
 /* */
-#undef HAVE_MOUOPEN
-
-/* */
-#undef HAVE_READ_KBD
-
-/* */
-#undef HAVE_CLONE
-
-/* */
 #undef HAVE_PTHREADS
+
+/* */
+#undef X2
+
+/* */
+#undef HAVE_XSETLOCALE
 
 /* */
 #undef HAVE_SSL
@@ -74,25 +161,7 @@
 #undef HAVE_BZIP2
 
 /* */
-#undef X2
-
-/* */
-#undef DEBUGLEVEL
-
-/* */
-#undef JS
-
-/* */
-#undef HAVE_PCRE
-
-/* */
-#undef HAVE_REGEX
-
-/* */
-#undef CHCEME_FLEXI_LIBU
-
-/* By PerM's ideological comittee */
-#undef VERSION
+#undef HAVE_LZMA
 
 /* */
 #undef G
@@ -107,37 +176,31 @@
 #undef GRDRV_DIRECTFB
 
 /* */
-#undef GRDRV_PMSHELL
-
-/* */
 #undef GRDRV_X
 
 /* */
 #undef GRDRV_SDL
 
 /* */
+#undef GRDRV_PMSHELL
+
+/* */
 #undef GRDRV_ATHEOS
+
+/* */
+#undef GRDRV_GRX
 
 /* */
 #undef DONT_INCLUDE_SETJMP
 
-/* Tiff by Brain */
-#undef HAVE_TIFF
-
 /* Jpeg by Clock */
 #undef HAVE_JPEG
 
-/* */
-#undef C_BIG_ENDIAN
+/* Tiff by Brain */
+#undef HAVE_TIFF
 
-/* */
-#undef C_LITTLE_ENDIAN
+/* SVG */
+#undef HAVE_SVG
 
-/* */
-#undef RENAME_OVER_EXISTING_FILES
-
-/* */
-#undef HAVE_SOCKLEN_T
-
-/* */
-#undef ENABLE_UTF8
+/* Gpm_Event has wdx and wdy */
+#undef HAVE_WDX_WDY

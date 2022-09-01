@@ -27,8 +27,13 @@
 #endif /* #ifndef C_BIG_ENDIAN */
 #endif /* #ifndef C_LITTLE_ENDIAN */
 #endif /* #ifndef REPACK_16 */
-	  
+
 /* Decoder structs */
+
+struct png_decoder{
+	png_structp png_ptr;
+	png_infop info_ptr;
+};
 
 /* Warning for from-web PNG images */
 static void img_my_png_warning(png_structp a, png_const_charp b)
@@ -38,14 +43,18 @@ static void img_my_png_warning(png_structp a, png_const_charp b)
 /* Error for from-web PNG images. */
 static void img_my_png_error(png_structp png_ptr, png_const_charp error_string)
 {
+#if (PNG_LIBPNG_VER < 10500)
 	longjmp(png_ptr->jmpbuf,1);
+#else
+	png_longjmp(png_ptr,1);
+#endif
 }
 
 static void png_info_callback(png_structp png_ptr, png_infop info_ptr)
 {
 	int bit_depth, color_type, intent;
 	double gamma;
-	int bytes_per_pixel=3;
+	unsigned char bytes_per_pixel=3;
 	struct cached_image *cimg;
 
 	cimg=global_cimg;
@@ -53,11 +62,11 @@ static void png_info_callback(png_structp png_ptr, png_infop info_ptr)
 	bit_depth=png_get_bit_depth(png_ptr, info_ptr);
 	color_type=png_get_color_type(png_ptr, info_ptr);
 	if (color_type == PNG_COLOR_TYPE_PALETTE)
-        	png_set_expand(png_ptr);
+		png_set_expand(png_ptr);
     	if (color_type == PNG_COLOR_TYPE_GRAY &&
-        	bit_depth < 8) png_set_expand(png_ptr);
+		bit_depth < 8) png_set_expand(png_ptr);
 	if (png_get_valid(png_ptr, info_ptr,
-        	PNG_INFO_tRNS)){
+		PNG_INFO_tRNS)){
 		png_set_expand(png_ptr); /* Legacy version of
 		png_set_tRNS_to_alpha(png_ptr); */
 		bytes_per_pixel++;
@@ -75,7 +84,7 @@ static void png_info_callback(png_structp png_ptr, png_infop info_ptr)
 		png_set_swap(png_ptr);
 #endif /* #ifdef C_LITTLE_ENDIAN */
 #endif /* #ifndef REPACK_16 */
-		bytes_per_pixel*=sizeof(unsigned short);
+		bytes_per_pixel*=(int)sizeof(unsigned short);
 	}
 	png_set_interlace_handling(png_ptr);
 	if (color_type==PNG_COLOR_TYPE_RGB_ALPHA
@@ -84,22 +93,24 @@ static void png_info_callback(png_structp png_ptr, png_infop info_ptr)
 			||bytes_per_pixel==3*sizeof(unsigned short))
 			bytes_per_pixel=4*bytes_per_pixel/3;
 	}
-	cimg->width=png_get_image_width(png_ptr,info_ptr);
-	cimg->height=png_get_image_height(png_ptr,info_ptr);
+	cimg->width=(int)png_get_image_width(png_ptr,info_ptr);
+	cimg->height=(int)png_get_image_height(png_ptr,info_ptr);
 	cimg->buffer_bytes_per_pixel=bytes_per_pixel;
 	if (png_get_sRGB(png_ptr, info_ptr, &intent)){
 		gamma=sRGB_gamma;
 	}
 	else
- 	{              
+ 	{
   		if (!png_get_gAMA(png_ptr, info_ptr, &gamma)){
 			gamma=sRGB_gamma;
 		}
 	}
-	cimg->red_gamma=gamma;
-	cimg->green_gamma=gamma;
-	cimg->blue_gamma=gamma;
-	png_read_update_info(png_ptr,info_ptr);                 
+	if (gamma < 0.01 || gamma > 100)
+		gamma = sRGB_gamma;
+	cimg->red_gamma=(float)gamma;
+	cimg->green_gamma=(float)gamma;
+	cimg->blue_gamma=(float)gamma;
+	png_read_update_info(png_ptr,info_ptr);
 	cimg->strip_optimized=0;
 	if (header_dimensions_known(cimg))
 		img_my_png_error(png_ptr, "bad image size");
@@ -122,7 +133,7 @@ static void a2char_from_unsigned_short(unsigned char *chr, unsigned short *shrt,
 static void unsigned_short_from_2char(unsigned short *shrt, unsigned char *chr, int len)
 {
 	unsigned short s;
-	
+
 	for (;len;len--,shrt++,chr+=2){
 		s=((*chr)<<8)|chr[1];
 		*shrt=s;
@@ -153,7 +164,7 @@ static void png_row_callback(png_structp png_ptr, png_bytep new_row, png_uint_32
 				*row_num), new_row, cimg->width
 				*channels);
 		}else{
-			if ((unsigned)cimg->width > MAXINT / 2 / channels) overalloc();
+			if ((unsigned)cimg->width > (unsigned)MAXINT / 2 / channels) overalloc();
 			tmp=mem_alloc(cimg->width*2*channels);
 			a2char_from_unsigned_short(tmp, (unsigned short *)(cimg->buffer
 				+cimg->buffer_bytes_per_pixel
@@ -187,16 +198,26 @@ void png_start(struct cached_image *cimg)
 	png_infop info_ptr;
 	struct png_decoder *decoder;
 
+	retry1:
+#ifdef PNG_USER_MEM_SUPPORTED
+	png_ptr=png_create_read_struct_2(PNG_LIBPNG_VER_STRING,
+			NULL, img_my_png_error, img_my_png_warning,
+			NULL, my_png_alloc, my_png_free);
+#else
 	png_ptr=png_create_read_struct(PNG_LIBPNG_VER_STRING,
 			NULL, img_my_png_error, img_my_png_warning);
-#ifdef DEBUG
-	if (!png_ptr) internal("png_create_read_struct failed\n");
-#endif /* #ifdef DEBUG */
+#endif
+	if (!png_ptr) {
+		if (out_of_memory(0, NULL, 0)) goto retry1;
+		fatal_exit("png_create_read_struct failed");
+	}
+	retry2:
 	info_ptr=png_create_info_struct(png_ptr);
-#ifdef DEBUG
-	if (!info_ptr) internal ("png_create_info_struct failed\n");
-#endif /* #ifdef DEBUG */
-	if (setjmp(png_ptr->jmpbuf)){
+	if (!info_ptr) {
+		if (out_of_memory(0, NULL, 0)) goto retry2;
+		fatal_exit("png_create_info_struct failed");
+	}
+	if (setjmp(png_jmpbuf(png_ptr))){
 error:
 		png_destroy_read_struct(&png_ptr, &info_ptr,
 			(png_infopp)NULL);
@@ -204,9 +225,9 @@ error:
 		return;
 	}
 	png_set_progressive_read_fn(png_ptr, NULL,
-				    png_info_callback, png_row_callback,
+				    png_info_callback, &png_row_callback,
 				    png_end_callback);
-   	if (setjmp(png_ptr->jmpbuf)) goto error;
+   	if (setjmp(png_jmpbuf(png_ptr))) goto error;
 	decoder=mem_alloc(sizeof(*decoder));
 	decoder->png_ptr=png_ptr;
 	decoder->info_ptr=info_ptr;
@@ -225,7 +246,7 @@ void png_restart(struct cached_image *cimg, unsigned char *data, int length)
 	png_ptr=((struct png_decoder *)(cimg->decoder))->png_ptr;
 	info_ptr=((struct png_decoder *)(cimg->decoder))->info_ptr;
 	end_callback_hit=0;
-	if (setjmp(png_ptr->jmpbuf)){
+	if (setjmp(png_jmpbuf(png_ptr))){
 		img_end(cimg);
 		return;
 	}
@@ -233,5 +254,21 @@ void png_restart(struct cached_image *cimg, unsigned char *data, int length)
 	if (end_callback_hit) img_end(cimg);
 }
 
+void png_destroy_decoder(struct cached_image *cimg)
+{
+	struct png_decoder *decoder = (struct png_decoder *)cimg->decoder;
+	png_destroy_read_struct(&decoder->png_ptr, &decoder->info_ptr, NULL);
+}
+
+void add_png_version(unsigned char **s, int *l)
+{
+	add_to_str(s, l, cast_uchar "PNG (");
+#ifdef HAVE_PNG_GET_LIBPNG_VER
+	add_to_str(s, l, cast_uchar png_get_libpng_ver(NULL));
+#else
+	add_to_str(s, l, cast_uchar PNG_LIBPNG_VER_STRING);
+#endif
+	add_to_str(s, l, cast_uchar ")");
+}
 
 #endif /* #ifdef G */

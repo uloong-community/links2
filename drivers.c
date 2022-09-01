@@ -31,6 +31,9 @@ extern struct graphics_driver pmshell_driver;
 #ifdef GRDRV_ATHEOS
 extern struct graphics_driver atheos_driver;
 #endif
+#ifdef GRDRV_GRX
+extern struct graphics_driver grx_driver;
+#endif
 #ifdef GRDRV_SDL
 extern struct graphics_driver sdl_driver;
 #endif
@@ -41,7 +44,7 @@ extern struct graphics_driver sdl_driver;
  *	would work in X too and it's undesirable).
  */
 
-struct graphics_driver *graphics_drivers[] = {
+static struct graphics_driver *graphics_drivers[] = {
 #ifdef GRDRV_PMSHELL
 	&pmshell_driver,
 #endif
@@ -53,11 +56,12 @@ struct graphics_driver *graphics_drivers[] = {
 	&x_driver,
 #endif
 #endif
+#ifdef GRDRV_FB
+	/* use FB before DirectFB because DirectFB has bugs */
+	&fb_driver,
+#endif
 #ifdef GRDRV_DIRECTFB
 	&directfb_driver,
-#endif
-#ifdef GRDRV_FB
-	&fb_driver,
 #endif
 #ifdef GRDRV_SVGALIB
 	&svga_driver,
@@ -66,6 +70,9 @@ struct graphics_driver *graphics_drivers[] = {
 #ifdef GRDRV_X
 	&x_driver,
 #endif
+#endif
+#ifdef GRDRV_GRX
+	&grx_driver,
 #endif
 #ifdef GRDRV_SDL
 	&sdl_driver,
@@ -85,12 +92,12 @@ int dummy_unblock(struct graphics_device *dev)
 
 #if 0
 static unsigned char *list_graphics_drivers(void)
-{ 
+{
 	unsigned char *d = init_str();
 	int l = 0;
 	struct graphics_driver **gd;
 	for (gd = graphics_drivers; *gd; gd++) {
-		if (l) add_to_str(&d, &l, " ");
+		if (l) add_to_str(&d, &l, cast_uchar " ");
 		add_to_str(&d, &l, (*gd)->name);
 	}
 	return d;
@@ -106,15 +113,26 @@ static unsigned char *init_graphics_driver(struct graphics_driver *gd, unsigned 
 {
 	unsigned char *r;
 	unsigned char *p = param;
-	struct driver_param *dp=get_driver_param(gd->name);
+	struct driver_param *dp = get_driver_param(gd->name);
 	if (!param || !*param) p = dp->param;
-	gd->codepage=dp->codepage;
-	gd->shell=mem_calloc(MAX_STR_LEN);
-	if (dp->shell) strncpy(gd->shell,dp->shell,MAX_STR_LEN);
-	gd->shell[MAX_STR_LEN-1]=0;
+	gd->kbd_codepage = dp->kbd_codepage;
+	gd->shell = mem_calloc(MAX_STR_LEN);
+	if (dp->shell) safe_strncpy(gd->shell, dp->shell, MAX_STR_LEN);
+	drv = gd;
 	r = gd->init_driver(p,display);
-	if (r) mem_free(gd->shell), gd->shell = NULL;
+	if (r) mem_free(gd->shell), gd->shell = NULL, drv = NULL;
+	else F = 1;
 	return r;
+}
+
+
+void add_graphics_drivers(unsigned char **s, int *l)
+{
+	struct graphics_driver **gd;
+	for (gd = graphics_drivers; *gd; gd++) {
+		if (gd != graphics_drivers) add_to_str(s, l, cast_uchar ", ");
+		add_to_str(s, l, (*gd)->name);
+	}
 }
 
 unsigned char *init_graphics(unsigned char *driver, unsigned char *param, unsigned char *display)
@@ -124,7 +142,7 @@ unsigned char *init_graphics(unsigned char *driver, unsigned char *param, unsign
 	struct graphics_driver **gd;
 #if defined(GRDRV_PMSHELL) && defined(GRDRV_X)
 	if (is_xterm()) {
-		static int swapped = 0;
+		static unsigned char swapped = 0;
 		if (!swapped) {
 			for (gd = graphics_drivers; *gd; gd++) {
 				if (*gd == &pmshell_driver) *gd = &x_driver;
@@ -135,34 +153,29 @@ unsigned char *init_graphics(unsigned char *driver, unsigned char *param, unsign
 	}
 #endif
 	for (gd = graphics_drivers; *gd; gd++) {
-		if (!driver || !*driver || !strcasecmp((*gd)->name, driver)) {
+		if (!driver || !*driver || !strcasecmp(cast_const_char (*gd)->name, cast_const_char driver)) {
 			unsigned char *r;
 			if ((!driver || !*driver) && (*gd)->flags & GD_NOAUTO) continue;
 			if (!(r = init_graphics_driver(*gd, param, display))) {
 				mem_free(s);
-				drv = *gd;
-				F = 1;
 				return NULL;
 			}
 			if (!l) {
-				if (!driver || !*driver) add_to_str(&s, &l, "Could not initialize any graphics driver. Tried the following drivers:\n");
-				else add_to_str(&s, &l, "Could not initialize graphics driver ");
+				if (!driver || !*driver) add_to_str(&s, &l, cast_uchar "Could not initialize any graphics driver. Tried the following drivers:\n");
+				else add_to_str(&s, &l, cast_uchar "Could not initialize graphics driver ");
 			}
 			add_to_str(&s, &l, (*gd)->name);
-			add_to_str(&s, &l, ":\n");
+			add_to_str(&s, &l, cast_uchar ":\n");
 			add_to_str(&s, &l, r);
 			mem_free(r);
 		}
 	}
 	if (!l) {
-		add_to_str(&s, &l, "Unknown graphics driver ");
+		add_to_str(&s, &l, cast_uchar "Unknown graphics driver ");
 		if (driver) add_to_str(&s, &l, driver);
-		add_to_str(&s, &l, ".\nThe following graphics drivers are supported:\n");
-		for (gd = graphics_drivers; *gd; gd++) {
-			if (gd != graphics_drivers) add_to_str(&s, &l, ", ");
-			add_to_str(&s, &l, (*gd)->name);
-		}
-		add_to_str(&s, &l, "\n");
+		add_to_str(&s, &l, cast_uchar ".\nThe following graphics drivers are supported:\n");
+		add_graphics_drivers(&s, &l);
+		add_to_str(&s, &l, cast_uchar "\n");
 	}
 	return s;
 }
@@ -173,31 +186,51 @@ void shutdown_graphics(void)
 	{
 		if (drv->shell) mem_free(drv->shell);
 		drv->shutdown_driver();
+		drv = NULL;
+		F = 0;
 	}
 }
 
 void update_driver_param(void)
 {
-	if (drv)
-	{
-		struct driver_param *dp=get_driver_param(drv->name);
-		dp->codepage=drv->codepage;
+	if (drv) {
+		struct driver_param *dp = get_driver_param(drv->name);
+		dp->kbd_codepage = drv->kbd_codepage;
 		if (dp->param) mem_free(dp->param);
 		dp->param=stracpy(drv->get_driver_param());
 		if (dp->shell) mem_free(dp->shell);
-		dp->shell=stracpy(drv->shell);
+		dp->shell = stracpy(drv->shell);
 		dp->nosave = 0;
 	}
 }
 
-#if defined(GRDRV_SVGALIB)|defined(GRDRV_FB)
+int g_kbd_codepage(struct graphics_driver *drv)
+{
+	if (drv->kbd_codepage >= 0)
+		return drv->kbd_codepage;
+	return get_default_charset();
+}
 
-struct graphics_driver *virtual_device_driver;
+void generic_set_clip_area(struct graphics_device *dev, struct rect *r)
+{
+	memcpy(&dev->clip, r, sizeof(struct rect));
+	if (dev->clip.x1 < 0) dev->clip.x1 = 0;
+	if (dev->clip.x2 > dev->size.x2) dev->clip.x2 = dev->size.x2;
+	if (dev->clip.y1 < 0) dev->clip.y1 = 0;
+	if (dev->clip.y2 > dev->size.y2) dev->clip.y2 = dev->size.y2;
+	if (dev->clip.x1 >= dev->clip.x2 || dev->clip.y1 >= dev->clip.y2) {
+		/* Empty region */
+		dev->clip.x1 = dev->clip.x2 = dev->clip.y1 = dev->clip.y2 = 0;
+	}
+}
+
+#if defined(GRDRV_SVGALIB) || defined(GRDRV_FB) || defined(GRDRV_GRX)
+
 struct graphics_device **virtual_devices;
 int n_virtual_devices = 0;
 struct graphics_device *current_virtual_device;
 
-int virtual_device_timer;
+static struct timer *virtual_device_timer;
 
 int init_virtual_devices(struct graphics_driver *drv, int n)
 {
@@ -208,23 +241,21 @@ int init_virtual_devices(struct graphics_driver *drv, int n)
 	if ((unsigned)n > MAXINT / sizeof(struct graphics_device *)) overalloc();
 	virtual_devices = mem_calloc(n * sizeof(struct graphics_device *));
 	n_virtual_devices = n;
-	virtual_device_driver = drv;
-	virtual_device_timer = -1;
+	virtual_device_timer = NULL;
 	current_virtual_device = NULL;
 	return 0;
 }
 
-struct graphics_device *init_virtual_device()
+struct graphics_device *init_virtual_device(void)
 {
 	int i;
 	for (i = 0; i < n_virtual_devices; i++) if (!virtual_devices[i]) {
 		struct graphics_device *dev;
 		dev = mem_calloc(sizeof(struct graphics_device));
-		dev->drv = virtual_device_driver;
-		dev->size.x2 = virtual_device_driver->x;
-		dev->size.y2 = virtual_device_driver->y;
+		dev->size.x2 = drv->x;
+		dev->size.y2 = drv->y;
 		current_virtual_device = virtual_devices[i] = dev;
-		virtual_device_driver->set_clip_area(dev, &dev->size);
+		drv->set_clip_area(dev, &dev->size);
 		return dev;
 	}
 	return NULL;
@@ -232,7 +263,7 @@ struct graphics_device *init_virtual_device()
 
 static void virtual_device_timer_fn(void *p)
 {
-	virtual_device_timer = -1;
+	virtual_device_timer = NULL;
 	if (current_virtual_device && current_virtual_device->redraw_handler) {
 		drv->set_clip_area(current_virtual_device, &current_virtual_device->size);
 		current_virtual_device->redraw_handler(current_virtual_device, &current_virtual_device->size);
@@ -255,7 +286,7 @@ void switch_virtual_device(int i)
 	if (i < 0 || i >= n_virtual_devices || !virtual_devices[i]) return;
 	current_virtual_device = virtual_devices[i];
 	ok_switch:
-	if (virtual_device_timer == -1)
+	if (virtual_device_timer == NULL)
 		virtual_device_timer = install_timer(0, virtual_device_timer_fn, NULL);
 }
 
@@ -281,6 +312,21 @@ void shutdown_virtual_device(struct graphics_device *dev)
 	/*internal("shutdown_virtual_device: device not initialized");*/
 }
 
+void resize_virtual_devices(int x, int y)
+{
+	int i;
+	drv->x = x;
+	drv->y = y;
+	for (i = 0; i < n_virtual_devices; i++) {
+		struct graphics_device *dev = virtual_devices[i];
+		if (dev) {
+			dev->size.x2 = x;
+			dev->size.y2 = y;
+			dev->resize_handler(dev);
+		}
+	}
+}
+
 void shutdown_virtual_devices(void)
 {
 	int i;
@@ -291,7 +337,7 @@ void shutdown_virtual_devices(void)
 	for (i = 0; i < n_virtual_devices; i++) if (virtual_devices[i]) internal("shutdown_virtual_devices: virtual device %d is still active", i);
 	mem_free(virtual_devices);
 	n_virtual_devices = 0;
-	if (virtual_device_timer != -1) kill_timer(virtual_device_timer), virtual_device_timer = -1;
+	if (virtual_device_timer != NULL) kill_timer(virtual_device_timer), virtual_device_timer = NULL;
 }
 
 #endif

@@ -6,11 +6,11 @@
 
 #include "links.h"
 
-#define format format_
-
 #ifdef DEBUG
 #undef DEBUG
 #endif
+
+static void free_table_cache(void);
 
 /*#define DEBUG*/
 
@@ -41,43 +41,43 @@
 #define R_ALL		3
 #define R_GROUPS	4
 
-static void get_align(char *attr, int *a)
+static void get_align(unsigned char *attr, int *a)
 {
-	char *al;
-	if ((al = get_attr_val(attr, "align"))) {
-		if (!(strcasecmp(al, "left"))) *a = AL_LEFT;
-		if (!(strcasecmp(al, "right"))) *a = AL_RIGHT;
-		if (!(strcasecmp(al, "center"))) *a = AL_CENTER;
-		if (!(strcasecmp(al, "justify"))) *a = AL_BLOCK;
-		if (!(strcasecmp(al, "char"))) *a = AL_RIGHT; /* NOT IMPLEMENTED */
+	unsigned char *al;
+	if ((al = get_attr_val(attr, cast_uchar "align"))) {
+		if (!(strcasecmp(cast_const_char al, "left"))) *a = AL_LEFT;
+		if (!(strcasecmp(cast_const_char al, "right"))) *a = AL_RIGHT;
+		if (!(strcasecmp(cast_const_char al, "center"))) *a = AL_CENTER;
+		if (!(strcasecmp(cast_const_char al, "justify"))) *a = AL_BLOCK;
+		if (!(strcasecmp(cast_const_char al, "char"))) *a = AL_RIGHT; /* NOT IMPLEMENTED */
 		mem_free(al);
 	}
 }
 
-static void get_valign(char *attr, int *a)
+static void get_valign(unsigned char *attr, int *a)
 {
-	char *al;
-	if ((al = get_attr_val(attr, "valign"))) {
-		if (!(strcasecmp(al, "top"))) *a = VAL_TOP;
-		if (!(strcasecmp(al, "middle"))) *a = VAL_MIDDLE;
-		if (!(strcasecmp(al, "bottom"))) *a = VAL_BOTTOM;
-		if (!(strcasecmp(al, "baseline"))) *a = VAL_TOP; /* NOT IMPLEMENTED */
+	unsigned char *al;
+	if ((al = get_attr_val(attr, cast_uchar "valign"))) {
+		if (!(strcasecmp(cast_const_char al, "top"))) *a = VAL_TOP;
+		if (!(strcasecmp(cast_const_char al, "middle"))) *a = VAL_MIDDLE;
+		if (!(strcasecmp(cast_const_char al, "bottom"))) *a = VAL_BOTTOM;
+		if (!(strcasecmp(cast_const_char al, "baseline"))) *a = VAL_TOP; /* NOT IMPLEMENTED */
 		mem_free(al);
 	}
 }
 
-static void get_c_width(char *attr, int *w, int sh)
+static void get_c_width(unsigned char *attr, int *w, int sh)
 {
-	char *al;
-	if ((al = get_attr_val(attr, "width"))) {
-		if (*al && al[strlen(al) - 1] == '*') {
-			char *en;
+	unsigned char *al;
+	if ((al = get_attr_val(attr, cast_uchar "width"))) {
+		if (*al && al[strlen(cast_const_char al) - 1] == '*') {
+			unsigned char *en;
 			unsigned long n;
-			al[strlen(al) - 1] = 0;
-			n = strtoul(al, &en, 10);
-			if (n < 10000 && !*en) *w = W_REL - n;
+			al[strlen(cast_const_char al) - 1] = 0;
+			n = strtoul(cast_const_char al, (char **)(void *)&en, 10);
+			if (n < 10000 && !*en) *w = W_REL - (int)n;
 		} else {
-			int p = get_width(attr, "width", sh);
+			int p = get_width(attr, cast_uchar "width", sh);
 			if (p >= 0) *w = p;
 		}
 		mem_free(al);
@@ -106,13 +106,15 @@ struct table_cell {
 	int height;
 	int xpos, ypos, xw, yw;
 	int link_num;
+	unsigned char *tag;
 #ifdef G
 	unsigned char bgcolor_str[8];
 	struct g_object_area *root;
+	struct g_object_tag *tag_object;
 	struct rect_set *brd;
 	int g_width;
 	struct rect rect;
-	int dgen;
+	tcount dgen;
 #endif
 };
 
@@ -214,14 +216,18 @@ static struct table *new_table(void)
 
 static void free_table(struct table *t)
 {
+	int i, j;
+	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
+		struct table_cell *c = CELL(t, i, j);
+		if (c->tag) mem_free(c->tag);
+#ifdef G
+		if (c->root) c->root->destruct(c->root);
+		if (c->tag_object) c->tag_object->destruct((struct g_object *)c->tag_object);
+		if (c->brd) mem_free(c->brd);
+#endif
+	}
 #ifdef G
 	if (F) {
-		int i, j;
-		for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
-			struct table_cell *c = CELL(t, i, j);
-			if (c->root) c->root->destruct(c->root);
-			if (c->brd) mem_free(c->brd);
-		}
 		for (i = 0; i < t->nr_frame; i++) mem_free(t->r_frame[i]);
 		if (t->r_frame) mem_free(t->r_frame);
 		for (i = 0; i < t->nr_bg; i++) mem_free(t->r_bg[i]);
@@ -258,7 +264,7 @@ static void expand_cells(struct table *t, int x, int y)
 				}
 			}
 		}
-		t->x = x + 1;
+		t->x = safe_add(x, 1);
 	}
 	if (y >= t->y) {
 		if (t->y) {
@@ -273,7 +279,7 @@ static void expand_cells(struct table *t, int x, int y)
 				}
 			}
 		}
-		t->y = y + 1;
+		t->y = safe_add(y, 1);
 	}
 }
 
@@ -315,8 +321,7 @@ static struct table_cell *new_cell(struct table *t, int x, int y)
 
 static void new_columns(struct table *t, int span, int width, int align, int valign, int group)
 {
-	if ((unsigned)t->c + (unsigned)span > MAXINT) overalloc();
-	if (t->c + span > t->rc) {
+	if (safe_add(t->c, span) > t->rc) {
 		int n = t->rc;
 		struct table_column *nc;
 		while (t->c + span > n) {
@@ -361,12 +366,12 @@ static void set_td_width(struct table *t, int x, int width, int f)
 	if (width == W_AUTO) return;
 	if (width < 0 && t->xcols[x] >= 0) goto set;
 	if (width >= 0 && t->xcols[x] < 0) return;
-	t->xcols[x] = (t->xcols[x] + width) / 2;
+	t->xcols[x] = safe_add(t->xcols[x], width) / 2;
 }
 
 unsigned char *skip_element(unsigned char *html, unsigned char *eof, unsigned char *what, int sub)
 {
-	int l = strlen(what);
+	int l = (int)strlen(cast_const_char what);
 	int level = 1;
 	unsigned char *name;
 	int namelen;
@@ -378,7 +383,7 @@ unsigned char *skip_element(unsigned char *html, unsigned char *eof, unsigned ch
 	}
 	if (html >= eof) return eof;
 	if (parse_element(html, eof, &name, &namelen, NULL, &html)) goto rr;
-	if (namelen == l && !casecmp(name, what, l) && sub) level++;
+	if (namelen == l && !casecmp(name, what, l) && sub) level = safe_add(level, 1);
 	if (namelen == l + 1 && name[0] == '/' && !casecmp(name + 1, what, l)) if (!--level) return html;
 	goto r;
 }
@@ -387,19 +392,22 @@ struct s_e {
 	unsigned char *s, *e;
 };
 
-struct table *parse_table(unsigned char *, unsigned char *, unsigned char **, struct rgb *, int, struct s_e **, int *);  /* prototype */
+static int default_line_align(void)
+{
+	return par_format.align == AL_NO || par_format.align == AL_NO_BREAKABLE ? par_format.align : AL_LEFT;
+}
 
-struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char **end, struct rgb *bgcolor, int sh, struct s_e **bad_html, int *bhp)
+static struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char **end, struct rgb *bgcolor, int sh, struct s_e **bad_html, int *bhp)
 {
 	int qqq;
 	struct table *t;
 	struct table_cell *cell;
-	unsigned char *t_name, *t_attr, *en;
+	unsigned char *t_name, *t_attr, *en, *a;
 	int t_namelen;
 	int x = 0, y = -1;
 	int p = 0;
 	unsigned char *lbhp = NULL;
-	int l_al = AL_LEFT;
+	int l_al = default_line_align();
 	int l_val = VAL_MIDDLE;
 	int csp, rsp;
 	int group = 0;
@@ -412,7 +420,7 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		*bad_html = DUMMY;
 		*bhp = 0;
 	}
-	if (!(t = new_table())) return NULL;
+	t = new_table();
 	memcpy(&t->bgcolor, bgcolor, sizeof(struct rgb));
 	se:
 	en = html;
@@ -439,21 +447,21 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		html++;
 		goto se;
 	}
-	if (t_namelen == 5 && !casecmp(t_name, "TABLE", 5)) {
-		en = skip_element(en, eof, "TABLE", 1);
+	if (t_namelen == 5 && !casecmp(t_name, cast_uchar "TABLE", 5)) {
+		en = skip_element(en, eof, cast_uchar "TABLE", 1);
 		goto see;
 	}
-	if (t_namelen == 6 && !casecmp(t_name, "SCRIPT", 5)) {
-		en = skip_element(en, eof, "SCRIPT", 0);
+	if (t_namelen == 6 && !casecmp(t_name, cast_uchar "SCRIPT", 5)) {
+		en = skip_element(en, eof, cast_uchar "SCRIPT", 0);
 		goto see;
 	}
-	if (t_namelen == 6 && !casecmp(t_name, "/TABLE", 6)) {
+	if (t_namelen == 6 && !casecmp(t_name, cast_uchar "/TABLE", 6)) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (p) CELL(t, x, y)->end = html;
 		if (lbhp) (*bad_html)[*bhp-1].e = html;
 		goto scan_done;
 	}
-	if (t_namelen == 8 && !casecmp(t_name, "COLGROUP", 8)) {
+	if (t_namelen == 8 && !casecmp(t_name, cast_uchar "COLGROUP", 8)) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 		c_al = AL_TR;
@@ -462,10 +470,10 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		get_align(t_attr, &c_al);
 		get_valign(t_attr, &c_val);
 		get_c_width(t_attr, &c_width, sh);
-		if ((c_span = get_num(t_attr, "span")) == -1) c_span = 1;
+		if ((c_span = get_num(t_attr, cast_uchar "span")) == -1) c_span = 1;
 		goto see;
 	}
-	if (t_namelen == 9 && !casecmp(t_name, "/COLGROUP", 9)) {
+	if (t_namelen == 9 && !casecmp(t_name, cast_uchar "/COLGROUP", 9)) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 		c_span = 0;
@@ -474,10 +482,10 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		c_width = W_AUTO;
 		goto see;
 	}
-	if (t_namelen == 3 && !casecmp(t_name, "COL", 3)) {
+	if (t_namelen == 3 && !casecmp(t_name, cast_uchar "COL", 3)) {
 		int sp, wi, al, val;
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
-		if ((sp = get_num(t_attr, "span")) == -1) sp = 1;
+		if ((sp = get_num(t_attr, cast_uchar "span")) == -1) sp = 1;
 		wi = c_width;
 		al = c_al;
 		val = c_val;
@@ -488,17 +496,17 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		c_span = 0;
 		goto see;
 	}
-	if (t_namelen == 3 && (!casecmp(t_name, "/TR", 3) || !casecmp(t_name, "/TD", 3) || !casecmp(t_name, "/TH", 3))) {
+	if (t_namelen == 3 && (!casecmp(t_name, cast_uchar "/TR", 3) || !casecmp(t_name, cast_uchar "/TD", 3) || !casecmp(t_name, cast_uchar "/TH", 3))) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (p) CELL(t, x, y)->end = html, p = 0;
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 	}
-	if (t_namelen == 2 && !casecmp(t_name, "TR", 2)) {
+	if (t_namelen == 2 && !casecmp(t_name, cast_uchar "TR", 2)) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (p) CELL(t, x, y)->end = html, p = 0;
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 		if (group) group--;
-		l_al = AL_LEFT;
+		l_al = default_line_align();
 		l_val = VAL_MIDDLE;
 		memcpy(&l_col, bgcolor, sizeof(struct rgb));
 		get_align(t_attr, &l_al);
@@ -507,12 +515,12 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 		y++, x = 0;
 		goto see;
 	}
-	if (t_namelen == 5 && ((!casecmp(t_name, "THEAD", 5)) || (!casecmp(t_name, "TBODY", 5)) || (!casecmp(t_name, "TFOOT", 5)))) {
+	if (t_namelen == 5 && ((!casecmp(t_name, cast_uchar "THEAD", 5)) || (!casecmp(t_name, cast_uchar "TBODY", 5)) || (!casecmp(t_name, cast_uchar "TFOOT", 5)))) {
 		if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 		if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 		group = 2;
 	}
-	if (t_namelen != 2 || (casecmp(t_name, "TD", 2) && casecmp(t_name, "TH", 2))) goto see;
+	if (t_namelen != 2 || (casecmp(t_name, cast_uchar "TD", 2) && casecmp(t_name, cast_uchar "TH", 2))) goto see;
 	if (c_span) new_columns(t, c_span, c_width, c_al, c_val, 1);
 	if (lbhp) (*bad_html)[*bhp-1].e = html, lbhp = NULL;
 	if (p) CELL(t, x, y)->end = html, p = 0;
@@ -536,7 +544,7 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 	if (upcase(t_name[1]) == 'H') {
 		unsigned char *e = en;
 		while (e < eof && WHITECHAR(*e)) e++;
-		if (eof - e > 6 && !casecmp(e, "<TABLE", 6)) goto no_th; /* hack for www.root.cz */
+		if (eof - e > 6 && !casecmp(e, cast_uchar "<TABLE", 6)) goto no_th; /* hack for www.root.cz */
 		cell->b = 1;
 		cell->align = AL_CENTER;
 		no_th:;
@@ -551,12 +559,23 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 	get_align(t_attr, &cell->align);
 	get_valign(t_attr, &cell->valign);
 	get_bgcolor(t_attr, &cell->bgcolor);
+	if ((a = get_attr_val(t_attr, cast_uchar "id")))
+		cell->tag = a;
+	if ((a = get_attr_val(t_attr, cast_uchar "class"))) {
+		if (!strncmp(cast_const_char a, "blob-code", 9) ||	/* github hack */
+		    !strcmp(cast_const_char a, "changelog") ||
+		    !strcmp(cast_const_char a, "vc_file_line_text") || /* https://gcc.gnu.org/viewcvs/gcc/trunk/gcc/opts.c?view=markup */
+		    0) {
+			cell->align = !par_format.implicit_pre_wrap ? AL_NO : AL_NO_BREAKABLE;
+		}
+		mem_free(a);
+	}
 #ifdef G
-	sprintf(cell->bgcolor_str, "#%02x%02x%02x", cell->bgcolor.r & 0xff, cell->bgcolor.g & 0xff, cell->bgcolor.b & 0xff);
+	sprintf(cast_char cell->bgcolor_str, "#%02x%02x%02x", cell->bgcolor.r & 0xff, cell->bgcolor.g & 0xff, cell->bgcolor.b & 0xff);
 #endif
-	if ((csp = get_num(t_attr, "colspan")) == -1) csp = 1;
+	if ((csp = get_num(t_attr, cast_uchar "colspan")) == -1) csp = 1;
 	if (!csp) csp = -1;
-	if ((rsp = get_num(t_attr, "rowspan")) == -1) rsp = 1;
+	if ((rsp = get_num(t_attr, cast_uchar "rowspan")) == -1) rsp = 1;
 	if (!rsp) rsp = -1;
 	if (csp >= 0 && rsp >= 0 && csp * rsp > 100000) {
 		if (csp > 10) csp = -1;
@@ -626,24 +645,22 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 	return t;
 }
 
-static void get_cell_width(char *start, char *end, int cellpd, int w, int a, int *min, int *max, int n_link, int *n_links, unsigned char *bgc)
+static void get_cell_width(struct table *t, struct table_cell *c, int w, int a, int *min, int *max, int *n_links)
 {
-	struct part *p;
-#ifdef G
-	struct g_part *gp;
-#endif
 	if (min) *min = -1;
 	if (max) *max = -1;
-	if (n_links) *n_links = n_link;
+	if (n_links) *n_links = c->link_num;
 	if (!F) {
-		if (!(p = format_html_part(start, end, AL_LEFT, cellpd, w, NULL, !!a, !!a, NULL, n_link))) return;
+		struct part *p;
+		if (!(p = format_html_part(c->start, c->end, c->align == AL_NO || c->align == AL_NO_BREAKABLE ? c->align : AL_LEFT, t->cellpd, w, NULL, !!a, !!a, NULL, c->link_num))) return;
 		if (min) *min = p->x;
 		if (max) *max = p->xmax;
 		if (n_links) *n_links = p->link_num;
 		mem_free(p);
 #ifdef G
 	} else {
-		if (!(gp = g_format_html_part(start, end, AL_LEFT, 0, w, NULL, n_link, NULL, bgc, NULL))) return;
+		struct g_part *gp;
+		if (!(gp = g_format_html_part(c->start, c->end, c->align == AL_NO || c->align == AL_NO_BREAKABLE ? c->align : AL_LEFT, 0, w, NULL, c->link_num, NULL, c->bgcolor_str, NULL))) return;
 		if (min) *min = gp->x;
 		if (max) *max = gp->xmax;
 		if (n_links) *n_links = gp->link_num;
@@ -654,24 +671,12 @@ static void get_cell_width(char *start, char *end, int cellpd, int w, int a, int
 	/*if (min && max && *min > *max) internal("get_cell_width: %d > %d", *min, *max);*/
 }
 
-static inline void check_cell_widths(struct table *t)
-{
-	int i, j;
-	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
-		int min, max;
-		struct table_cell *c = CELL(t, i, j);
-		if (!c->start) continue;
-		get_cell_width(c->start, c->end, t->cellpd, 0, 0, &min, &max, c->link_num, NULL, gf_val(NULL, c->bgcolor_str));
-		/*if (min != c->min_width || max < c->max_width) internal("check_cell_widths failed");*/
-	}
-}
-
 #define g_c_w(cc)							\
 do {									\
 		struct table_cell *c = cc;				\
 		if (!c->start) continue;				\
 		c->link_num = nl;					\
-		get_cell_width(c->start, c->end, t->cellpd, 0, 0, &c->min_width, &c->max_width, nl, &nl, gf_val(NULL, c->bgcolor_str));\
+		get_cell_width(t, c, 0, 0, &c->min_width, &c->max_width, &nl);\
 } while (0)
 
 static void get_cell_widths(struct table *t)
@@ -688,7 +693,7 @@ static void get_cell_widths(struct table *t)
 static void dst_width(int *p, int n, int w, int *lim)
 {
 	int i, s = 0, d, r;
-	for (i = 0; i < n; i++) s += p[i];
+	for (i = 0; i < n; i++) s = safe_add(s, p[i]);
 	if (s >= w) return;
 	if (!n) return;
 	again:
@@ -696,8 +701,8 @@ static void dst_width(int *p, int n, int w, int *lim)
 	r = (w - s) % n;
 	w = 0;
 	for (i = 0; i < n; i++) {
-		p[i] += d + (i < r);
-		if (lim && p[i] > lim[i]) w += p[i] - lim[i], p[i] = lim[i];
+		p[i] = safe_add(p[i], d + (i < r));
+		if (lim && p[i] > lim[i]) w = safe_add(w, p[i] - lim[i]), p[i] = lim[i];
 	}
 	if (w) {
 		/*if (!lim) internal("bug in dst_width");*/
@@ -745,12 +750,12 @@ static int g_get_vline_pad(struct table *t, int col, int *plpos, int *plsize)
 	NO_TXT;
 	if (!col || col == t->x) {
 		border = (!col && t->frame & F_LHS) || (col == t->x && t->frame & F_RHS) ? t->border : 0;
-		pad = border + t->cellsp + t->cellpd;
+		pad = safe_add(safe_add(border, t->cellsp), t->cellpd);
 		if (!col) lpos = 0, lsize = border + t->cellsp;
 		else lpos = pad - border - t->cellsp, lsize = border + t->cellsp;
 	} else {
 		border = t->rules == R_COLS || t->rules == R_ALL || (t->rules == R_GROUPS && col < t->c && t->cols[col].group) ? t->border : 0;
-		pad = 2 * t->cellpd + t->cellsp;
+		pad = safe_add(safe_add(t->cellpd, t->cellpd), t->cellsp);
 		lpos = t->cellpd;
 		lsize = t->cellsp;
 	}
@@ -772,7 +777,7 @@ static int g_get_hline_pad(struct table *t, int row, int *plpos, int *plsize)
 	NO_TXT;
 	if (!row || row == t->y) {
 		border = (!row && t->frame & F_ABOVE) || (row == t->y && t->frame & F_BELOW) ? t->border : 0;
-		pad = border + t->cellsp + t->cellpd;
+		pad = safe_add(safe_add(border, t->cellsp), t->cellpd);
 		if (!row) lpos = 0, lsize = border + t->cellsp;
 		else lpos = pad - border - t->cellsp, lsize = border + t->cellsp;
 	} else {
@@ -784,7 +789,7 @@ static int g_get_hline_pad(struct table *t, int row, int *plpos, int *plsize)
 				break;
 			}
 		}
-		pad = 2 * t->cellpd + t->cellsp;
+		pad = safe_add(safe_add(t->cellpd, t->cellpd), t->cellsp);
 		lpos = t->cellpd;
 		lsize = t->cellsp;
 	}
@@ -799,7 +804,7 @@ static int g_get_hline_pad(struct table *t, int row, int *plpos, int *plsize)
 	return pad;
 }
 #endif
-	
+
 static int get_column_widths(struct table *t)
 {
 	int i, j, s, ns;
@@ -825,9 +830,15 @@ static int get_column_widths(struct table *t)
 				/*int pp = t->max_c[i];*/
 				int m = 0;
 				for (k = 1; k < s; k++) {
-					if (!F) p += get_vline_width(t, i + k) >= 0;
+					if (!F) {
+						if (get_vline_width(t, i + k) >= 0)
+							p = safe_add(p, 1);
+					}
 #ifdef G
-					else p += g_get_vline_pad(t, i + k, NULL, NULL);
+					else {
+						int qw = g_get_vline_pad(t, i + k, NULL, NULL);
+						p = safe_add(p, qw);
+					}
 #endif
 				}
 				dst_width(t->min_c + i, s, c->min_width - p, t->max_c + i);
@@ -850,20 +861,20 @@ static void get_table_width(struct table *t)
 			vl = g_get_vline_pad(t, i, NULL, NULL);
 		} else vl = 0;
 #endif
-		min += vl, max += vl;
-		min += t->min_c[i];
-		if (t->xcols[i] > t->max_c[i]) max += t->xcols[i];
-		max += t->max_c[i];
+		min = safe_add(min, vl), max = safe_add(max, vl);
+		min = safe_add(min, t->min_c[i]);
+		if (t->xcols[i] > t->max_c[i]) max = safe_add(max, t->xcols[i]);
+		max = safe_add(max, t->max_c[i]);
 	}
 	if (!F) {
 		vl = (!!(t->frame & F_LHS) + !!(t->frame & F_RHS)) * !!t->border;
-		min += vl, max += vl;
+		min = safe_add(min, vl), max = safe_add(max, vl);
 #ifdef G
 	} else {
 		vl = g_get_vline_pad(t, 0, NULL, NULL);
-		min += vl, max += vl;
+		min = safe_add(min, vl), max = safe_add(max, vl);
 		vl = g_get_vline_pad(t, t->x, NULL, NULL);
-		min += vl, max += vl;
+		min = safe_add(min, vl), max = safe_add(max, vl);
 #endif
 	}
 	t->min_t = min;
@@ -876,7 +887,7 @@ static void distribute_widths(struct table *t, int width)
 	int i;
 	int d = width - t->min_t;
 	int om = 0;
-	char *u;
+	unsigned char *u;
 	int *w, *mx;
 	int mmax_c = 0;
 	t->rw = 0;
@@ -918,7 +929,7 @@ static void distribute_widths(struct table *t, int width)
 				case 3:
 					if (t->w_c[i] < t->max_c[i] && (om == 3 || t->xcols[i] == W_AUTO)) {
 						mx[i] = t->max_c[i] - t->w_c[i];
-						if (mmax_c) w[i] = gf_val(5, 5 * HTML_CHAR_WIDTH) + t->max_c[i] * 10 / mmax_c;
+						if (mmax_c) w[i] = safe_add(gf_val(5, 5 * HTML_CHAR_WIDTH), t->max_c[i] * 10 / mmax_c);
 						else w[i] = 1;
 					}
 					break;
@@ -938,7 +949,7 @@ static void distribute_widths(struct table *t, int width)
 					/*internal("could not expand table");*/
 					goto end2;
 			}
-			p += w[i];
+			p = safe_add(p, w[i]);
 		}
 		if (!p) {
 			om++;
@@ -959,7 +970,7 @@ static void distribute_widths(struct table *t, int width)
 		if (mii != -1) {
 			int q = t->w_c[mii];
 			if (u) u[mii] = 1;
-			t->w_c[mii] += mss;
+			t->w_c[mii] = safe_add(t->w_c[mii], mss);
 			d -= t->w_c[mii] - q;
 			while (d < 0) t->w_c[mii]--, d++;
 			if (t->w_c[mii] < q) {
@@ -989,12 +1000,12 @@ static void check_table_widths(struct table *t)
 		struct table_cell *c = CELL(t, i, j);
 		int k, p = 0;
 		if (!c->start) continue;
-		for (k = 1; k < c->colspan; k++) p += get_vline_width(t, i + k) >= 0;
-		for (k = 0; k < c->colspan; k++) p += t->w_c[i + k];
-		get_cell_width(c->start, c->end, t->cellpd, p, 1, &c->x_width, NULL, c->link_num, NULL, NULL);
+		for (k = 1; k < c->colspan; k++) if (get_vline_width(t, i + k) >= 0) p = safe_add(p, 1);
+		for (k = 0; k < c->colspan; k++) p = safe_add(p, t->w_c[i + k]);
+		get_cell_width(t, c, p, 1, &c->x_width, NULL, NULL);
 		if (c->x_width > p) {
 			/*int min, max;
-			get_cell_width(c->start, c->end, t->cellpd, 0, 0, &min, &max, c->link_num, NULL, NULL);
+			get_cell_width(t, c, 0, 0, &min, &max, NULL);
 			internal("cell is now wider (%d > %d) min = %d, max = %d, now_min = %d, now_max = %d", c->x_width, p, t->min_c[i], t->max_c[i], min, max);*/
 			/* sbohem, internale. chytl jsi mi spoustu chyb v tabulkovaci, ale ted je proste cas jit ... ;-( */
 			c->x_width = p;
@@ -1013,14 +1024,14 @@ static void check_table_widths(struct table *t)
 			}
 			if (c->colspan == s) {
 				int k, p = 0;
-				for (k = 1; k < s; k++) p += get_vline_width(t, i + k) >= 0;
+				for (k = 1; k < s; k++) if (get_vline_width(t, i + k) >= 0) p = safe_add(p, 1);
 				dst_width(w + i, s, c->x_width - p, t->max_c + i);
 				/*for (k = i; k < i + s; k++) if (w[k] > t->w_c[k]) {
 					int l;
 					int c;
 					ag:
 					c = 0;
-					for (l = i; l < i + s; l++) if (w[l] < t->w_c[k]) w[l]++, w[k]--, c = 1;
+					for (l = i; l < i + s; l++) if (w[l] < t->w_c[k]) w[l] = safe_add(w[l], 1), w[k]--, c = 1;
 					if (w[k] > t->w_c[k]) {
 						if (!c) internal("can't shrink cell");
 						else goto ag;
@@ -1032,7 +1043,7 @@ static void check_table_widths(struct table *t)
 
 	s = 0; ns = 0;
 	for (i = 0; i < t->x; i++) {
-		s += t->w_c[i], ns += w[i];
+		s = safe_add(s, t->w_c[i]), ns = safe_add(ns, w[i]);
 		/*if (w[i] > t->w_c[i]) {
 			int k;
 			for (k = 0; k < t->x; k++) debug("%d, %d", t->w_c[k], w[k]);
@@ -1051,7 +1062,7 @@ static void check_table_widths(struct table *t)
 	}
 	/*if (table_level == 1) debug("%d %d", mi, s - ns);*/
 	if (m != -1) {
-		w[mi] += s - ns;
+		w[mi] = safe_add(w[mi], s - ns);
 		if (w[mi] <= t->max_c[mi]) {
 			mem_free(t->w_c);
 			t->w_c = w;
@@ -1079,11 +1090,17 @@ static void get_table_heights(struct table *t)
 			fprintf(stderr, "i==%d, w_c[i]==%d, min_c[i]==%d, max_c[i]==%d\n", i, t->w_c[i], t->min_c[i], t->max_c[i]);
 			*/
 			for (sp = 0; sp < cell->colspan; sp++) {
-				xw += t->w_c[i + sp];
+				xw = safe_add(xw, t->w_c[i + sp]);
 				if (sp < cell->colspan - 1) {
-					if (!F) xw += get_vline_width(t, i + sp + 1) >= 0;
+					if (!F) {
+						if (get_vline_width(t, i + sp + 1) >= 0)
+							xw = safe_add(xw, 1);
+					}
 #ifdef G
-					else xw += g_get_vline_pad(t, i + sp + 1, NULL, NULL);
+					else {
+						int qw = g_get_vline_pad(t, i + sp + 1, NULL, NULL);
+						xw = safe_add(xw, qw);
+					}
 #endif
 				}
 			}
@@ -1116,9 +1133,15 @@ static void get_table_heights(struct table *t)
 				if (cell->rowspan == s) {
 					int k, p = 0;
 					for (k = 1; k < s; k++) {
-						if (!F) p += get_hline_width(t, j + k) >= 0;
+						if (!F) {
+							if (get_hline_width(t, j + k) >= 0)
+								p = safe_add(p, 1);
+						}
 #ifdef G
-						else p += g_get_hline_pad(t, j + k, NULL, NULL);
+						else {
+							int qw = g_get_hline_pad(t, j + k, NULL, NULL);
+							p = safe_add(p, qw);
+						}
 #endif
 					}
 					dst_width(t->r_heights + j, s, cell->height - p, NULL);
@@ -1129,15 +1152,16 @@ static void get_table_heights(struct table *t)
 	if (!F) {
 		t->rh = (!!(t->frame & F_ABOVE) + !!(t->frame & F_BELOW)) * !!t->border;
 		for (j = 0; j < t->y; j++) {
-			t->rh += t->r_heights[j];
-			if (j) t->rh += get_hline_width(t, j) >= 0;
+			t->rh = safe_add(t->rh, t->r_heights[j]);
+			if (j && get_hline_width(t, j) >= 0) t->rh = safe_add(t->rh, 1);
 		}
 #ifdef G
 	} else {
 		t->rh = 0;
 		for (j = 0; j <= t->y; j++) {
-			t->rh += g_get_hline_pad(t, j, NULL, NULL);
-			if (j < t->y) t->rh += t->r_heights[j];
+			int qw = g_get_hline_pad(t, j, NULL, NULL);
+			t->rh = safe_add(t->rh, qw);
+			if (j < t->y) t->rh = safe_add(t->rh, t->r_heights[j]);
 		}
 #endif
 	}
@@ -1147,9 +1171,9 @@ static void display_complicated_table(struct table *t, int x, int y, int *yy)
 {
 	int i, j;
 	struct f_data *f = t->p->data;
-	int yp, xp = x + ((t->frame & F_LHS) && t->border);
+	int yp, xp = safe_add(x, (t->frame & F_LHS) && t->border);
 	for (i = 0; i < t->x; i++) {
-		yp = y + ((t->frame & F_ABOVE) && t->border);
+		yp = safe_add(y, (t->frame & F_ABOVE) && t->border);
 		for (j = 0; j < t->y; j++) {
 			struct table_cell *cell = CELL(t, i, j);
 			if (cell->start) {
@@ -1157,26 +1181,35 @@ static void display_complicated_table(struct table *t, int x, int y, int *yy)
 				struct part *p = NULL;
 				int xw = 0, yw = 0, s;
 				for (s = 0; s < cell->colspan; s++) {
-					xw += t->w_c[i + s];
-					if (s < cell->colspan - 1) xw += get_vline_width(t, i + s + 1) >= 0;
+					xw = safe_add(xw, t->w_c[i + s]);
+					if (s < cell->colspan - 1) {
+						if (get_vline_width(t, i + s + 1) >= 0)
+							xw = safe_add(xw, 1);
+					}
 				}
 				for (s = 0; s < cell->rowspan; s++) {
 					yw += t->r_heights[j + s];
-					if (s < cell->rowspan - 1) yw += get_hline_width(t, j + s + 1) >= 0;
+					if (s < cell->rowspan - 1) {
+						if (get_hline_width(t, j + s + 1) >= 0)
+							yw = safe_add(yw, 1);
+					}
 				}
 				html_stack_dup();
 				html_top.dontkill = 1;
-				if (cell->b) format.attr |= AT_BOLD;
-				memcpy(&format.bg, &cell->bgcolor, sizeof(struct rgb));
+				if (cell->b) format_.attr |= AT_BOLD;
+				memcpy(&format_.bg, &cell->bgcolor, sizeof(struct rgb));
 				memcpy(&par_format.bgcolor, &cell->bgcolor, sizeof(struct rgb));
-				p = format_html_part(cell->start, cell->end, cell->align, t->cellpd, xw, f, t->p->xp + xp, t->p->yp + yp + (cell->valign != VAL_MIDDLE && cell->valign != VAL_BOTTOM ? 0 : (yw - cell->height) / (cell->valign == VAL_MIDDLE ? 2 : 1)), NULL, cell->link_num);
+				if (cell->tag) {
+					if (f) html_tag(f, cell->tag, safe_add(t->p->xp, xp), safe_add(t->p->yp, yp));
+				}
+				p = format_html_part(cell->start, cell->end, cell->align, t->cellpd, xw, f, safe_add(t->p->xp, xp), safe_add(safe_add(t->p->yp, yp), cell->valign != VAL_MIDDLE && cell->valign != VAL_BOTTOM ? 0 : (yw - cell->height) / (cell->valign == VAL_MIDDLE ? 2 : 1)), NULL, cell->link_num);
 				cell->xpos = xp;
 				cell->ypos = yp;
 				cell->xw = xw;
 				cell->yw = yw;
 				for (yt = 0; yt < p->y; yt++) {
-					xxpand_lines(t->p, yp + yt);
-					xxpand_line(t->p, yp + yt, xp + t->w_c[i]);
+					xxpand_lines(t->p, safe_add(yp, yt));
+					xxpand_line(t->p, yp + yt, safe_add(xp, t->w_c[i]));
 				}
 				kill_html_stack_item(&html_top);
 				mem_free(p);
@@ -1184,46 +1217,51 @@ static void display_complicated_table(struct table *t, int x, int y, int *yy)
 			cell->xpos = xp;
 			cell->ypos = yp;
 			cell->xw = t->w_c[i];
-			yp += t->r_heights[j];
-			if (j < t->y - 1) yp += (get_hline_width(t, j + 1) >= 0);
+			yp = safe_add(yp, t->r_heights[j]);
+			if (j < t->y - 1) if (get_hline_width(t, j + 1) >= 0) yp = safe_add(yp, 1);
 		}
-		if (i < t->x - 1) xp += t->w_c[i] + (get_vline_width(t, i + 1) >= 0);
+		if (i < t->x - 1) {
+			if (get_vline_width(t, i + 1) >= 0)
+				xp = safe_add(xp, 1);
+			xp = safe_add(xp, t->w_c[i]);
+		}
 	}
 	yp = y;
 	for (j = 0; j < t->y; j++) {
-		yp += t->r_heights[j];
-		if (j < t->y - 1) yp += (get_hline_width(t, j + 1) >= 0);
+		yp = safe_add(yp, t->r_heights[j]);
+		if (j < t->y - 1) if (get_hline_width(t, j + 1) >= 0) yp = safe_add(yp, 1);
 	}
-	*yy = yp + (!!(t->frame & F_ABOVE) + !!(t->frame & F_BELOW)) * !!t->border;
+	*yy = safe_add(yp, (!!(t->frame & F_ABOVE) + !!(t->frame & F_BELOW)) * !!t->border);
 }
 
-/* !!! FIXME: background */
+static unsigned char AF;
+
 #define draw_frame_point(xx, yy, ii, jj)	\
-if (H_LINE_X((ii-1), (jj)) >= 0 || H_LINE_X((ii), (jj)) >= 0 || V_LINE_X((ii), (jj-1)) >= 0 || V_LINE_X((ii), (jj)) >= 0) xset_hchar(t->p, (xx), (yy), frame_table[V_LINE((ii),(jj)-1)+3*H_LINE((ii),(jj))+9*H_LINE((ii)-1,(jj))+27*V_LINE((ii),(jj))], ATTR_FRAME)
+if (H_LINE_X((ii-1), (jj)) >= 0 || H_LINE_X((ii), (jj)) >= 0 || V_LINE_X((ii), (jj-1)) >= 0 || V_LINE_X((ii), (jj)) >= 0) xset_hchar(t->p, (xx), (yy), frame_table[V_LINE((ii),(jj)-1)+3*H_LINE((ii),(jj))+9*H_LINE((ii)-1,(jj))+27*V_LINE((ii),(jj))], AF)
 
 #define draw_frame_hline(xx, yy, ll, ii, jj)	\
-if (H_LINE_X((ii), (jj)) >= 0) xset_hchars(t->p, (xx), (yy), (ll), hline_table[H_LINE((ii), (jj))], ATTR_FRAME)
+if (H_LINE_X((ii), (jj)) >= 0) xset_hchars(t->p, (xx), (yy), (ll), hline_table[H_LINE((ii), (jj))], AF)
 
 #define draw_frame_vline(xx, yy, ll, ii, jj)	\
 {						\
 	int qq;					\
-	if (V_LINE_X((ii), (jj)) >= 0) for (qq = 0; qq < (ll); qq++) xset_hchar(t->p, (xx), (yy) + qq, vline_table[V_LINE((ii), (jj))], ATTR_FRAME); }
+	if (V_LINE_X((ii), (jj)) >= 0) for (qq = 0; qq < (ll); qq++) xset_hchar(t->p, (xx), safe_add((yy), qq), vline_table[V_LINE((ii), (jj))], AF); }
 
 #ifndef DEBUG
 #define H_LINE_X(xx, yy) fh[(xx) + 1 + (t->x + 2) * (yy)]
 #define V_LINE_X(xx, yy) fv[(yy) + 1 + (t->y + 2) * (xx)]
 #else
-#define H_LINE_X(xx, yy) (*(xx < -1 || xx > t->x + 1 || yy < 0 || yy > t->y ? (signed char *)NULL : &fh[(xx) + 1 + (t->x + 2) * (yy)]))
-#define V_LINE_X(xx, yy) (*(xx < 0 || xx > t->x || yy < -1 || yy > t->y + 1 ? (signed char *)NULL : &fv[(yy) + 1 + (t->y + 2) * (xx)]))
+#define H_LINE_X(xx, yy) (*((xx) < -1 || (xx) > t->x + 1 || (yy) < 0 || (yy) > t->y ? (short *)NULL : &fh[(xx) + 1 + (t->x + 2) * (yy)]))
+#define V_LINE_X(xx, yy) (*((xx) < 0 || (xx) > t->x || (yy) < -1 || (yy) > t->y + 1 ? (short *)NULL : &fv[(yy) + 1 + (t->y + 2) * (xx)]))
 #endif
 #define H_LINE(xx, yy) (H_LINE_X((xx), (yy)) < 0 ? 0 : H_LINE_X((xx), (yy)))
 #define V_LINE(xx, yy) (V_LINE_X((xx), (yy)) < 0 ? 0 : V_LINE_X((xx), (yy)))
 
-static void get_table_frame(struct table *t, signed char *fv, signed char *fh)
+static void get_table_frame(struct table *t, short *fv, short *fh)
 {
 	int i, j;
-	memset(fh, -1, (t->x + 2) * (t->y + 1));
-	memset(fv, -1, (t->x + 1) * (t->y + 2));
+	memset(fh, -1, (t->x + 2) * (t->y + 1) * sizeof(short));
+	memset(fv, -1, (t->x + 1) * (t->y + 2) * sizeof(short));
 	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
 		int x, y;
 		int xsp, ysp;
@@ -1263,15 +1301,15 @@ static void get_table_frame(struct table *t, signed char *fv, signed char *fh)
 
 static void display_table_frames(struct table *t, int x, int y)
 {
-	signed char *fh, *fv;
+	short *fh, *fv;
 	int i, j;
 	int cx, cy;
 	if ((unsigned)t->x > MAXINT) overalloc();
 	if ((unsigned)t->y > MAXINT) overalloc();
 	if (((unsigned)t->x + 2) * ((unsigned)t->y + 2) / ((unsigned)t->x + 2) != ((unsigned)t->y + 2)) overalloc();
 	if (((unsigned)t->x + 2) * ((unsigned)t->y + 2) > MAXINT) overalloc();
-	fh = mem_alloc((t->x + 2) * (t->y + 1));
-	fv = mem_alloc((t->x + 1) * (t->y + 2));
+	fh = mem_alloc((t->x + 2) * (t->y + 1) * sizeof(short));
+	fv = mem_alloc((t->x + 1) * (t->y + 2) * sizeof(short));
 	get_table_frame(t, fv, fh);
 
 	cy = y;
@@ -1284,29 +1322,29 @@ static void display_table_frames(struct table *t, int x, int y)
 				else w = t->border && (t->frame & F_LHS) ? t->border : -1;
 				if (w >= 0) {
 					draw_frame_point(cx, cy, i, j);
-					if (j < t->y) draw_frame_vline(cx, cy + 1, t->r_heights[j], i, j);
-					cx++;
+					if (j < t->y) draw_frame_vline(cx, safe_add(cy, 1), t->r_heights[j], i, j);
+					cx = safe_add(cx, 1);
 				}
 				w = t->w_c[i];
 				draw_frame_hline(cx, cy, w, i, j);
-				cx += w;
+				cx = safe_add(cx, w);
 			}
 			if (t->border && (t->frame & F_RHS)) {
 				draw_frame_point(cx, cy, i, j);
-				if (j < t->y) draw_frame_vline(cx, cy + 1, t->r_heights[j], i, j);
-				cx++;
+				if (j < t->y) draw_frame_vline(cx, safe_add(cy, 1), t->r_heights[j], i, j);
+				cx = safe_add(cx, 1);
 			}
-			cy++;
+			cy = safe_add(cy, 1);
 		} else if (j < t->y) {
 			for (i = 0; i <= t->x; i++) {
 				if ((i > 0 && i < t->x && get_vline_width(t, i) >= 0) || (i == 0 && t->border && (t->frame & F_LHS)) || (i == t->x && t->border && (t->frame & F_RHS))) {
 					draw_frame_vline(cx, cy, t->r_heights[j], i, j);
-					cx++;
+					cx = safe_add(cx, 1);
 				}
-				if (i < t->x) cx += t->w_c[i];
+				if (i < t->x) cx = safe_add(cx, t->w_c[i]);
 			}
 		}
-		if (j < t->y) cy += t->r_heights[j];
+		if (j < t->y) cy = safe_add(cy, t->r_heights[j]);
 		/*for (cyy = cy1; cyy < cy; cyy++) xxpand_line(t->p, cyy, cx - 1);*/
 	}
 	mem_free(fh);
@@ -1314,7 +1352,7 @@ static void display_table_frames(struct table *t, int x, int y)
 }
 
 #ifdef G
-void process_g_table(struct g_part *gp, struct table *t);
+static void process_g_table(struct g_part *gp, struct table *t);
 #endif
 
 void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, unsigned char **end, void *f)
@@ -1327,22 +1365,31 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	int frame, rules, width, wf;
 	struct rgb bgcolor;
 	struct table *t;
-	char *al;
+	unsigned char *al;
 	int cye;
 	int x;
 	int i;
-	/*int llm = last_link_to_move;*/
 	struct s_e *bad_html = NULL;
 	int bad_html_n;
 	struct node *n, *nn;
 	int cpd_pass, cpd_width, cpd_last;
+	unsigned char AF_SAVE = AF;
 	table_level++;
 	memcpy(&bgcolor, &par_format.bgcolor, sizeof(struct rgb));
 	get_bgcolor(attr, &bgcolor);
-	if ((border = get_num(attr, "border")) == -1) border = has_attr(attr, "border") || has_attr(attr, "rules") || has_attr(attr, "frame");
+	if (!F) {
+		int bg = find_nearest_color(&bgcolor, 8);
+		int fg = find_nearest_color(&d_opt->default_fg, 16);
+		/*fg = fg_color(fg, bg);*/
+		AF = ATTR_FRAME | get_attribute(fg, bg);
+	}
+	html_stack_dup();
+	html_top.dontkill = 1;
+	par_format.align = AL_LEFT;
+	if ((border = get_num(attr, cast_uchar "border")) == -1) border = has_attr(attr, cast_uchar "border") || has_attr(attr, cast_uchar "rules") || has_attr(attr, cast_uchar "frame");
 	/*if (!border) border = 1;*/
-	if ((cellsp = get_num(attr, "cellspacing")) == -1) cellsp = gf_val(1, 2);
-	if ((cellpd = get_num(attr, "cellpadding")) == -1) {
+	if ((cellsp = get_num(attr, cast_uchar "cellspacing")) == -1) cellsp = gf_val(1, 2);
+	if ((cellpd = get_num(attr, cast_uchar "cellpadding")) == -1) {
 		vcellpd = gf_val(0, 1);
 		cellpd = gf_val(!!border, 1);
 	} else {
@@ -1357,57 +1404,67 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	do_not_optimize_here(&cellsp);
 	if (!F && border > 2) border = 2;
 	if (!F && cellsp > 2) cellsp = 2;
+#ifdef G
 	if (F && !cellsp && border) cellsp = 1;
+#endif
 	align = par_format.align;
-	if (align == AL_NO || align == AL_BLOCK) align = AL_LEFT;
-	if ((al = get_attr_val(attr, "align"))) {
-		if (!strcasecmp(al, "left")) align = AL_LEFT;
-		if (!strcasecmp(al, "center")) align = AL_CENTER;
-		if (!strcasecmp(al, "right")) align = AL_RIGHT;
+	if (align == AL_NO || align == AL_NO_BREAKABLE || align == AL_BLOCK) align = AL_LEFT;
+	if ((al = get_attr_val(attr, cast_uchar "summary"))) {
+		if (!strcmp(cast_const_char al, "diff")) {
+			mem_free(al);
+			if ((al = get_attr_val(attr, cast_uchar "class"))) {
+				if (!strcmp(cast_const_char al, "diff")) {
+					format_.attr |= AT_FIXED;
+					par_format.align = AL_NO;
+				}
+				mem_free(al);
+			}
+		} else {
+			mem_free(al);
+		}
+	}
+	if ((al = get_attr_val(attr, cast_uchar "align"))) {
+		if (!strcasecmp(cast_const_char al, "left")) align = AL_LEFT;
+		if (!strcasecmp(cast_const_char al, "center")) align = AL_CENTER;
+		if (!strcasecmp(cast_const_char al, "right")) align = AL_RIGHT;
 		mem_free(al);
 	}
 	frame = F_BOX;
-	if ((al = get_attr_val(attr, "frame"))) {
-		if (!strcasecmp(al, "void")) frame = F_VOID;
-		if (!strcasecmp(al, "above")) frame = F_ABOVE;
-		if (!strcasecmp(al, "below")) frame = F_BELOW;
-		if (!strcasecmp(al, "hsides")) frame = F_HSIDES;
-		if (!strcasecmp(al, "vsides")) frame = F_VSIDES;
-		if (!strcasecmp(al, "lhs")) frame = F_LHS;
-		if (!strcasecmp(al, "rhs")) frame = F_RHS;
-		if (!strcasecmp(al, "box")) frame = F_BOX;
-		if (!strcasecmp(al, "border")) frame = F_BOX;
+	if ((al = get_attr_val(attr, cast_uchar "frame"))) {
+		if (!strcasecmp(cast_const_char al, "void")) frame = F_VOID;
+		if (!strcasecmp(cast_const_char al, "above")) frame = F_ABOVE;
+		if (!strcasecmp(cast_const_char al, "below")) frame = F_BELOW;
+		if (!strcasecmp(cast_const_char al, "hsides")) frame = F_HSIDES;
+		if (!strcasecmp(cast_const_char al, "vsides")) frame = F_VSIDES;
+		if (!strcasecmp(cast_const_char al, "lhs")) frame = F_LHS;
+		if (!strcasecmp(cast_const_char al, "rhs")) frame = F_RHS;
+		if (!strcasecmp(cast_const_char al, "box")) frame = F_BOX;
+		if (!strcasecmp(cast_const_char al, "border")) frame = F_BOX;
 		mem_free(al);
 	}
 	rules = border ? R_ALL : R_NONE;
-	if ((al = get_attr_val(attr, "rules"))) {
-		if (!strcasecmp(al, "none")) rules = R_NONE;
-		if (!strcasecmp(al, "groups")) rules = R_GROUPS;
-		if (!strcasecmp(al, "rows")) rules = R_ROWS;
-		if (!strcasecmp(al, "cols")) rules = R_COLS;
-		if (!strcasecmp(al, "all")) rules = R_ALL;
+	if ((al = get_attr_val(attr, cast_uchar "rules"))) {
+		if (!strcasecmp(cast_const_char al, "none")) rules = R_NONE;
+		if (!strcasecmp(cast_const_char al, "groups")) rules = R_GROUPS;
+		if (!strcasecmp(cast_const_char al, "rows")) rules = R_ROWS;
+		if (!strcasecmp(cast_const_char al, "cols")) rules = R_COLS;
+		if (!strcasecmp(cast_const_char al, "all")) rules = R_ALL;
 		mem_free(al);
 	}
 	if (!border) frame = F_VOID;
 	wf = 0;
-	if ((width = get_width(attr, "width", gf_val(p->data || p->xp, !!gp->data))) == -1) {
-		width = par_format.width - (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
+	if ((width = get_width(attr, cast_uchar "width", gf_val(p->data || p->xp, !!gp->data))) == -1) {
+		width = par_format.width - safe_add(par_format.leftmargin, par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
 		if (width < 0) width = 0;
 		wf = 1;
 	}
-	if (!(t = parse_table(html, eof, end, &bgcolor, gf_val(p->data || p->xp, !!gp->data), &bad_html, &bad_html_n))) {
-		if (bad_html) mem_free(bad_html);
-		goto ret0;
-	}
+	t = parse_table(html, eof, end, &bgcolor, gf_val(p->data || p->xp, !!gp->data), &bad_html, &bad_html_n);
 	for (i = 0; i < bad_html_n; i++) {
 		while (bad_html[i].s < bad_html[i].e && WHITECHAR(*bad_html[i].s)) bad_html[i].s++;
 		while (bad_html[i].s < bad_html[i].e && WHITECHAR(bad_html[i].e[-1])) bad_html[i].e--;
 		if (bad_html[i].s < bad_html[i].e) parse_html(bad_html[i].s, bad_html[i].e, put_chars_f, line_break_f, special_f, gf_val((void *)p, (void *)gp), NULL);
 	}
 	mem_free(bad_html);
-	html_stack_dup();
-	html_top.dontkill = 1;
-	par_format.align = AL_LEFT;
 #ifdef G
 	if (F) {
 		t->gp = gp;
@@ -1416,7 +1473,7 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	{
 		t->p = p;
 	}
-	t->bordercolor = get_attr_val(attr, "bordercolor");
+	t->bordercolor = get_attr_val(attr, cast_uchar "bordercolor");
 	t->align = align;
 	t->border = border;
 	t->cellpd = cellpd;
@@ -1436,8 +1493,8 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	if (gf_val(!p->data && !p->xp, !gp->data)) {
 		if (!wf && t->max_t > width) t->max_t = width;
 		if (t->max_t < t->min_t) t->max_t = t->min_t;
-		if (t->max_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN) > gf_val(p->xmax, gp->xmax)) *gf_val(&p->xmax, &gp->xmax) = t->max_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
-		if (t->min_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN) > gf_val(p->x, gp->x)) *gf_val(&p->x, &gp->x) = t->min_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
+		if (safe_add(t->max_t, safe_add(par_format.leftmargin, par_format.rightmargin) * gf_val(1, G_HTML_MARGIN)) > gf_val(p->xmax, gp->xmax)) *gf_val(&p->xmax, &gp->xmax) = t->max_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
+		if (safe_add(t->min_t, safe_add(par_format.leftmargin, par_format.rightmargin) * gf_val(1, G_HTML_MARGIN)) > gf_val(p->x, gp->x)) *gf_val(&p->x, &gp->x) = t->min_t + (par_format.leftmargin + par_format.rightmargin) * gf_val(1, G_HTML_MARGIN);
 		goto ret2;
 	}
 	if (!F && !cpd_pass && t->min_t > width && t->cellpd) {
@@ -1456,11 +1513,11 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	else if (t->max_t < width && wf) distribute_widths(t, t->max_t);
 	else distribute_widths(t, width);
 	if (!F && !p->data && p->xp == 1) {
-		int ww = t->rw + par_format.leftmargin + par_format.rightmargin;
+		int ww = safe_add(t->rw, safe_add(par_format.leftmargin, par_format.rightmargin));
 		if (ww > par_format.width) ww = par_format.width;
 		if (ww < t->rw) ww = t->rw;
 		if (ww > p->x) p->x = ww;
-		p->cy += t->rh;
+		p->cy = safe_add(p->cy, t->rh);
 		goto ret2;
 	}
 #ifdef HTML_TABLE_2ND_PASS
@@ -1477,14 +1534,14 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 #endif
 
 	x = par_format.leftmargin;
-	if (align == AL_CENTER) x = (par_format.width + par_format.leftmargin - par_format.rightmargin - t->rw) / 2;
+	if (align == AL_CENTER) x = (safe_add(par_format.width, par_format.leftmargin) - par_format.rightmargin - t->rw) / 2;
 	if (align == AL_RIGHT) x = par_format.width - par_format.rightmargin - t->rw;
-	if (x + t->rw > par_format.width) x = par_format.width - t->rw;
+	if (safe_add(x, t->rw) > par_format.width) x = par_format.width - t->rw;
 	if (x < 0) x = 0;
 	/*display_table(t, x, p->cy, &cye);*/
 	if (!p->data) {
-		if (t->rw + par_format.leftmargin + par_format.rightmargin > p->x) p->x = t->rw + par_format.leftmargin + par_format.rightmargin;
-		p->cy += t->rh;
+		if (safe_add(t->rw, safe_add(par_format.leftmargin, par_format.rightmargin)) > p->x) p->x = t->rw + par_format.leftmargin + par_format.rightmargin;
+		p->cy = safe_add(p->cy, t->rh);
 		goto ret2;
 	}
 
@@ -1494,7 +1551,7 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	display_table_frames(t, x, p->cy);
 	nn = mem_alloc(sizeof(struct node));
 	nn->x = n->x;
-	nn->y = p->yp + cye;
+	nn->y = safe_add(p->yp, cye);
 	nn->xw = n->xw;
 	add_to_list(p->data->nodes, nn);
 	/*if (p->cy + t->rh != cye) internal("size does not match; 1:%d, 2:%d", p->cy + t->rh, cye);*/
@@ -1508,14 +1565,11 @@ void format_table(unsigned char *attr, unsigned char *html, unsigned char *eof, 
 	if (!F) if (p->cy > p->y) p->y = p->cy;
 	if (t) free_table(t);
 	kill_html_stack_item(&html_top);
-	ret0:
 	table_level--;
 	if (!table_level) {
-		if (!F) free_table_cache();
-#ifdef G
-		else g_free_table_cache();
-#endif
+		free_table_cache();
 	}
+	AF = AF_SAVE;
 }
 
 #ifdef G
@@ -1539,6 +1593,8 @@ static void add_to_rect_sets(struct rect_set ***s, int *n, struct rect *r)
 static void add_to_cell_sets(struct table_cell ****s, int **nn, int *n, struct rect *r, struct table_cell *c)
 {
 	int i, j;
+	if (r->y1 < 0 || r->y2 < 0)
+		internal("add_to_cell_sets: integer overflow: %d, %d", r->y1, r->y2);
 	for (i = r->y1 >> RECT_BOUND_BITS; i <= (r->y2 - 1) >> RECT_BOUND_BITS; i++) {
 		if (i >= *n) {
 			struct table_cell ***ns;
@@ -1569,7 +1625,7 @@ static void table_mouse_event(struct f_data_c *fd, struct g_object_table *o, int
 	int i, j;
 	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
 		struct table_cell *c = CELL(t, i, j);
-		if (c->root) if (g_forward_mouse(fd, (struct g_object *)c->root, x, y, b)) return;
+		if (c->root) if (!g_forward_mouse(fd, (struct g_object *)c->root, x, y, b)) return;
 	}
 }
 
@@ -1593,11 +1649,11 @@ static void draw_rect_sets(struct graphics_device *dev, struct background *bg, s
 
 static void table_draw(struct f_data_c *fd, struct g_object_table *o, int x, int y)
 {
-	static int dgen = 1;
+	static tcount dgen = 0;
+	tcount my_dgen = ++dgen;
 	int i, j;
 	struct table *t = o->t;
 	struct graphics_device *dev = fd->ses->term->dev;
-	dgen++;
 	/*
 	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
 		struct table_cell *c = CELL(t, i, j);*/
@@ -1608,19 +1664,19 @@ static void table_draw(struct f_data_c *fd, struct g_object_table *o, int x, int
 	for (i = (dev->clip.y1 - y) >> RECT_BOUND_BITS; i <= (dev->clip.y2 - y - 1) >> RECT_BOUND_BITS; i++) if (i >= 0 && i < t->nr_cells) for (j = 0; j < t->w_cells[i]; j++) {
 		struct table_cell *c = t->r_cells[i][j];
 		/*fprintf(stderr, "draw: %d %d\n", i, j);*/
-		if (c->root && c->dgen != dgen) {
+		if (c->root && c->dgen != my_dgen) {
 			struct rect clip;
+			c->dgen = my_dgen;
 			memcpy(&clip, &c->rect, sizeof(struct rect));
-			clip.x1 += x;
-			clip.x2 += x;
-			clip.y1 += y;
-			clip.y2 += y;
+			clip.x1 = clip.x1 + x;
+			clip.x2 = clip.x2 + x;
+			clip.y1 = clip.y1 + y;
+			clip.y2 = clip.y2 + y;
 			if (!do_rects_intersect(&clip, &dev->clip)) continue;
 			draw_rect_set(dev, c->root->bg, c->brd, x, y);
-			restrict_clip_area(dev, &clip, x + c->root->x, y + c->root->y, x + c->root->x + c->root->xw/*c->g_width*/, y + c->root->y + c->root->yw);
+			restrict_clip_area(dev, &clip, x + c->root->x, y + c->root->y, x + c->root->x + c->root->xw /*c->g_width*/, y + c->root->y + c->root->yw);
 			c->root->draw(fd, c->root, x + c->root->x, y + c->root->y);
 			drv->set_clip_area(dev, &clip);
-			c->dgen = dgen;
 		}
 	}
 	draw_rect_sets(dev, t->bg, t->r_bg, t->nr_bg, x, y);
@@ -1639,56 +1695,64 @@ static void table_get_list(struct g_object_table *o, void (*fn)(struct g_object 
 	int i, j;
 	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
 		struct table_cell *c = CELL(t, i, j);
-		if (c->root) fn((struct g_object *)o, (struct g_object *)c->root);
+		if (c->tag_object)
+			fn((struct g_object *)o, (struct g_object *)c->tag_object);
+		if (c->root)
+			fn((struct g_object *)o, (struct g_object *)c->root);
 	}
 }
 
 void table_bg(struct text_attrib *ta, unsigned char bgstr[8])
 {
-	if (ta->bg.r + ta->bg.g * 3 + ta->bg.b * 5 > 9 * 128) strcpy(bgstr, "#000000");
+	if (ta->bg.r + ta->bg.g * 3 + ta->bg.b * 5 >= 9 * 128) strcpy(cast_char bgstr, "#000000");
 	else if (ta->fg.r > G_HTML_TABLE_FRAME_COLOR && ta->fg.g > G_HTML_TABLE_FRAME_COLOR && ta->fg.b > G_HTML_TABLE_FRAME_COLOR) {
 		unsigned char max = ta->fg.r;
 		if (ta->fg.g > max) max = ta->fg.g;
 		if (ta->fg.b > max) max = ta->fg.b;
 		max &= 0xff;
-		sprintf(bgstr, "#%02x%02x%02x", max, max, max);
-	} else sprintf(bgstr, "#%02x%02x%02x", G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR);
+		sprintf(cast_char bgstr, "#%02x%02x%02x", max, max, max);
+	} else sprintf(cast_char bgstr, "#%02x%02x%02x", G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR);
 }
 
-void process_g_table(struct g_part *gp, struct table *t)
+static void process_g_table(struct g_part *gp, struct table *t)
 {
 	int i, j;
 	int x, y;
 	struct g_object_table *o;
-	signed char *fv, *fh;
+	short *fv, *fh;
 	unsigned char bgstr[8];
 	struct text_attrib *ta;
 	struct rgb dummy;
 	y = 0;
 	for (j = 0; j < t->y; j++) {
+		int qw = g_get_hline_pad(t, j, NULL, NULL);
 		x = 0;
-		y += g_get_hline_pad(t, j, NULL, NULL);
+		y = safe_add(y, qw);
 		for (i = 0; i < t->x; i++) {
 			struct table_cell *c;
-			x += g_get_vline_pad(t, i, NULL, NULL);
+			int we = g_get_vline_pad(t, i, NULL, NULL);
+			x = safe_add(x, we);
 			c = CELL(t, i, j);
 			if (c->root) {
 				int s;
 				int yw = 0;
 				for (s = 0; s < c->rowspan; s++) {
-					yw += t->r_heights[j + s];
-					if (s < c->rowspan - 1) yw += g_get_hline_pad(t, j + s + 1, NULL, NULL);
+					yw = safe_add(yw, t->r_heights[j + s]);
+					if (s < c->rowspan - 1) {
+						int er = g_get_hline_pad(t, j + s + 1, NULL, NULL);
+						yw = safe_add(yw, er);
+					}
 				}
 				c->root->x = x, c->root->y = y;
-				c->root->y += c->valign != VAL_MIDDLE && c->valign != VAL_BOTTOM ? 0 : (yw - c->root->yw) / (c->valign == VAL_MIDDLE ? 2 : 1);
+				c->root->y = safe_add(c->root->y, c->valign != VAL_MIDDLE && c->valign != VAL_BOTTOM ? 0 : (yw - c->root->yw) / (c->valign == VAL_MIDDLE ? 2 : 1));
 			}
-			x += t->w_c[i];
+			x = safe_add(x, t->w_c[i]);
 		}
-		y += t->r_heights[j];
+		y = safe_add(y, t->r_heights[j]);
 	}
 
 	if (html_top.next != (struct html_element *)(void *)&html_stack) ta = &html_top.next->attr;
-	else ta = &format;
+	else ta = &format_;
 
 	if (t->bordercolor && !decode_color(t->bordercolor, &dummy)) {
 		if (!(t->frame_bg = get_background(NULL, t->bordercolor))) {
@@ -1707,8 +1771,8 @@ void process_g_table(struct g_part *gp, struct table *t)
 	if ((unsigned)t->y > MAXINT) overalloc();
 	if (((unsigned)t->x + 2) * ((unsigned)t->y + 2) / ((unsigned)t->x + 2) != ((unsigned)t->y + 2)) overalloc();
 	if (((unsigned)t->x + 2) * ((unsigned)t->y + 2) > MAXINT) overalloc();
-	fh = mem_alloc((t->x + 2) * (t->y + 1));
-	fv = mem_alloc((t->x + 1) * (t->y + 2));
+	fh = mem_alloc((t->x + 2) * (t->y + 1) * sizeof(short));
+	fv = mem_alloc((t->x + 1) * (t->y + 2) * sizeof(short));
 	get_table_frame(t, fv, fh);
 	y = 0;
 	for (j = 0; j <= t->y; j++) {
@@ -1720,8 +1784,8 @@ void process_g_table(struct g_part *gp, struct table *t)
 			int xpad, xpos, xsize;
 			xpad = g_get_vline_pad(t, i, &xpos, &xsize);
 			if (i < t->x && j < t->y) {
-				CELL(t, i, j)->xpos = x + xpos + xsize;
-				CELL(t, i, j)->ypos = y + ypos + ysize;
+				CELL(t, i, j)->xpos = safe_add(safe_add(x, xpos), xsize);
+				CELL(t, i, j)->ypos = safe_add(safe_add(y, ypos), ysize);
 			}
 			if (i > 0 && j > 0) {
 				struct table_cell *c = CELL(t, i - 1, j - 1);
@@ -1745,9 +1809,10 @@ void process_g_table(struct g_part *gp, struct table *t)
 				int b;
 				g_get_vline_pad(t, i + 1, &b, NULL);
 				r.x1 = r.x2;
-				r.x2 = x + xpad + t->w_c[i] + b;
+				r.x2 = safe_add(safe_add(safe_add(x, xpad), t->w_c[i]), b);
 				l = H_LINE_X(i,j);
-				if (l == -2) ;
+				if (l == -2)
+					;
 				else if (l > 0) add_to_rect_sets(&t->r_frame, &t->nr_frame, &r);
 				else add_to_rect_sets(&t->r_bg, &t->nr_bg, &r);
 			}
@@ -1757,15 +1822,16 @@ void process_g_table(struct g_part *gp, struct table *t)
 				int b;
 				g_get_hline_pad(t, j + 1, &b, NULL);
 				r.y1 = r.y2;
-				r.y2 = y + ypad + t->r_heights[j] + b;
+				r.y2 = safe_add(safe_add(safe_add(y, ypad), t->r_heights[j]), b);
 				l = V_LINE_X(i,j);
-				if (l == -2) ;
+				if (l == -2)
+					;
 				else if (l > 0) add_to_rect_sets(&t->r_frame, &t->nr_frame, &r);
 				else add_to_rect_sets(&t->r_bg, &t->nr_bg, &r);
 			}
-			if (i < t->x) x += xpad + t->w_c[i];
+			if (i < t->x) x = safe_add(x, safe_add(xpad, t->w_c[i]));
 		}
-		if (j < t->y) y += ypad + t->r_heights[j];
+		if (j < t->y) y = safe_add(y, safe_add(ypad, t->r_heights[j]));
 	}
 
 	for (j = 0; j < t->y; j++) for (i = 0; i < t->x; i++) {
@@ -1775,8 +1841,8 @@ void process_g_table(struct g_part *gp, struct table *t)
 			struct rect r;
 			r.x1 = c->xpos;
 			r.y1 = c->ypos;
-			r.x2 = d->xpos + d->xw;
-			r.y2 = d->ypos + d->yw;
+			r.x2 = safe_add(d->xpos, d->xw);
+			r.y2 = safe_add(d->ypos, d->yw);
 			add_to_cell_sets(&t->r_cells, &t->w_cells, &t->nr_cells, &r, c);
 			memcpy(&c->rect, &r, sizeof(struct rect));
 			c->brd = init_rect_set();
@@ -1784,8 +1850,8 @@ void process_g_table(struct g_part *gp, struct table *t)
 			add_to_rect_set(&c->brd, &r);
 			r.x1 = c->root->x;
 			r.y1 = c->root->y;
-			r.x2 = c->root->x + c->root->xw;
-			r.y2 = c->root->y + c->root->yw;
+			r.x2 = safe_add(c->root->x, c->root->xw);
+			r.y2 = safe_add(c->root->y, c->root->yw);
 			exclude_rect_from_set(&c->brd, &r);
 			/*debug("%d,%d %d,%d", r.x1, r.y1, r.x2, r.y2);*/
 		}
@@ -1813,6 +1879,107 @@ void process_g_table(struct g_part *gp, struct table *t)
 	flush_pending_line_to_obj(gp, 0);
 	gp->cx = -1;
 	gp->cx_w = 0;
+
+	for (j = 0; j < t->y; j++) {
+		for (i = 0; i < t->x; i++) {
+			struct table_cell *c;
+			c = CELL(t, i, j);
+			if (c->root && c->tag) {
+				struct g_object_tag *tag = mem_calloc(sizeof(struct g_object_tag) + strlen(cast_const_char c->tag));
+				tag->mouse_event = g_dummy_mouse;
+				tag->draw = g_dummy_draw;
+				tag->destruct = g_tag_destruct;
+				strcpy(cast_char tag->name, cast_const_char c->tag);
+				tag->x = c->root->x;
+				tag->y = c->root->y + o->yw;
+				c->tag_object = tag;
+			}
+		}
+	}
+
 }
 
 #endif
+
+struct table_cache_entry {
+	struct table_cache_entry *next;
+	struct table_cache_entry *prev;
+	struct table_cache_entry *hash_next;
+	unsigned char *start;
+	unsigned char *end;
+	int align;
+	int m;
+	int width;
+	int xs;
+	int link_num;
+	union {
+		struct part p;
+#ifdef G
+		struct g_part gp;
+#endif
+	} u;
+};
+
+static struct list_head table_cache = { &table_cache, &table_cache };
+
+#define TC_HASH_SIZE	8192
+
+static struct table_cache_entry *table_cache_hash[TC_HASH_SIZE] = { NULL };
+
+static inline int make_hash(unsigned char *start, int xs)
+{
+	return ((int)(unsigned long)start + xs) & (TC_HASH_SIZE - 1);
+}
+
+void *find_table_cache_entry(unsigned char *start, unsigned char *end, int align, int m, int width, int xs, int link_num)
+{
+	int hash = make_hash(start, xs);
+	struct table_cache_entry *tce;
+	for (tce = table_cache_hash[hash]; tce; tce = tce->hash_next) {
+		if (tce->start == start && tce->end == end && tce->align == align && tce->m == m && tce->width == width && tce->xs == xs && tce->link_num == link_num) {
+			if (!F) {
+				struct part *p = mem_alloc(sizeof(struct part));
+				memcpy(p, &tce->u.p, sizeof(struct part));
+				return p;
+#ifdef G
+			} else {
+				struct g_part *gp = mem_alloc(sizeof(struct g_part));
+				memcpy(gp, &tce->u.gp, sizeof(struct g_part));
+				return gp;
+#endif
+			}
+		}
+	}
+	return NULL;
+}
+
+void add_table_cache_entry(unsigned char *start, unsigned char *end, int align, int m, int width, int xs, int link_num, void *p)
+{
+	int hash;
+	struct table_cache_entry *tce = mem_alloc(sizeof(struct table_cache_entry));
+	tce->start = start;
+	tce->end = end;
+	tce->align = align;
+	tce->m = m;
+	tce->width = width;
+	tce->xs = xs;
+	tce->link_num = link_num;
+	if (!F) memcpy(&tce->u.p, p, sizeof(struct part));
+#ifdef G
+	else memcpy(&tce->u.gp, p, sizeof(struct g_part));
+#endif
+	hash = make_hash(start, xs);
+	tce->hash_next = table_cache_hash[hash];
+	table_cache_hash[hash] = tce;
+	add_to_list(table_cache, tce);
+}
+
+static void free_table_cache(void)
+{
+	struct table_cache_entry *tce;
+	foreach(tce, table_cache) {
+		int hash = make_hash(tce->start, tce->xs);
+		table_cache_hash[hash] = NULL;
+	}
+	free_list(table_cache);
+}

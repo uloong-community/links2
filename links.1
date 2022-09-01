@@ -24,15 +24,30 @@ Most options can be set in the user
 interface or config file, so usually you do not need to care about them.
 
 .TP
+\f3-help\f1
+Print a help screen
+
+.TP
+\f3-version\f1
+Prints the 
+.I links
+version number and exit.
+
+.TP
+\f3-lookup \f2<hostname>\f1
+Does name lookup, like command "host".
+
+.TP
 \f3-g\f1
 Run Links in graphics mode. If not given, Links will run in text mode.
 Running in graphics mode means that Links will probe all compiled-in graphics
-devices and run on the first found. If none found, links will not run in text
-mode. This option works only if --enable-graphics was given to ./configure.
+devices and run on the first found. If none found, links will not run in
+graphics mode. This option works only if --enable-graphics was given
+to ./configure.
 
 .TP
 \f3-no-g\f1
-Run in text mode (overrides previous -g).
+Run in text mode (overrides previous \-g).
 
 .TP
 \f3-driver \f2<driver name>\f1
@@ -87,12 +102,13 @@ Runs links as a separate instance - instead of connecting to
 existing instance.
 
 .TP
-\f3-download-utime \f2<0>/<1>\f1
-Set time of downloaded files to last modification time reported by server.
+\f3-download-dir \f2<path>\f1
+Default download directory.
+(default: actual dir)
 
 .TP
-\f3-async-dns \f2<0>/<1>\f1
-Asynchronous DNS resolver on(1)/off(0). 
+\f3-language \f2<language>\f1
+Set user interface language.
 
 .TP
 \f3-max-connections \f2<max>\f1
@@ -120,19 +136,63 @@ Timeout on non restartable connections.
 (default: 600)
 
 .TP
+\f3-bind-address \f2<ip address>\f1
+Use a specific local IP address.
+
+.TP
+\f3-bind-address-ipv6 \f2<ipv6 address>\f1
+Use a specific local IPv6 address.
+
+.TP
+\f3-no-libevent\f1
+Don't use libevent library.
+
+.TP
+\f3-no-openmp\f1
+Don't use OpenMP.
+
+.TP
+\f3-async-dns \f2<0>/<1>\f1
+Asynchronous DNS resolver on(1)/off(0). 
+
+.TP
+\f3-download-utime \f2<0>/<1>\f1
+Set time of downloaded files to last modification time reported by server.
+
+.TP
 \f3-format-cache-size \f2<num>\f1
 Number of formatted document pages cached.
 (default: 5)
 
 .TP
 \f3-memory-cache-size \f2<bytes>\f1
-Cache memory in Kilobytes.
-(default: 1024)
+Cache memory in bytes.
+(default: 1048576)
 
 .TP
 \f3-image-cache-size \f2<bytes>\f1
-Cache memory in Kilobytes.
-(default: 1024)
+Cache memory in bytes.
+(default: 1048576)
+
+.TP
+\f3-font-cache-size \f2<bytes>\f1
+Cache memory in bytes.
+(default: 2097152)
+
+.TP
+\f3-aggressive-cache \f2<0>/<1>\f1
+Always cache everything regardless of server's caching recomendations.
+Many servers deny caching even if their content is not changing
+just to get more hits and more money from ads.
+
+.TP
+\f3-address-preference \f2<0>/<1>/<2>/<3>/<4>\f1
+(default 0)
+0 - use system default.
+1 - prefer IPv4.
+2 - prefer IPv6.
+3 - use only IPv4.
+4 - use only IPv6.
 
 .TP
 \f3-http-proxy \f2<host:port>\f1
@@ -142,6 +202,11 @@ Host and port number of the HTTP proxy, or blank.
 .TP
 \f3-ftp-proxy \f2<host:port>\f1
 Host and port number of the FTP proxy, or blank.
+(default: blank)
+
+.TP
+\f3-https-proxy \f2<host:port>\f1
+Host and port number of the HTTPS proxy, or blank.
 (default: blank)
 
 .TP
@@ -160,19 +225,23 @@ Append text to dns lookups. It is useful for specifying fixed tor exit node.
 It is useful for anonymization with tor or similar networks.
 
 .TP
-\f3-download-dir \f2<path>\f1
-Default download directory.
-(default: actual dir)
+\f3-ssl.certificates \f2<0>/<1>/<2>\f1
+(default 1)
+0 - ignore invalid certificate.
+1 - warn on invalid certificate.
+2 - reject invalid certificate.
 
 .TP
-\f3-aggressive-cache \f2<0>/<1>\f1
-Always cache everything regardless of server's caching recomendations.
-Many servers deny caching even if their content is not changing
-just to get more hits and more money from ads.
+\f3-ssl.client-cert-key \f2<filename>\f1
+Name of the PEM encoded file with the user private key for client certificate authentication.
 
 .TP
-\f3-language \f2<language>\f1
-Set user interface language.
+\f3-ssl.client-cert-crt \f2<filename>\f1
+Name of the PEM encoded file with the user certificate for client certificate authentication.
+
+.TP
+\f3-ssl.client-cert-password \f2<text>\f1
+Password for the user private key.
 
 .TP
 \f3-http-bugs.http10 \f2<0>/<1>\f1
@@ -216,7 +285,17 @@ that has broken compression support.
 Retry on internal server errors (50x).
 
 .TP
-\f3-http.referer \f2<0>/<1>\f1
+\f3-http.fake-firefox \f2<0>/<1>\f1
+(default 0)
+Fake that the browser is Firefox in the HTTP header.
+
+.TP
+\f3-http.do-not-track \f2<0>/<1>\f1
+(default 0)
+Send "do not track" request in the HTTP header.
+
+.TP
+\f3-http.referer \f2<0>/<1>/<2>/<3>/<4>\f1
 (default 0)
 0 - do not send referer.
 1 - send the requested URL as referer.
@@ -245,21 +324,35 @@ Password for anonymous ftp access.
 Use ftp PASV command to bypass firewalls.
 
 .TP
+\f3-ftp.use-erpt-epsv \f2<0>/<1>\f1
+Use EPRT and EPSV commands instead of PORT and PASV.
+
+.TP
 \f3-ftp.fast \f2<0>/<1>\f1
 Send more ftp commands simultaneously. Faster response when
 browsing ftp directories, but it is incompatible with RFC
 and some servers don't like it.
 
 .TP
+\f3-ftp.set-iptos \f2<0>/<1>\f1
+Set IP Type-of-service to high throughput on ftp connections.
+
+.TP
+\f3-smb.allow-hyperlinks-to-smb \f2<0>/<1>\f1
+Allow hyperlinks to SMB protocol.
+Disabling this improves security, because internet sites cannot
+exploit possible bugs in the SMB client.
+
+.TP
 \f3-menu-font-size \f2<size>\f1
 Size of font in menu.
 
 .TP
-\f3-background-color \f20xRRGGBB\f1
+\f3-menu-background-color \f20xRRGGBB\f1
 Set menu background color in graphics mode. RRGGBB are hex.
 
 .TP
-\f3-foreground-color \f20xRRGGBB\f1
+\f3-menu-foreground-color \f20xRRGGBB\f1
 Set menu foreground color in graphics mode. RRGGBB are hex.
 
 .TP
@@ -273,6 +366,18 @@ Set color of scroll bar. RRGGBB are hex.
 .TP
 \f3-scroll-bar-frame-color \f20xRRGGBB\f1
 Set color of scroll bar frame. RRGGBB are hex.
+
+.TP
+\f3-bookmarks-file \f2<file>\f1
+File to store bookmarks.
+
+.TP
+\f3-bookmarks-codepage \f2<codepage>\f1
+Character set of bookmarks file.
+
+.TP
+\f3-save-url-history \f2<0>/<1>\f1
+Save URL history on exit.
 
 .TP
 \f3-display-red-gamma \f2<fp-value>\f1
@@ -295,10 +400,6 @@ Additional gamma. (defult 1)
 Display aspect ration.
 
 .TP
-\f3-aspect-on \f2<0>/<1>\f1
-Enable aspect ratio correction.
-
-.TP
 \f3-dither-letters \f2<0>/<1>\f1
 Do letter dithering.
 
@@ -317,6 +418,12 @@ Type of gamma correction:
 0 - 8-bit (fast).
 1 - 16-bit (slow).
 2 - automatically detect according to speed of FPU.
+
+.TP
+\f3-overwrite-instead-of-scroll \f2<0>/<1>\f1
+Overwrite the screen instead of scrolling it
+(valid for svgalib and framebuffer).
+Overwriting may or may not be faster, depending on hardware.
 
 .\".TP
 .\"\f3-enable-javascript \f2<0>/<1>\f1
@@ -352,21 +459,13 @@ Type of gamma correction:
 .\"Amount of kilobytes the javascript may allocate.
 .\"
 .TP
-\f3-bookmarks-codepage \f2<codepage>\f1
-Character set of bookmarks file.
-
-.TP
-\f3-bookmarks-file \f2<file>\f1
-File to store bookmarks.
-
-.TP
 \f3-html-assume-codepage \f2<codepage>\f1
 Use the given codepage when the webpage did not specify
 its codepage. (default: ISO 8859-1)
 
 .TP
 \f3-html-hard-assume \f2<0>/<1>\f1
-Use always character set from "-html-assume-codepage" no matter
+Use always character set from "\-html-assume-codepage" no matter
 what server sent.
 
 .TP
@@ -376,6 +475,10 @@ Render tables. (0) causes tables being rendered like in lynx.
 .TP
 \f3-html-frames \f2<0>/<1>\f1
 Render frames. (0) causes frames  rendered like in lynx.
+
+.TP
+\f3-html-break-long-lines \f2<0>/<1>\f1
+Break long lines in <pre> sections.
 
 .TP
 \f3-html-images \f2<0>/<1>\f1
@@ -423,21 +526,39 @@ Margin in text mode.
 Size of font on pages in graphics mode.
 
 .TP
-\f3-lookup \f2<hostname>\f1
-Does name lookup, like command "host".
+\f3-html-t-text-color \f2<0>-<15>\f1
+Text color in text mode.
 
 .TP
-\f3-version\f1
-Prints the 
-.I links
-version number and exit.
+\f3-html-t-link-color \f2<0>-<15>\f1
+Link color in text mode.
 
 .TP
-\f3-help\f1
-Printf a help screen
+\f3-html-t-background-color \f2<0>-<7>\f1
+Background color in text mode.
+
+.TP
+\f3-html-t-ignore-document-color \f2<0>/<1>\f1
+Ignore colors specified in html document in text mode.
+
+.TP
+\f3-html-g-text-color \f20xRRGGBB\f1
+Text color in graphics mode.
+
+.TP
+\f3-html-g-link-color \f20xRRGGBB\f1
+Link color in graphics mode.
+
+.TP
+\f3-html-g-background-color \f20xRRGGBB\f1
+Background color in graphics mode.
+
+.TP
+\f3-html-g-ignore-document-color \f2<0>/<1>\f1
+Ignore colors specified in html document in graphics mode.
 
 .PP
-More options can be seen with links -h
+More options can be seen with links \-h
 
 .SH NAVIGATION KEYS
 The keys you may use while navigating are
@@ -466,23 +587,14 @@ page up
 .B b
 page up
 .TP
-.B B
-page up
-.TP
 .B CursorDOWN
-next link/down (text mode), scroll down (graphics mode)
+next link/down
 .TP
 .B CursorUP
-prev link/up (text mode), up (graphics mode)
-.TP
-.B ^INS
-copy to clipboard
-.TP
-.B ^C
-copy to clipboard (OS/2 only)
+prev link/up
 .TP
 .B INS
-scroll up (text mode only)
+scroll up
 .TP
 .B ^P
 scroll up
@@ -506,19 +618,16 @@ home
 end of page
 .TP
 .B CursorRIGHT
-enter link/press button (text mode), scroll right (graphics mode)
+enter link/press button
 .TP
 .B ENTER
 enter link/press button
 .TP
 .B CursorLEFT
-go back (text mode), scroll left (graphics mode)
+go back
 .TP
 .B d
-download link (text mode only)
-.TP
-.B D
-download link (text mode only)
+download link
 .TP
 .B /
 search in the page
@@ -535,9 +644,6 @@ find next match backwards
 .B f
 zoom actual frame
 .TP
-.B F
-zoom actual frame
-.TP
 .B ^R
 reload page
 .TP
@@ -547,20 +653,20 @@ go to URL
 .B G
 edit the current URL and goto the result
 .TP
-.B s
-bookmark manager
+.B ^G
+edit the current link and goto the result
 .TP
-.B S
+.B s
 bookmark manager
 .TP
 .B q
 quit, close window if more windows are open
 .TP
 .B Q
-quit, close window if more windows are open
+quit without asking
 .TP
 .B =
-document informations
+document information
 .TP
 .B \e
 toggle HTML source/rendered view
@@ -588,6 +694,9 @@ jump at the end
 .TP
 .B ^X
 cut to clipboard
+.TP
+.B ^B
+copy to clipboard
 .TP
 .B ^V
 paste from clipboard
@@ -628,8 +737,7 @@ Per-user configfile, automatically created by
 .SH PLATFORMS
 .B links
 is known to work on Linux, FreeBSD, Solaris, IRIX, HPUX, Digital Unix, AIX,
-OS/2 and BeOS.
-Port for Win32 is in state of beta testing.
+OS/2, BeOS and Win32.
 .SH BUGS
 You can't upload large files; it takes _lots_ of memory.
 .PP

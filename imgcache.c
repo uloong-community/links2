@@ -10,11 +10,11 @@
 
 #include "links.h"
 
-struct list_head image_cache = { &image_cache, &image_cache };
+static struct list_head image_cache = { &image_cache, &image_cache };
 
 /* xyw_meaning either MEANING_DIMS or MEANING_AUTOSCALE. */
 struct cached_image *find_cached_image(int bg, unsigned char *url, int xw, int
-		yw, int xyw_meaning, int scale, int aspect)
+		yw, int xyw_meaning, int scale, unsigned aspect)
 {
 	struct cached_image *i;
 	if (xw>=0&&yw>=0&&xyw_meaning==MEANING_DIMS){
@@ -23,7 +23,7 @@ struct cached_image *find_cached_image(int bg, unsigned char *url, int xw, int
 		 */
 		foreach (i, image_cache) {
 			if (i->background_color == bg
-				&& !strcmp(i->url, url)
+				&& !strcmp(cast_const_char i->url, cast_const_char url)
 				&& i->wanted_xw==xw
 				&& i->wanted_yw==yw
 				&& i->wanted_xyw_meaning==xyw_meaning
@@ -32,17 +32,17 @@ struct cached_image *find_cached_image(int bg, unsigned char *url, int xw, int
 	}else{
 		foreach (i, image_cache) {
 			if (i->background_color == bg
-				&& !strcmp(i->url, url)
+				&& !strcmp(cast_const_char i->url, cast_const_char url)
 				&& i->wanted_xw==xw
 				&& i->wanted_yw==yw
-				&& i->wanted_xyw_meaning==xyw_meaning 
+				&& i->wanted_xyw_meaning==xyw_meaning
 				&& i->scale==scale
 				&& i->aspect==aspect) goto hit;
 		}
 	}
 	return NULL;
 
-hit:		
+hit:
 	i->refcount++;
 	del_from_list(i);
 	add_to_list(image_cache, i);
@@ -54,9 +54,9 @@ void add_image_to_cache(struct cached_image *ci)
 	add_to_list(image_cache, ci);
 }
 
-static int image_size(struct cached_image *cimg)
+static unsigned long image_size(struct cached_image *cimg)
 {
-	int siz = 100;
+	unsigned long siz = sizeof(struct cached_image);
 	switch(cimg->state){
 		case 0:
 		case 1:
@@ -65,16 +65,16 @@ static int image_size(struct cached_image *cimg)
 		case 8:
 		case 9:
 		case 10:
-		case 11:			
+		case 11:
 		break;
 
 		case 12:
 		case 14:
-		siz+=cimg->width*cimg->height*cimg->buffer_bytes_per_pixel;
-		if (cimg->bmp.user){
+		siz+=(unsigned long)cimg->width*cimg->height*cimg->buffer_bytes_per_pixel;
+		if (cimg->bmp_used){
 			case 13:
-			case 15:	
-			siz+=cimg->bmp.x*cimg->bmp.y*(drv->depth&7);
+			case 15:
+			siz+=(unsigned long)cimg->bmp.x*cimg->bmp.y*(drv->depth&7);
 		}
 		break;
 
@@ -91,11 +91,10 @@ static int image_size(struct cached_image *cimg)
 static int shrink_image_cache(int u)
 {
 	struct cached_image *i;
-	int si = 0;
+	longlong si = 0;
 	int r = 0;
 	foreach(i, image_cache) if (!i->refcount) si += image_size(i);
-	if (u == SH_FREE_SOMETHING) si = image_cache_size + si * 1 / 4;
-	while ((si >= image_cache_size || u == SH_FREE_ALL) && !list_empty(image_cache)) {
+	while ((si >= image_cache_size || u == SH_FREE_ALL || u == SH_FREE_SOMETHING) && !list_empty(image_cache)) {
 		i = image_cache.prev;
 		while (i->refcount) {
 			i = i->prev;
@@ -105,15 +104,16 @@ static int shrink_image_cache(int u)
 		si -= image_size(i);
 		del_from_list(i);
 		img_destruct_cached_image(i);
+		if (u == SH_FREE_SOMETHING) break;
 	}
 	no:
 	return r | (list_empty(image_cache) ? ST_CACHE_EMPTY : 0);
 }
 
-int imgcache_info(int type)
+my_uintptr_t imgcache_info(int type)
 {
 	struct cached_image *i;
-	int n = 0;
+	my_uintptr_t n = 0;
 	foreach(i, image_cache) {
 		switch (type) {
 			case CI_BYTES:
@@ -134,12 +134,7 @@ int imgcache_info(int type)
 
 void init_imgcache(void)
 {
-	register_cache_upcall(shrink_image_cache, "imgcache");
+	register_cache_upcall(shrink_image_cache, MF_GPI, cast_uchar "imgcache");
 }
-
-/*
-del_from_list ...
-void img_destruct_cached_image(sturct cached_image *img);
-*/
 
 #endif

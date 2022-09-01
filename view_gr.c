@@ -16,9 +16,9 @@ static int n_highlight_positions = 0;
 static int root_x = 0;
 static int root_y = 0;
 
+static void get_object_pos(struct g_object *o, int *x, int *y);
 static void g_get_search_data(struct f_data *f);
 static struct g_object_text * g_find_nearest_object(struct f_data *f, int x, int y);
-static void redraw_link(struct f_data_c *fd, int nl);
 
 static int previous_link=-1;	/* for mouse event handlers */
 
@@ -36,17 +36,12 @@ void g_draw_background(struct graphics_device *dev, struct background *bg, int x
 		if (dev->clip.y2 > halfy) g_draw_background(dev, bg, x, halfy, xw, y + yw - halfy);
 		return;
 	}
-	if (bg->img) {
-		img_draw_decoded_image(dev, bg->u.img, x, y, xw, yw, x - root_x, y - root_y);
-	} else {
-		drv->fill_area(dev, x, y, x + xw, y + yw
-			       , dip_get_color_sRGB(bg->u.sRGB));
-	}
+	drv->fill_area(dev, x, y, x + xw, y + yw
+		       , dip_get_color_sRGB(bg->u.sRGB));
 }
 
 void g_release_background(struct background *bg)
 {
-	if (bg->img) img_release_decoded_image(bg->u.img);
 	mem_free(bg);
 }
 
@@ -63,7 +58,7 @@ void g_dummy_mouse(struct f_data_c *fd, struct g_object *a, int x, int y, int b)
 {
 }
 
-int print_all_textarea = 0;
+static unsigned char print_all_textarea = 0;
 
 
 /* returns byte index of x in t->text */
@@ -77,39 +72,73 @@ static int g_find_text_pos(struct g_object_text *t, int x)
 	get_object_pos((struct g_object *)t, &ox, &oy);
 	x -= ox;
 
-	if (x<0) x=0;
-	if (x>t->xw) x=t->xw;
+	if (x < 0) x = 0;
+	if (x > t->xw) x = t->xw;
 
-	while(1)
-	{
+	while (1) {
 		unsigned c;
 		unsigned char *old_text;
 		int w;
-		
-		old_text=text;
+
+		old_text = text;
+		if (!*text) break;
 		GET_UTF_8(text, c);
-		if (!c) break;
 		w=g_char_width(t->style, c);
-		if (/*p<x&&*/x<(p+(w>>1))) break;
-		p+=w;
-		i+=text-old_text;
-		if (p>=x) break;
+		if (x < (p + (w >> 1))) break;
+		p += w;
+		i += (int)(text - old_text);
+		if (p >= x) break;
 	}
 	return i;
 }
 
+static int g_text_no_search(struct f_data *f, struct g_object_text *t)
+{
+	struct link *l;
+	if (t->link_num < 0) return 0;
+	l = f->links + t->link_num;
+	if (l->type == L_SELECT || l->type == L_FIELD || l->type == L_AREA) return 1;
+	return 0;
+}
+
+static int prepare_input_field_char(unsigned char *p, unsigned char tx[7])
+{
+	unsigned char *pp = p;
+	unsigned un;
+	unsigned char *en;
+	GET_UTF_8(p, un);
+	if (!un) un = '*';
+	if (un == 0xad) un = '-';
+	en = encode_utf_8(un);
+	strcpy(cast_char tx, cast_const_char en);
+	return (int)(p - pp);
+}
 
 void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 {
 	struct form_control *form;
 	struct form_state *fs;
-	struct link *link = t->link_num >= 0 ? fd->f_data->links + t->link_num : NULL;
+	struct link *link;
 	int l;
 	int ll;
 	int i, j;
 	int yy;
 	int cur;
 	struct line_info *ln, *lnx;
+	struct graphics_device *dev = fd->ses->term->dev;
+
+	if (x + t->xw <= fd->ses->term->dev->clip.x1)
+		return;
+	if (x >= fd->ses->term->dev->clip.x2)
+		return;
+	if (!print_all_textarea) {
+		if (y + t->yw <= fd->ses->term->dev->clip.y1)
+			return;
+		if (y >= fd->ses->term->dev->clip.y2)
+			return;
+	}
+
+	link = t->link_num >= 0 ? fd->f_data->links + t->link_num : NULL;
 	if (link && ((form = link->form)) && ((fs = find_form_state(fd, form)))) {
 		switch (form->type) {
 			struct style *inv;
@@ -117,13 +146,13 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 			case FC_RADIO:
 				if (link && fd->active && fd->vs->g_display_link && fd->vs->current_link == link - fd->f_data->links) inv = g_invert_style(t->style), in = 1;
 				else inv = t->style, in = 0;
-				g_print_text(drv, fd->ses->term->dev, x, y, inv, fs->state ? "[X]" : "[ ]", NULL);
+				g_print_text(dev, x, y, inv, fs->state ? cast_uchar "[X]" : cast_uchar "[ ]", NULL);
 				if (in) g_free_style(inv);
 				return;
 			case FC_CHECKBOX:
 				if (link && fd->active && fd->vs->g_display_link && fd->vs->current_link == link - fd->f_data->links) inv = g_invert_style(t->style), in = 1;
 				else inv = t->style, in = 0;
-				g_print_text(drv, fd->ses->term->dev, x, y, inv, fs->state ? "[X]" : "[ ]", NULL);
+				g_print_text(dev, x, y, inv, fs->state ? cast_uchar "[X]" : cast_uchar "[ ]", NULL);
 				if (in) g_free_style(inv);
 				return;
 			case FC_SELECT:
@@ -131,8 +160,8 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 				else inv = t->style, in = 0;
 				fixup_select_state(form, fs);
 				l = 0;
-				if (fs->state < form->nvalues) g_print_text(drv, fd->ses->term->dev, x, y, inv, form->labels[fs->state], &l);
-				while (l < t->xw) g_print_text(drv, fd->ses->term->dev, x + l, y, inv, "_", &l);
+				if (fs->state < form->nvalues) g_print_text(dev, x, y, inv, form->labels[fs->state], &l);
+				while (l < t->xw) g_print_text(dev, x + l, y, inv, cast_uchar "_", &l);
 				if (in) g_free_style(inv);
 				return;
 			case FC_TEXT:
@@ -142,50 +171,41 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 				if (fs->state >= fs->vpos + form->size) fs->vpos = fs->state - form->size + 1;
 				if (fs->state < fs->vpos) fs->vpos = fs->state;
 				*/
-				if ((size_t)fs->vpos > strlen(fs->value)) fs->vpos = strlen(fs->value);
-				while ((size_t)fs->vpos < strlen(fs->value) && textptr_diff(fs->value + fs->state, fs->value + fs->vpos, fd->f_data->opt.cp) >= form->size) {
+				if ((size_t)fs->vpos > strlen(cast_const_char fs->value)) fs->vpos = (int)strlen(cast_const_char fs->value);
+				while ((size_t)fs->vpos < strlen(cast_const_char fs->value) && textptr_diff(fs->value + fs->state, fs->value + fs->vpos, fd->f_data->opt.cp) >= form->size) {
 					unsigned char *p = fs->value + fs->vpos;
 					FWD_UTF_8(p);
-					fs->vpos = p - fs->value;
+					fs->vpos = (int)(p - fs->value);
 				}
 				while (fs->vpos > fs->state) {
 					unsigned char *p = fs->value + fs->vpos;
 					BACK_UTF_8(p, fs->value);
-					fs->vpos = p - fs->value;
+					fs->vpos = (int)(p - fs->value);
 				}
 				l = 0;
 				i = 0;
-				ll = strlen(fs->value);
+				ll = (int)strlen(cast_const_char fs->value);
 				while (l < t->xw) {
 					struct style *st = t->style;
 					int sm = 0;
-					unsigned char tx[11];
+					unsigned char tx[7];
 					if (fs->state == fs->vpos + i && t->link_num == fd->vs->current_link && fd->ses->locked_link) {
 						st = g_invert_style(t->style);
 						sm = 1;
 					}
-					tx[1] = 0;
-					if (fs->vpos + i >= ll) tx[0] = '_', tx[1] = 0, i++;
-					else {
-						unsigned char *p = fs->value + fs->vpos + i;
-						unsigned char *pp = p;
-						FWD_UTF_8(p);
-						if (p - pp > 10) {
-							i++;
-							goto xy;
-						}
-						memcpy(tx, pp, p - pp);
-						tx[p - pp] = 0;
-						i += strlen(tx);
-						if (form->type == FC_PASSWORD) xy:tx[0] = '*';
+					if (fs->vpos + i >= ll) {
+						tx[0] = '_', tx[1] = 0, i++;
+					} else {
+						i += prepare_input_field_char(fs->value + fs->vpos + i, tx);
+						if (form->type == FC_PASSWORD) tx[0] = '*', tx[1] = 0;
 					}
-					g_print_text(drv, fd->ses->term->dev, x + l, y, st, tx, &l);
+					g_print_text(dev, x + l, y, st, tx, &l);
 					if (sm) g_free_style(st);
 				}
 				return;
 			case FC_TEXTAREA:
 				cur = area_cursor(fd, form, fs);
-				if (!(lnx = format_text(fs->value, form->cols, form->wrap, fd->f_data->opt.cp))) break;
+				lnx = format_text(fs->value, form->cols, form->wrap, fd->f_data->opt.cp);
 				ln = lnx;
 				yy = y - t->link_order * t->style->height;
 				for (j = 0; j < fs->vypos; j++) if (ln->st) ln++;
@@ -197,16 +217,13 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 						xx--;
 					}
 					if (cur >= 0 && cur < form->cols && t->link_num == fd->vs->current_link && fd->ses->locked_link && fd->active) {
-						unsigned char tx[11];
+						unsigned char tx[7];
 						int xx = x;
 
 						if (print_all_textarea || j == t->link_order) while (xx < x + t->xw) {
 							struct style *st = t->style;
-							unsigned char *ppp = pp;
 							if (ln->st && pp < ln->en) {
-								FWD_UTF_8(pp);
-								memcpy(tx, ppp, pp - ppp);
-								tx[pp - ppp] = 0;
+								pp += prepare_input_field_char(pp, tx);
 							} else {
 								tx[0] = '_';
 								tx[1] = 0;
@@ -214,7 +231,7 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 							if (!cur) {
 								st = g_invert_style(t->style);
 							}
-							g_print_text(drv, fd->ses->term->dev, xx, yy + j * t->style->height, st, tx, &xx);
+							g_print_text(dev, xx, yy + j * t->style->height, st, tx, &xx);
 							if (!cur) {
 								g_free_style(st);
 							}
@@ -226,31 +243,30 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 							unsigned char *a;
 							struct rect old;
 							if (ln->st && pp < ln->en) a = memacpy(pp, ln->en - pp);
-							else a = stracpy("");
-							for (aa = 0; aa < form->cols; aa += 4) add_to_strn(&a, "____");
-							restrict_clip_area(fd->ses->term->dev, &old, x, 0, x + t->xw, fd->ses->term->dev->size.y2);
-							g_print_text(drv, fd->ses->term->dev, x, yy + j * t->style->height, t->style, a, NULL);
-							drv->set_clip_area(fd->ses->term->dev, &old);
+							else a = stracpy(cast_uchar "");
+							for (aa = 0; aa < form->cols; aa += 4) add_to_strn(&a, cast_uchar "____");
+							restrict_clip_area(dev, &old, x, 0, x + t->xw, dev->size.y2);
+							g_print_text(dev, x, yy + j * t->style->height, t->style, a, NULL);
+							drv->set_clip_area(dev, &old);
 							mem_free(a);
 						}
 						cur -= form->cols;
 					}
 					if (ln->st) ln++;
 				}
-				mem_free(lnx);
 				return;
 		}
 	}
 	if (link && fd->active && fd->vs->g_display_link && fd->vs->current_link == link - fd->f_data->links) {
 		struct style *inv;
 		inv = g_invert_style(t->style);
-		g_print_text(drv, fd->ses->term->dev, x, y, inv, t->text, NULL);
+		g_print_text(dev, x, y, inv, t->text, NULL);
 		g_free_style(inv);
-	} else if ( (!fd->f_data->hlt_len) && (!highlight_positions || !n_highlight_positions)) {
+	} else if ((!fd->f_data->hlt_len && (!highlight_positions || !n_highlight_positions)) || g_text_no_search(fd->f_data, t)) {
 		prn:
-		g_print_text(drv, fd->ses->term->dev, x, y, t->style, t->text, NULL);
+		g_print_text(dev, x, y, t->style, t->text, NULL);
 	} else {
-		size_t tlen = strlen(t->text);
+		int tlen = (int)strlen(cast_const_char t->text);
 		int found;
 		int start = t->srch_pos;
 		int end = t->srch_pos + tlen;
@@ -259,23 +275,21 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 		unsigned char *tx;
 		int txl;
 		int pmask;
-		size_t ii;
+		int ii;
 		struct style *inv;
 
 		intersect(fd->f_data->hlt_pos, fd->f_data->hlt_len, start, tlen, &hl_start, &hl_len);
-		
+
 #define B_EQUAL(t, m) (highlight_positions[t] + highlight_lengths[t] > start && highlight_positions[t] < end)
 #define B_ABOVE(t, m) (highlight_positions[t] >= end)
 		BIN_SEARCH(n_highlight_positions, B_EQUAL, B_ABOVE, *, found);
 		mask = mem_calloc(tlen);
-		if (found != -1)
-		{
+		if (found != -1) {
 			while (found > 0 && B_EQUAL(found - 1, *)) found--;
 			while (found < n_highlight_positions && !B_ABOVE(found, *)) {
 				int pos = highlight_positions[found] - t->srch_pos;
-				int ii = 0;
 				for (ii = 0; ii < highlight_lengths[found]; ii++) {
-					if (pos >= 0 && (size_t)pos < tlen) mask[pos] = 1;
+					if (pos >= 0 && pos < tlen) mask[pos] = 1;
 					pos++;
 				}
 				found++;
@@ -301,7 +315,7 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 		pmask = -1;
 		for (ii = 0; ii < tlen; ii++) {
 			if (mask[ii] != pmask) {
-				g_print_text(drv, fd->ses->term->dev, x, y, pmask ? inv : t->style, tx, &x);
+				g_print_text(dev, x, y, pmask ? inv : t->style, tx, &x);
 				mem_free(tx);
 				tx = init_str();
 				txl = 0;
@@ -309,7 +323,7 @@ void g_text_draw(struct f_data_c *fd, struct g_object_text *t, int x, int y)
 			add_chr_to_str(&tx, &txl, t->text[ii]);
 			pmask = mask[ii];
 		}
-		g_print_text(drv, fd->ses->term->dev, x, y, pmask ? inv : t->style, tx, &x);
+		g_print_text(dev, x, y, pmask ? inv : t->style, tx, &x);
 		mem_free(tx);
 		g_free_style(inv);
 		mem_free(mask);
@@ -369,6 +383,9 @@ static inline struct g_object **g_find_line(struct g_object **a, int n, int p)
 	return &a[res];
 }
 
+#undef OBJ_EQ
+#undef OBJ_ABOVE
+
 void g_area_draw(struct f_data_c *fd, struct g_object_area *a, int xx, int yy)
 {
 	struct g_object **i;
@@ -383,11 +400,11 @@ void g_area_draw(struct f_data_c *fd, struct g_object_area *a, int xx, int yy)
 	root_x = xx, root_y = yy;
 	if (!l1) {
 		if (y1 > a->yw) return;
-		else l1 = (struct g_object **)&a->lines[0];
+		else l1 = (struct g_object **)(void *)&a->lines[0];
 	}
 	if (!l2) {
 		if (y2 < 0) return;
-		else l2 = (struct g_object **)&a->lines[a->n_lines - 1];
+		else l2 = (struct g_object **)(void *)&a->lines[a->n_lines - 1];
 	}
 	for (i = l1; i <= l2; i++) {
 		struct g_object *o = *i;
@@ -401,10 +418,6 @@ void g_area_destruct(struct g_object_area *a)
 {
 	int i;
 	g_release_background(a->bg);
-	for (i = 0; i < a->n_lfo; i++) a->lfo[i]->destruct(a->lfo[i]);
-	mem_free(a->lfo);
-	for (i = 0; i < a->n_rfo; i++) a->rfo[i]->destruct(a->rfo[i]);
-	mem_free(a->rfo);
 	for (i = 0; i < a->n_lines; i++) a->lines[i]->destruct(a->lines[i]);
 	mem_free(a);
 }
@@ -412,8 +425,6 @@ void g_area_destruct(struct g_object_area *a)
 void g_area_get_list(struct g_object_area *a, void (*f)(struct g_object *parent, struct g_object *child))
 {
 	int i;
-	for (i = 0; i < a->n_lfo; i++) f((struct g_object *)a, a->lfo[i]);
-	for (i = 0; i < a->n_rfo; i++) f((struct g_object *)a, a->rfo[i]);
 	for (i = 0; i < a->n_lines; i++) f((struct g_object *)a, (struct g_object *)a->lines[i]);
 }
 
@@ -431,13 +442,13 @@ void get_scrollbar_pos(int dsize, int total, int vsize, int vpos, int *start, in
 		*start = *end = 0;
 		return;
 	}
-	ssize = (double)dsize * vsize / total;
+	ssize = (int)((double)dsize * vsize / total);
 	if (ssize < G_SCROLL_BAR_MIN_SIZE) ssize = G_SCROLL_BAR_MIN_SIZE;
 	if (total == vsize) {
 		*start = 0; *end = dsize;
 		return;
 	}
-	*start = (double)(dsize - ssize) * vpos / (total - vsize);
+	*start = (int)((double)(dsize - ssize) * vpos / (total - vsize) + 0.5);
 	*end = *start + ssize;
 	if (*start > dsize) *start = dsize;
 	if (*start < 0) *start = 0;
@@ -452,9 +463,9 @@ void get_scrollbar_pos(int dsize, int total, int vsize, int vpos, int *start, in
 	*/
 }
 
-long scroll_bar_frame_color;
-long scroll_bar_area_color;
-long scroll_bar_bar_color;
+static long scroll_bar_frame_color;
+static long scroll_bar_area_color;
+static long scroll_bar_bar_color;
 
 void draw_vscroll_bar(struct graphics_device *dev, int x, int y, int yw, int total, int view, int pos)
 {
@@ -490,7 +501,7 @@ static void g_get_search(struct f_data *f, unsigned char *s)
 {
 	int i;
 	if (!s || !*s) return;
-	if (f->last_search && !strcmp(f->last_search, s)) return;
+	if (f->last_search && !strcmp(cast_const_char f->last_search, cast_const_char s)) return;
 	mem_free(f->search_positions);
 	mem_free(f->search_lengths);
 	f->search_positions = DUMMY, f->search_lengths = DUMMY, f->n_search_positions = 0;
@@ -518,6 +529,11 @@ static void g_get_search(struct f_data *f, unsigned char *s)
 	}
 }
 
+static void draw_root(struct f_data_c *scr, int x, int y)
+{
+	scr->f_data->root->draw(scr, scr->f_data->root, x, y);
+}
+
 void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active)
 {
 	int r = 0;
@@ -538,19 +554,19 @@ void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active)
 		}
 	}
 
-	if (vs->view_pos > scr->f_data->y - scr->yw + scr->f_data->hsb * G_SCROLL_BAR_WIDTH) vs->view_pos = scr->f_data->y - scr->yw + scr->f_data->hsb * G_SCROLL_BAR_WIDTH;
+	if (vs->view_pos > scr->f_data->y - scr->yw + scr->hsb * G_SCROLL_BAR_WIDTH) vs->view_pos = scr->f_data->y - scr->yw + scr->hsb * G_SCROLL_BAR_WIDTH;
 	if (vs->view_pos < 0) vs->view_pos = 0;
-	if (vs->view_posx > scr->f_data->x - scr->xw + scr->f_data->vsb * G_SCROLL_BAR_WIDTH) vs->view_posx = scr->f_data->x - scr->xw + scr->f_data->vsb * G_SCROLL_BAR_WIDTH;
+	if (vs->view_posx > scr->f_data->x - scr->xw + scr->vsb * G_SCROLL_BAR_WIDTH) vs->view_posx = scr->f_data->x - scr->xw + scr->vsb * G_SCROLL_BAR_WIDTH;
 	if (vs->view_posx < 0) vs->view_posx = 0;
 	vx = vs->view_posx;
 	vy = vs->view_pos;
 	restrict_clip_area(t->dev, &old, scr->xp, scr->yp, scr->xp + xw, scr->yp + yw);
-	if (scr->f_data->vsb) draw_vscroll_bar(t->dev, scr->xp + xw - G_SCROLL_BAR_WIDTH, scr->yp, yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH, scr->f_data->y, yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH, vs->view_pos);
-	if (scr->f_data->hsb) draw_hscroll_bar(t->dev, scr->xp, scr->yp + yw - G_SCROLL_BAR_WIDTH, xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->f_data->x, xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, vs->view_posx);
-	if (scr->f_data->vsb && scr->f_data->hsb) drv->fill_area(t->dev, scr->xp + xw - G_SCROLL_BAR_WIDTH, scr->yp + yw - G_SCROLL_BAR_WIDTH, scr->xp + xw, scr->yp + yw, scroll_bar_frame_color);
-	restrict_clip_area(t->dev, NULL, scr->xp, scr->yp, scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH);
+	if (scr->vsb) draw_vscroll_bar(t->dev, scr->xp + xw - G_SCROLL_BAR_WIDTH, scr->yp, yw - scr->hsb * G_SCROLL_BAR_WIDTH, scr->f_data->y, yw - scr->hsb * G_SCROLL_BAR_WIDTH, vs->view_pos);
+	if (scr->hsb) draw_hscroll_bar(t->dev, scr->xp, scr->yp + yw - G_SCROLL_BAR_WIDTH, xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->f_data->x, xw - scr->vsb * G_SCROLL_BAR_WIDTH, vs->view_posx);
+	if (scr->vsb && scr->hsb) drv->fill_area(t->dev, scr->xp + xw - G_SCROLL_BAR_WIDTH, scr->yp + yw - G_SCROLL_BAR_WIDTH, scr->xp + xw, scr->yp + yw, scroll_bar_frame_color);
+	restrict_clip_area(t->dev, NULL, scr->xp, scr->yp, scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH);
 	/*debug("buu: %d %d %d, %d %d %d", scr->xl, vx, xw, scr->yl, vy, yw);*/
-	if (drv->flags & GD_DONT_USE_SCROLL) goto rrr;
+	if (drv->flags & GD_DONT_USE_SCROLL && overwrite_instead_of_scroll) goto rrr;
 	if (scr->xl == -1 || scr->yl == -1) goto rrr;
 	if (is_rect_valid(&scr->ses->win->redr)) goto rrr;
 	if (scr->xl - vx > xw || vx - scr->xl > xw ||
@@ -567,13 +583,13 @@ void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active)
 				struct rect clip1;
 				/*fprintf(stderr, "scroll: %d,%d %d,%d\n", r->x1, r->y1, r->x2, r->y2);*/
 				restrict_clip_area(t->dev, &clip1, r->x1, r->y1, r->x2, r->y2);
-				scr->f_data->root->draw(scr, scr->f_data->root, scr->xp - vs->view_posx, scr->yp - vs->view_pos - (scr->yl - vy));
+				draw_root(scr, scr->xp - vs->view_posx, scr->yp - vs->view_pos - (scr->yl - vy));
 				drv->set_clip_area(t->dev, &clip1);
 			}
 			mem_free(rs);
 		}
 	}
-	
+
 	if (scr->yl != vy) {
 		rs = NULL;
 		r |= drv->vscroll(t->dev, &rs, scr->yl - vy);
@@ -584,41 +600,41 @@ void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active)
 				struct rect clip1;
 				/*fprintf(stderr, "scroll: %d,%d %d,%d\n", r->x1, r->y1, r->x2, r->y2);*/
 				restrict_clip_area(t->dev, &clip1, r->x1, r->y1, r->x2, r->y2);
-				scr->f_data->root->draw(scr, scr->f_data->root, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
+				draw_root(scr, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
 				drv->set_clip_area(t->dev, &clip1);
 			}
 			mem_free(rs);
 		}
 	}
-	
+
 	if (r) {
 		struct rect clip1;
 		if (scr->xl < vx)  {
 			if (scr->yl < vy) {
-				restrict_clip_area(t->dev, &clip1, scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH - (vx - scr->xl), scr->yp, scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl));
+				restrict_clip_area(t->dev, &clip1, scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH - (vx - scr->xl), scr->yp, scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl));
 			} else {
-				restrict_clip_area(t->dev, &clip1, scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH - (vx - scr->xl), scr->yp + (scr->yl - vy), scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH);
+				restrict_clip_area(t->dev, &clip1, scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH - (vx - scr->xl), scr->yp + (scr->yl - vy), scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH);
 			}
 		} else {
 			if (scr->yl < vy) {
-				restrict_clip_area(t->dev, &clip1, scr->xp, scr->yp, scr->xp + (scr->xl - vx), scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl));
+				restrict_clip_area(t->dev, &clip1, scr->xp, scr->yp, scr->xp + (scr->xl - vx), scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl));
 			} else {
-				restrict_clip_area(t->dev, &clip1, scr->xp, scr->yp + (scr->yl - vy), scr->xp + (scr->xl - vx), scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH);
+				restrict_clip_area(t->dev, &clip1, scr->xp, scr->yp + (scr->yl - vy), scr->xp + (scr->xl - vx), scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH);
 			}
 		}
-		scr->f_data->root->draw(scr, scr->f_data->root, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
+		draw_root(scr, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
 		drv->set_clip_area(t->dev, &clip1);
 		if (scr->yl < vy) {
-			restrict_clip_area(t->dev, NULL, scr->xp, scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl), scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH);
+			restrict_clip_area(t->dev, NULL, scr->xp, scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH - (vy - scr->yl), scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + yw - scr->hsb * G_SCROLL_BAR_WIDTH);
 		} else {
-			restrict_clip_area(t->dev, NULL, scr->xp, scr->yp, scr->xp + xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + (scr->yl - vy));
+			restrict_clip_area(t->dev, NULL, scr->xp, scr->yp, scr->xp + xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + (scr->yl - vy));
 		}
-		scr->f_data->root->draw(scr, scr->f_data->root, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
+		draw_root(scr, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
 	}
 
 	goto eee;
 	rrr:
-	scr->f_data->root->draw(scr, scr->f_data->root, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
+	draw_root(scr, scr->xp - vs->view_posx, scr->yp - vs->view_pos);
 	eee:
 	scr->xl = vx;
 	scr->yl = vy;
@@ -629,29 +645,18 @@ void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active)
 	n_highlight_positions = 0;
 }
 
-int g_forward_mouse(struct f_data_c *fd, struct g_object *a, int x, int y, int b)
-{
-	if (x >= a->x && x < a->x + a->xw && y >= a->y && y < a->y + a->yw) {
-		a->mouse_event(fd, a, x - a->x, y - a->y, b);
-		return 1;
-	}
-	return 0;
-}
-
 struct draw_data {
 	struct f_data_c *fd;
 	struct g_object *o;
 };
 
-void draw_one_object_fn(struct terminal *, struct draw_data *);  /* prototype */
-
-void draw_one_object_fn(struct terminal *t, struct draw_data *d)
+static void draw_one_object_fn(struct terminal *t, struct draw_data *d)
 {
 	struct rect clip;
 	struct f_data_c *scr = d->fd;
 	struct g_object *o = d->o;
 	int x, y;
-	restrict_clip_area(t->dev, &clip, scr->xp, scr->yp, scr->xp + scr->xw - scr->f_data->vsb * G_SCROLL_BAR_WIDTH, scr->yp + scr->yw - scr->f_data->hsb * G_SCROLL_BAR_WIDTH);
+	restrict_clip_area(t->dev, &clip, scr->xp, scr->yp, scr->xp + scr->xw - scr->vsb * G_SCROLL_BAR_WIDTH, scr->yp + scr->yw - scr->hsb * G_SCROLL_BAR_WIDTH);
 	get_object_pos(o, &x, &y);
 	o->draw(scr, o, scr->xp - scr->vs->view_posx + x, scr->yp - scr->vs->view_pos + y);
 	drv->set_clip_area(t->dev, &clip);
@@ -679,16 +684,44 @@ void draw_one_object(struct f_data_c *scr, struct g_object *o)
 	n_highlight_positions = h3;
 }
 
+int g_forward_mouse(struct f_data_c *fd, struct g_object *a, int x, int y, int b)
+{
+	int r = 0;
+	if (x < a->x) r |= 1;
+	if (x >= a->x + a->xw) r |= 2;
+	if (y < a->y) r |= 4;
+	if (y >= a->y + a->yw) r |= 8;
+	if (!r) {
+		a->mouse_event(fd, a, x - a->x, y - a->y, b);
+		return 0;
+	}
+	return r;
+}
+
 void g_area_mouse(struct f_data_c *fd, struct g_object_area *a, int x, int y, int b)
 {
-	int i;
-	for (i = 0; i < a->n_lines; i++) if (g_forward_mouse(fd, (struct g_object *)a->lines[i], x, y, b)) return;
+	int found, g;
+#define A_EQ(m, n)	((g = g_forward_mouse(fd, (struct g_object *)a->lines[m], x, y, b)), !g)
+#define A_AB(m, n)	(g & 4)
+	BIN_SEARCH(a->n_lines, A_EQ, A_AB, *, found);
+	found = found + 1;	/* against warning */
+#undef A_EQ
+#undef A_AB
+	/*int i;
+	for (i = 0; i < a->n_lines; i++) if (!g_forward_mouse(fd, (struct g_object *)a->lines[i], x, y, b)) return;*/
 }
 
 void g_line_mouse(struct f_data_c *fd, struct g_object_line *a, int x, int y, int b)
 {
-	int i;
-	for (i = 0; i < a->n_entries; i++) if (g_forward_mouse(fd, (struct g_object *)a->entries[i], x, y, b)) return;
+	int found, g;
+#define A_EQ(m, n)	((g = g_forward_mouse(fd, (struct g_object *)a->entries[m], x, y, b)), !g)
+#define A_AB(m, n)	(g & 1)
+	BIN_SEARCH(a->n_entries, A_EQ, A_AB, *, found);
+	found = found + 1;	/* against warning */
+#undef A_EQ
+#undef A_AB
+	/*int i;
+	for (i = 0; i < a->n_entries; i++) if (!g_forward_mouse(fd, (struct g_object *)a->entries[i], x, y, b)) return;*/
 }
 
 static struct f_data *ffff;
@@ -727,7 +760,7 @@ void get_parents(struct f_data *f, struct g_object *a)
 	if (a->get_list) a->get_list(a, get_parents_sub);
 }
 
-void get_object_pos(struct g_object *o, int *x, int *y)
+static void get_object_pos(struct g_object *o, int *x, int *y)
 {
 	*x = *y = 0;
 	while (o) {
@@ -761,11 +794,12 @@ static void g_set_current_link(struct f_data_c *fd, struct g_object_text *a, int
 			struct link *l=&fd->f_data->links[a->link_num];
 			struct form_state *fs;
 			int xx,yy;
-			
+
 			if (!l->form)return;
 			if (l->type==L_AREA)
 			{
 				struct line_info *ln;
+				int aa;
 				if (!(fs=find_form_state(fd,l->form)))return;
 
 				if (g_char_width(a->style,' ')) {
@@ -775,16 +809,13 @@ static void g_set_current_link(struct f_data_c *fd, struct g_object_text *a, int
 				xx=xx<0?0:xx;
 				yy=a->link_order;
 				yy+=fs->vypos;
-				if ((ln = format_text(fs->value, l->form->cols, l->form->wrap, fd->f_data->opt.cp))) {
-					int a;
-					for (a = 0; ln[a].st; a++) if (a==yy){
-						int bla=textptr_diff(ln[a].en,ln[a].st, fd->f_data->opt.cp);
-						
-						fs->state=ln[a].st-fs->value;
-						fs->state = textptr_add(fs->value + fs->state, xx<bla?xx:bla, fd->f_data->opt.cp) - fs->value;
-						break;
-					}
-					mem_free(ln);
+				ln = format_text(fs->value, l->form->cols, l->form->wrap, fd->f_data->opt.cp);
+				for (aa = 0; ln[aa].st; aa++) if (aa==yy){
+					int bla=textptr_diff(ln[aa].en,ln[aa].st, fd->f_data->opt.cp);
+
+					fs->state=(int)(ln[aa].st-fs->value);
+					fs->state = (int)(textptr_add(fs->value + fs->state, xx<bla?xx:bla, fd->f_data->opt.cp) - fs->value);
+					break;
 				}
 				return;
 			}
@@ -792,7 +823,7 @@ static void g_set_current_link(struct f_data_c *fd, struct g_object_text *a, int
 			if (g_char_width(a->style,' ')) {
 				xx=x/g_char_width(a->style,' ');
 			} else xx=x;
-			fs->state=textptr_add(fs->value + ((size_t)fs->vpos > strlen(fs->value) ? strlen(fs->value) : (size_t)fs->vpos), (xx<0?0:xx), fd->f_data->opt.cp) - fs->value;
+			fs->state=(int)(textptr_add(fs->value + ((size_t)fs->vpos > strlen(cast_const_char fs->value) ? strlen(cast_const_char fs->value) : (size_t)fs->vpos), (xx<0?0:xx), fd->f_data->opt.cp) - fs->value);
 		}
 	}
 }
@@ -810,11 +841,10 @@ void g_text_mouse(struct f_data_c *fd, struct g_object_text *a, int x, int y, in
 		struct link *l=&(fd->f_data->links[fd->vs->current_link]);
 
 		if (l->js_event&&l->js_event->up_code&&(b&BM_ACT)==B_UP)
-			jsint_execute_code(fd,l->js_event->up_code,strlen(l->js_event->up_code),-1,-1,-1, NULL);
+			jsint_execute_code(fd,l->js_event->up_code,strlen(cast_const_char l->js_event->up_code),-1,-1,-1, NULL);
 
 		if (l->js_event&&l->js_event->down_code&&(b&BM_ACT)==B_DOWN)
-			jsint_execute_code(fd,l->js_event->down_code,strlen(l->js_event->down_code),-1,-1,-1, NULL);
-		
+			jsint_execute_code(fd,l->js_event->down_code,strlen(cast_const_char l->js_event->down_code),-1,-1,-1, NULL);
 	}
 #endif
 
@@ -843,7 +873,7 @@ void g_text_mouse(struct f_data_c *fd, struct g_object_text *a, int x, int y, in
 static void process_sb_event(struct f_data_c *fd, int off, int h)
 {
 	int spos, epos;
-	int w = h ? fd->f_data->hsbsize : fd->f_data->vsbsize;
+	int w = h ? fd->hsbsize : fd->vsbsize;
 	get_scrollbar_pos(w - 4, h ? fd->f_data->x : fd->f_data->y, w, h ? fd->vs->view_posx : fd->vs->view_pos, &spos, &epos);
 	spos += 2;
 	epos += 2;
@@ -851,13 +881,16 @@ static void process_sb_event(struct f_data_c *fd, int off, int h)
 	if (off >= spos && off < epos) {
 		fd->ses->scrolling = 1;
 		fd->ses->scrolltype = h;
-		fd->ses->scrolloff = off - spos - 1;
+		fd->ses->scrolloff = off - spos;
 		return;
 	}
-	if (off < spos) if (h) fd->vs->view_posx -= fd->xw - fd->f_data->vsb * G_SCROLL_BAR_WIDTH;
-			else fd->vs->view_pos -= fd->yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
-	else if (h) fd->vs->view_posx += fd->xw - fd->f_data->vsb * G_SCROLL_BAR_WIDTH;
-		else fd->vs->view_pos += fd->yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
+	if (off < spos) {
+		if (h) fd->vs->view_posx -= fd->xw - fd->vsb * G_SCROLL_BAR_WIDTH;
+		else fd->vs->view_pos -= fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH;
+	} else {
+		if (h) fd->vs->view_posx += fd->xw - fd->vsb * G_SCROLL_BAR_WIDTH;
+		else fd->vs->view_pos += fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH;
+	}
 	fd->vs->orig_view_pos = fd->vs->view_pos;
 	fd->vs->orig_view_posx = fd->vs->view_posx;
 	draw_graphical_doc(fd->ses->term, fd, 1);
@@ -866,22 +899,24 @@ static void process_sb_event(struct f_data_c *fd, int off, int h)
 static void process_sb_move(struct f_data_c *fd, int off)
 {
 	int h = fd->ses->scrolltype;
-	int w = h ? fd->f_data->hsbsize : fd->f_data->vsbsize;
+	int w = h ? fd->hsbsize : fd->vsbsize;
 	int rpos = off - 2 - fd->ses->scrolloff;
 	int st, en;
+	int new_val;
 	get_scrollbar_pos(w - 4, h ? fd->f_data->x : fd->f_data->y, w, h ? fd->vs->view_posx : fd->vs->view_pos, &st, &en);
 	if (en - st >= w - 4) return;
 	/*
 	*(h ? &fd->vs->view_posx : &fd->vs->view_pos) = rpos * (h ? fd->f_data->x : fd->f_data->y) / (w - 4);
 	*/
-	if (!(w - 4 - (en - st))) return;
-	*(h ? &fd->vs->view_posx : &fd->vs->view_pos) = rpos * (double)(h ? fd->f_data->x - w : fd->f_data->y - w) / (w - 4 - (en - st));
+	if (w - 4 - (en - st) <= 0) return;
+	new_val = (int)(rpos * (double)(h ? fd->f_data->x - w : fd->f_data->y - w) / (w - 4 - (en - st)) + 0.5);
+	*(h ? &fd->vs->view_posx : &fd->vs->view_pos) = new_val;
 	fd->vs->orig_view_pos = fd->vs->view_pos;
 	fd->vs->orig_view_posx = fd->vs->view_posx;
 	draw_graphical_doc(fd->ses->term, fd, 1);
 }
 
-static inline int ev_in_rect(struct event *ev, int x1, int y1, int x2, int y2)
+static inline int ev_in_rect(struct links_event *ev, int x1, int y1, int x2, int y2)
 {
 	return ev->x >= x1 && ev->y >= y1 && ev->x < x2 && ev->y < y2;
 }
@@ -889,7 +924,7 @@ static inline int ev_in_rect(struct event *ev, int x1, int y1, int x2, int y2)
 int is_link_in_view(struct f_data_c *fd, int nl)
 {
 	struct link *l = &fd->f_data->links[nl];
-	return fd->vs->view_pos < l->r.y2 && fd->vs->view_pos + fd->f_data->opt.yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH > l->r.y1;
+	return fd->vs->view_pos < l->r.y2 && fd->vs->view_pos + fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH > l->r.y1;
 }
 
 static int skip_link(struct f_data_c *fd, int nl)
@@ -903,10 +938,10 @@ static void redraw_link(struct f_data_c *fd, int nl)
 	struct link *l = &fd->f_data->links[nl];
 	struct rect r;
 	memcpy(&r, &l->r, sizeof(struct rect));
-	r.x1 += fd->f_data->opt.xp - fd->vs->view_posx;
-	r.x2 += fd->f_data->opt.xp - fd->vs->view_posx;
-	r.y1 += fd->f_data->opt.yp - fd->vs->view_pos;
-	r.y2 += fd->f_data->opt.yp - fd->vs->view_pos;
+	r.x1 += fd->xp - fd->vs->view_posx;
+	r.x2 += fd->xp - fd->vs->view_posx;
+	r.y1 += fd->yp - fd->vs->view_pos;
+	r.y2 += fd->yp - fd->vs->view_pos;
 	t_redraw(fd->ses->term->dev, &r);
 }
 
@@ -914,7 +949,7 @@ static int lr_link(struct f_data_c *fd, int nl)
 {
 	struct link *l = &fd->f_data->links[nl];
 	int xx = fd->vs->view_posx;
-	if (l->r.x2 > fd->vs->view_posx + fd->xw - fd->f_data->vsb * G_SCROLL_BAR_WIDTH) fd->vs->view_posx = l->r.x2 - (fd->xw - fd->f_data->vsb * G_SCROLL_BAR_WIDTH);
+	if (l->r.x2 > fd->vs->view_posx + fd->xw - fd->vsb * G_SCROLL_BAR_WIDTH) fd->vs->view_posx = l->r.x2 - (fd->xw - fd->vsb * G_SCROLL_BAR_WIDTH);
 	if (l->r.x1 < fd->vs->view_posx) fd->vs->view_posx = l->r.x1;
 	fd->vs->orig_view_posx = fd->vs->view_posx;
 	return xx != fd->vs->view_posx;
@@ -933,7 +968,7 @@ int g_next_link(struct f_data_c *fd, int dir)
 	if (n < 0 || n >= fd->f_data->nlinks) {
 		if (r == 1) {
 			fd->vs->current_link = -1;
-			if (fd->vs->view_pos > fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) fd->vs->view_pos = fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
+			if (fd->vs->view_pos > fd->f_data->y - fd->yw + fd->hsb * G_SCROLL_BAR_WIDTH) fd->vs->view_pos = fd->f_data->y - fd->yw + fd->hsb * G_SCROLL_BAR_WIDTH;
 			if (fd->vs->view_pos < 0) fd->vs->view_pos = 0;
 			if (orig_link != -1 && is_link_in_view(fd, orig_link)) fd->vs->current_link = orig_link;
 			fd->vs->orig_link = fd->vs->current_link;
@@ -945,11 +980,11 @@ int g_next_link(struct f_data_c *fd, int dir)
 				fd->vs->orig_view_pos = fd->vs->view_pos;
 				return 0;
 			}
-			fd->vs->view_pos -= fd->f_data->opt.yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
+			fd->vs->view_pos -= fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH;
 			fd->vs->orig_view_pos = fd->vs->view_pos;
 		} else {
-			if (fd->vs->view_pos >= fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) return 0;
-			fd->vs->view_pos += fd->f_data->opt.yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
+			if (fd->vs->view_pos >= fd->f_data->y - fd->yw + fd->hsb * G_SCROLL_BAR_WIDTH) return 0;
+			fd->vs->view_pos += fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH;
 			fd->vs->orig_view_pos = fd->vs->view_pos;
 		}
 		r = 1;
@@ -989,10 +1024,34 @@ static void unset_link(struct f_data_c *fd)
 	}
 }
 
-int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
+static int scroll_vh(int *vp, int *ovp, int *sc, int d, int limit)
+{
+	int o = *vp;
+	*vp += d;
+	if (*vp > limit)
+		*vp = limit;
+	if (*vp < 0)
+		*vp = 0;
+	*ovp = *vp;
+	o -= *vp;
+	if (sc) *sc -= o;
+	return o ? 3 : 0;
+}
+
+static int scroll_v(struct f_data_c *fd, int y)
+{
+	return scroll_vh(&fd->vs->view_pos, &fd->vs->orig_view_pos, fd->ses->scrolling == 2 ? &fd->ses->scrolloff : NULL, y, fd->f_data->y - fd->yw + fd->hsb * G_SCROLL_BAR_WIDTH);
+}
+
+static int scroll_h(struct f_data_c *fd, int x)
+{
+	return scroll_vh(&fd->vs->view_posx, &fd->vs->orig_view_posx, fd->ses->scrolling == 2 ? &fd->ses->scrolltype : NULL, x, fd->f_data->x - fd->xw + fd->vsb * G_SCROLL_BAR_WIDTH);
+}
+
+int g_frame_ev(struct session *ses, struct f_data_c *fd, struct links_event *ev)
 {
 	if (!fd->f_data) return 0;
-	switch (ev->ev) {
+	switch ((int)ev->ev) {
 		case EV_MOUSE:
 			if ((ev->b & BM_BUTT) == B_WHEELUP) goto up;
 			if ((ev->b & BM_BUTT) == B_WHEELDOWN) goto down;
@@ -1022,17 +1081,16 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 				break;
 			}
 
-	
-			if ((ev->b & BM_ACT) == B_DOWN && fd->f_data->vsb && ev_in_rect(ev, fd->xw - G_SCROLL_BAR_WIDTH, 0, fd->xw, fd->yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH)) {
+			if ((ev->b & BM_ACT) == B_DOWN && fd->vsb && ev_in_rect(ev, fd->xw - G_SCROLL_BAR_WIDTH, 0, fd->xw, fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH)) {
 				process_sb_event(fd, ev->y, 0);
 				break;
 			}
-			if ((ev->b & BM_ACT) == B_DOWN && fd->f_data->hsb && ev_in_rect(ev, 0, fd->yw - G_SCROLL_BAR_WIDTH, fd->xw - fd->f_data->vsb * G_SCROLL_BAR_WIDTH, fd->yw)) {
+			if ((ev->b & BM_ACT) == B_DOWN && fd->hsb && ev_in_rect(ev, 0, fd->yw - G_SCROLL_BAR_WIDTH, fd->xw - fd->vsb * G_SCROLL_BAR_WIDTH, fd->yw)) {
 				process_sb_event(fd, ev->x, 1);
 				break;
 			}
-			if (fd->f_data->vsb && ev_in_rect(ev, fd->xw - G_SCROLL_BAR_WIDTH, 0, fd->xw, fd->yw)) return 0;
-			if (fd->f_data->hsb && ev_in_rect(ev, 0, fd->yw - G_SCROLL_BAR_WIDTH, fd->xw, fd->yw)) return 0;
+			if (fd->vsb && ev_in_rect(ev, fd->xw - G_SCROLL_BAR_WIDTH, 0, fd->xw, fd->yw)) return 0;
+			if (fd->hsb && ev_in_rect(ev, 0, fd->yw - G_SCROLL_BAR_WIDTH, fd->xw, fd->yw)) return 0;
 
 			if ((ev->b & BM_ACT) == B_DOWN && (ev->b & BM_BUTT) == B_MIDDLE) {
 				scrll:
@@ -1050,7 +1108,7 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 			if (!(ev->b == (B_LEFT | B_UP) && fd->f_data->hlt_len && fd->f_data->start_highlight_x == -1)) {
 				fd->vs->current_link = -1;
 				fd->vs->orig_link = fd->vs->current_link;
-				fd->f_data->root->mouse_event(fd, fd->f_data->root, ev->x + fd->vs->view_posx, ev->y + fd->vs->view_pos, ev->b);
+				fd->f_data->root->mouse_event(fd, fd->f_data->root, ev->x + fd->vs->view_posx, ev->y + fd->vs->view_pos, (int)ev->b);
 				if (previous_link!=fd->vs->current_link)
 					change_screen_status(ses);
 				print_screen_status(ses);
@@ -1058,41 +1116,42 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 
 			/* highlight text */
 			if ((ev->b & BM_ACT) == B_DOWN && (ev->b & BM_BUTT) == B_LEFT) {   /* start highlighting */
+				int need_redraw = !!fd->f_data->hlt_len;
 				fd->f_data->start_highlight_x = ev->x;
 				fd->f_data->start_highlight_y = ev->y;
 				fd->f_data->hlt_len = 0;
 				fd->f_data->hlt_pos = -1;
-				return 1;
+				return need_redraw;
 			}
 			if (((ev->b & BM_ACT) == B_DRAG || (ev->b & BM_ACT) == B_UP) && (ev->b & BM_BUTT) == B_LEFT) {	/* stop highlighting */
 				struct g_object_text *t;
 				if (fd->f_data->start_highlight_x != -1) {
 					if (abs(ev->x - fd->f_data->start_highlight_x) < 8 && abs(ev->y - fd->f_data->start_highlight_y) < 8) goto skip_hl;
-					t=g_find_nearest_object(fd->f_data, fd->f_data->start_highlight_x + fd->vs->view_posx, fd->f_data->start_highlight_y + fd->vs->view_pos);
+					t = g_find_nearest_object(fd->f_data, fd->f_data->start_highlight_x + fd->vs->view_posx, fd->f_data->start_highlight_y + fd->vs->view_pos);
 
-					if (t)
-					{
+					if (t) {
 						g_get_search_data(fd->f_data);
-						fd->f_data->hlt_pos=t->srch_pos+g_find_text_pos(t, fd->f_data->start_highlight_x+fd->vs->view_posx);
+						fd->f_data->hlt_pos = t->srch_pos+g_find_text_pos(t, fd->f_data->start_highlight_x+fd->vs->view_posx);
 						fd->f_data->hlt_len=0;
 					}
 					fd->f_data->start_highlight_x = -1;
 					fd->f_data->start_highlight_y = -1;
 				}
 				if (fd->f_data->hlt_pos == -1) goto skip_hl;
-				t=g_find_nearest_object(fd->f_data, ev->x + fd->vs->view_posx, ev->y + fd->vs->view_pos);
+				t = g_find_nearest_object(fd->f_data, ev->x + fd->vs->view_posx, ev->y + fd->vs->view_pos);
 
-				if (t)
-				{
+				if (t) {
 					int end;
 					g_get_search_data(fd->f_data);
-					end=t->srch_pos+g_find_text_pos(t, ev->x+fd->vs->view_posx);
-					fd->f_data->hlt_len=end-fd->f_data->hlt_pos;
+					end = t->srch_pos + g_find_text_pos(t, ev->x+fd->vs->view_posx);
+					fd->f_data->hlt_len = end-fd->f_data->hlt_pos;
 					if ((ev->b & BM_ACT) == B_UP || (ev->b & BM_ACT) == B_DRAG) {
 						unsigned char *m = memacpy(fd->f_data->srch_string + fd->f_data->hlt_pos + (fd->f_data->hlt_len > 0 ? 0 : fd->f_data->hlt_len), fd->f_data->hlt_len > 0 ? fd->f_data->hlt_len : -fd->f_data->hlt_len);
 						if (m) {
 							unsigned char *p = m;
-							while ((p = strchr(p, 1))) *p++ = ' ';
+							while ((p = cast_uchar strchr(cast_const_char p, 1))) *p++ = ' ';
+							p = m;
+							while ((p = cast_uchar strstr(cast_const_char p, "\302\255"))) memmove(p, p + 2, strlen(cast_const_char(p + 2)) + 1);
 							if (*m) set_clipboard_text(fd->ses->term, m);
 							mem_free(m);
 						}
@@ -1101,6 +1160,10 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 				}
 			}
 			skip_hl:
+			if (((ev->b & BM_ACT) == B_MOVE || (ev->b & BM_ACT) == B_UP) && (ev->b & BM_BUTT) == B_LEFT) {	/* stop highlighting */
+				fd->f_data->start_highlight_x = -1;
+				fd->f_data->start_highlight_y = -1;
+			}
 
 #ifdef JS
 			/* process onmouseover/onmouseout handlers */
@@ -1110,11 +1173,11 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 
 			if (previous_link>=0&&previous_link<fd->f_data->nlinks)lnk=&(fd->f_data->links[previous_link]);
 				if (lnk&&lnk->js_event&&lnk->js_event->out_code)
-					jsint_execute_code(fd,lnk->js_event->out_code,strlen(lnk->js_event->out_code),-1,-1,-1, NULL);
+					jsint_execute_code(fd,lnk->js_event->out_code,strlen(cast_const_char lnk->js_event->out_code),-1,-1,-1, NULL);
 				lnk=NULL;
 				if (fd->vs->current_link>=0&&fd->vs->current_link<fd->f_data->nlinks)lnk=&(fd->f_data->links[fd->vs->current_link]);
 				if (lnk&&lnk->js_event&&lnk->js_event->over_code)
-					jsint_execute_code(fd,lnk->js_event->over_code,strlen(lnk->js_event->over_code),-1,-1,-1, NULL);
+					jsint_execute_code(fd,lnk->js_event->over_code,strlen(cast_const_char lnk->js_event->over_code),-1,-1,-1, NULL);
 			}
 #endif
 
@@ -1135,98 +1198,55 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 					return enter(ses, fd, 0);
 				}
 			}
+			if (ev->x == KBD_ENTER && fd->f_data->opt.plain == 2) {
+				ses->ds.porn_enable ^= 1;
+				html_interpret_recursive(ses->screen);
+				return 1;
+			}
 			if (ev->x == KBD_RIGHT || ev->x == KBD_ENTER) {
 				struct link *l;
 				if (fd->vs->current_link >= 0 && fd->vs->current_link < fd->f_data->nlinks) {
 					l = &fd->f_data->links[fd->vs->current_link];
-					set_window_ptr(ses->win, fd->f_data->opt.xp + l->r.x1 - fd->vs->view_posx, fd->f_data->opt.yp + l->r.y1 - fd->vs->view_pos);
+					set_window_ptr(ses->win, fd->xp + l->r.x1 - fd->vs->view_posx, fd->yp + l->r.y1 - fd->vs->view_pos);
 				} else {
-					set_window_ptr(ses->win, fd->f_data->opt.xp, fd->f_data->opt.yp);
+					set_window_ptr(ses->win, fd->xp, fd->yp);
 				}
 				return enter(ses, fd, 0);
 			}
+			if (ev->x == '*') {
+				ses->ds.display_images ^= 1;
+				html_interpret_recursive(ses->screen);
+				return 1;
+			}
 			if (ev->x == KBD_PAGE_DOWN || (ev->x == ' ' && !(ev->y & KBD_ALT)) || (upcase(ev->x) == 'F' && ev->y & KBD_CTRL)) {
 				unset_link(fd);
-				if (fd->vs->view_pos == fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos += fd->f_data->opt.yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
-			}
-			if (ev->x == '*') {
-				ses->ds.display_images ^= 1; 
-				html_interpret_recursive(ses->screen); 
-				return 1;
+				return scroll_v(fd, fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH);
 			}
 			if (ev->x == KBD_PAGE_UP || (upcase(ev->x) == 'B' && !(ev->y & KBD_ALT))) {
 				unset_link(fd);
-				if (!fd->vs->view_pos) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos -= fd->f_data->opt.yw - fd->f_data->hsb * G_SCROLL_BAR_WIDTH;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, -(fd->yw - fd->hsb * G_SCROLL_BAR_WIDTH));
 			}
 			if (0) {
 				down:
-				if (fd->vs->view_pos == fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos += 64;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, 64);
 			}
 			if (0) {
 				up:
-				if (!fd->vs->view_pos) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos -= 64;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, -64);
 			}
 			if (ev->x == KBD_DEL || (upcase(ev->x) == 'N' && ev->y & KBD_CTRL)) {
-				if (fd->vs->view_pos == fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos += 32;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, 32);
 			}
 			if (ev->x == KBD_INS || (upcase(ev->x) == 'P' && ev->y & KBD_CTRL)) {
-				if (!fd->vs->view_pos) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos -= 32;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, -32);
 			}
 			if (/*ev->x == KBD_DOWN*/ 0) {
 				down1:
-				if (fd->vs->view_pos == fd->f_data->y - fd->yw + fd->f_data->hsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos += 16;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, 16);
 			}
 			if (/*ev->x == KBD_UP*/ 0) {
 				up1:
-				if (!fd->vs->view_pos) {
-					fd->vs->orig_view_pos = fd->vs->view_pos;
-					return 0;
-				}
-				fd->vs->view_pos -= 16;
-				fd->vs->orig_view_pos = fd->vs->view_pos;
-				return 3;
+				return scroll_v(fd, -16);
 			}
 			if (ev->x == KBD_DOWN) {
 				return g_next_link(fd, 1);
@@ -1236,43 +1256,19 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 			}
 			if (ev->x == '[') {
 				left:
-				if (!fd->vs->view_posx) {
-					fd->vs->orig_view_posx = fd->vs->view_posx;
-					return 0;
-				}
-				fd->vs->view_posx -= 64;
-				fd->vs->orig_view_posx = fd->vs->view_posx;
-				return 3;
+				return scroll_h(fd, -64);
 			}
 			if (ev->x == ']') {
 				right:
-				if (fd->vs->view_posx == fd->f_data->x - fd->xw + fd->f_data->vsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_posx = fd->vs->view_posx;
-					return 0;
-				}
-				fd->vs->view_posx += 64;
-				fd->vs->orig_view_posx = fd->vs->view_posx;
-				return 3;
+				return scroll_h(fd, 64);
 			}
 			if (/*ev->x == KBD_LEFT*/ 0) {
 				left1:
-				if (!fd->vs->view_posx) {
-					fd->vs->orig_view_posx = fd->vs->view_posx;
-					return 0;
-				}
-				fd->vs->view_posx -= 16;
-				fd->vs->orig_view_posx = fd->vs->view_posx;
-				return 3;
+				return scroll_h(fd, -16);
 			}
 			if (/*ev->x == KBD_RIGHT*/ 0) {
 				right1:
-				if (fd->vs->view_posx == fd->f_data->x - fd->xw + fd->f_data->vsb * G_SCROLL_BAR_WIDTH) {
-					fd->vs->orig_view_posx = fd->vs->view_posx;
-					return 0;
-				}
-				fd->vs->view_posx += 16;
-				fd->vs->orig_view_posx = fd->vs->view_posx;
-				return 3;
+				return scroll_h(fd, 16);
 			}
 			if (ev->x == KBD_HOME || (upcase(ev->x) == 'A' && ev->y & KBD_CTRL)) {
 				fd->vs->view_pos = 0;
@@ -1331,18 +1327,18 @@ int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev)
 
 void draw_title(struct f_data_c *f)
 {
-	unsigned char *title = stracpy(!drv->set_title ? f->f_data && f->f_data->title ? f->f_data->title : (unsigned char *)"" : f->rq && f->rq->url ? f->rq->url : (unsigned char *)"");
+	unsigned char *title = stracpy(!drv->set_title && f->f_data && f->f_data->title && f->f_data->title[0] ? f->f_data->title : f->rq && f->rq->url ? f->rq->url : (unsigned char *)"");
 	int b, z, w;
 	struct graphics_device *dev = f->ses->term->dev;
-	if (drv->set_title && strchr(title, POST_CHAR)) *strchr(title, POST_CHAR) = 0;
+	if (drv->set_title && strchr(cast_const_char title, POST_CHAR)) *cast_uchar strchr(cast_const_char title, POST_CHAR) = 0;
 	w = g_text_width(bfu_style_bw, title);
 	z = 0;
-	g_print_text(drv, dev, 0, 0, bfu_style_bw, " <- ", &z);
+	g_print_text(dev, 0, 0, bfu_style_bw, cast_uchar G_LEFT_ARROW, &z);
 	f->ses->back_size = z;
 	b = (dev->size.x2 - w) - 16;
 	if (b < z) b = z;
 	drv->fill_area(dev, z, 0, b, G_BFU_FONT_SIZE, bfu_bg_color);
-	g_print_text(drv, dev, b, 0, bfu_style_bw, title, &b);
+	g_print_text(dev, b, 0, bfu_style_bw, title, &b);
 	drv->fill_area(dev, b, 0, dev->size.x2, G_BFU_FONT_SIZE, bfu_bg_color);
 	mem_free(title);
 }
@@ -1351,7 +1347,7 @@ static struct f_data *srch_f_data;
 
 static void get_searched_sub(struct g_object *p, struct g_object *c)
 {
-	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw) {
+	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw && !g_text_no_search(srch_f_data, (struct g_object_text *)c)) {
 		struct g_object_text *t = (struct g_object_text *)c;
 		int pos = srch_f_data->srch_string_size;
 		t->srch_pos = pos;
@@ -1360,7 +1356,7 @@ static void get_searched_sub(struct g_object *p, struct g_object *c)
 	if (c->get_list) c->get_list(c, get_searched_sub);
 	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_line_draw) {
 		if (srch_f_data->srch_string_size && srch_f_data->srch_string[srch_f_data->srch_string_size - 1] != ' ')
-			add_to_str(&srch_f_data->srch_string, &srch_f_data->srch_string_size, " ");
+			add_to_str(&srch_f_data->srch_string, &srch_f_data->srch_string_size, cast_uchar " ");
 	}
 }
 
@@ -1378,8 +1374,9 @@ static void g_get_search_data(struct f_data *f)
 	for (i = 0; i < f->srch_string_size; i++) if (f->srch_string[i] == 1) f->srch_string[i] = ' ';
 }
 
+struct f_data *fnd_f;
 static struct g_object_text *fnd_obj;
-static int fnd_x, fnd_y, fnd_found;
+static int fnd_x, fnd_y;
 static int fnd_obj_dist;
 
 /*
@@ -1399,48 +1396,58 @@ static inline int dist_to_rect(int x, int y, int x1, int y1, int x2, int y2)
 
 static void find_nearest_sub(struct g_object *p, struct g_object *c)
 {
-	if (fnd_found) return;
-	/*printf("object: x=%d, y=%d\n", c->x, c->y);*/
-	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw) {
-		struct g_object_text *t = (struct g_object_text *)c;
-		int x=fnd_x, y=fnd_y;
-		int tx=t->x, ty=t->y;
-		int a;
-		
-		/*c->parent=p;*/
-		get_object_pos(c, &tx, &ty);
-		/*for (o = c; o; o = o->parent) ty += o->y;*/ /* nevim proc s tx+=o->x to je blbe, ale takhle to chodi OK    -- BRain */
-		/*for (o = (struct g_object*)fnd_obj; o; o = o->parent) fy += o->y, fx+=o->x;*/
-	/*printf("fnd: myx=%d, myy=%d, obj: x=%d, y=%d, w=%d, h=%d, text=>%s<\n", x, y, tx, ty, t->xw, t->yw, t->text);*/
-		if (!fnd_obj)
-		{
-			fnd_obj=t;
-			fnd_obj_dist = dist_to_rect(x, y, tx, ty, tx+t->xw, ty+t->yw);
-			if (x>=tx&&x<tx+t->xw&&y>=ty&&y<ty+t->yw) { fnd_found=1; return;}
-		}
-		else
-		{
-			if (x>=tx&&x<tx+t->xw&&y>=ty&&y<ty+t->yw) {fnd_obj=t; fnd_found=1; return;}
-			/*if ( (dist(ty, y)<dist(fy,y) || dist(ty+t->yw,y)<dist(fy+fnd_obj->yw,y)) && (dist(tx, x)<dist(fx,x) || dist(tx+t->xw,x)<dist(fx+fnd_obj->xw,x)) )
-			fnd_obj=t;*/
-			if ((a = dist_to_rect(x, y, tx, ty, tx+t->xw, ty+t->yw)) < fnd_obj_dist) {
-				fnd_obj_dist = a;
-				fnd_obj = t;
-			}
-		}
+	int tx, ty, a;
+
+	if (!fnd_obj_dist) return;
+
+	get_object_pos(c, &tx, &ty);
+
+	a = dist_to_rect(fnd_x, fnd_y, tx, ty, tx+c->xw, ty+c->yw);
+
+	if (a >= fnd_obj_dist) return;
+
+	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw && !g_text_no_search(fnd_f, (struct g_object_text *)c)) {
+
+		fnd_obj = (struct g_object_text *)c;
+		fnd_obj_dist = a;
 	}
-	if (c->get_list) c->get_list(c, find_nearest_sub);
-	
+	if (c->get_list == (void (*)(struct g_object *, void (*)(struct g_object *, struct g_object *)))g_area_get_list) {
+		struct g_object_area *ar = (struct g_object_area *)c;
+		struct g_object_line **ln;
+		int idx, i, dist;
+		if (!ar->n_lines) return;
+		ln = (struct g_object_line **)g_find_line((struct g_object **)(void *)&ar->lines, ar->n_lines, fnd_y - ty);
+		if (!ln) {
+			if (fnd_y < ty) ln = &ar->lines[0];
+			else ln = &ar->lines[ar->n_lines - 1];
+		}
+		idx = (int)(ln - &ar->lines[0]);
+		for (i = idx; i < ar->n_lines; i++) {
+			dist = dist_to_rect(0, fnd_y, 0, ty + ar->lines[i]->y, 0, ty + ar->lines[i]->y + ar->lines[i]->yw);
+			if (dist >= fnd_obj_dist) break;
+			find_nearest_sub(NULL, (struct g_object *)ar->lines[i]);
+		}
+		for (i = idx - 1; i >= 0; i--) {
+			dist = dist_to_rect(0, fnd_y, 0, ty + ar->lines[i]->y, 0, ty + ar->lines[i]->y + ar->lines[i]->yw);
+			if (dist >= fnd_obj_dist) break;
+			find_nearest_sub(NULL, (struct g_object *)ar->lines[i]);
+		}
+		return;
+	}
+	if (c->get_list) {
+		c->get_list(c, find_nearest_sub);
+	}
 }
 
 static struct g_object_text * g_find_nearest_object(struct f_data *f, int x, int y)
 {
-	fnd_obj=NULL;
-	fnd_x=x;
-	fnd_y=y;
-	fnd_found=0;
+	fnd_f = f;
+	fnd_obj = NULL;
+	fnd_x = x;
+	fnd_y = y;
+	fnd_obj_dist = MAXINT;
 
-	if (f->root && f->root->get_list) f->root->get_list(f->root, find_nearest_sub);
+	if (f->root) find_nearest_sub(NULL, f->root);
 	return fnd_obj;
 }
 
@@ -1454,13 +1461,14 @@ static int find_opt_y;
 static int find_opt_yw;
 static int find_opt_x;
 static int find_opt_xw;
+static struct f_data *find_opt_f_data;
 
 static void find_next_sub(struct g_object *p, struct g_object *c)
 {
-	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw) {
+	if (c->draw == (void (*)(struct f_data_c *, struct g_object *, int, int))g_text_draw && !g_text_no_search(find_opt_f_data, (struct g_object_text *)c)) {
 		struct g_object_text *t = (struct g_object_text *)c;
 		int start = t->srch_pos;
-		int end = t->srch_pos + strlen(t->text);
+		int end = t->srch_pos + (int)strlen(cast_const_char t->text);
 		int found;
 		BIN_SEARCH(n_highlight_positions, B_EQUAL, B_ABOVE, *, found);
 		if (found != -1) {
@@ -1471,25 +1479,30 @@ static void find_next_sub(struct g_object *p, struct g_object *c)
 			if (yy < find_refline) yy += MAXINT / 2;
 			if (find_direction < 0) yy = MAXINT - yy;
 			if (find_opt_yy == -1 || yy > find_opt_yy) {
-				int i, l;
+				int sx, ex;
+				unsigned char *tt;
+				while (found > 0) {
+					found--;
+					if (B_EQUAL(found, *)) continue;
+					found++;
+					break;
+				}
 				find_opt_yy = yy;
 				find_opt_y = y;
 				find_opt_yw = t->style->height;
 				find_opt_x = x;
 				find_opt_xw = t->xw;
-				l = strlen(t->text);
-				for (i = 0; i < l; i++) {
-					unsigned char *tt;
-					if (!(compare_case_utf8(t->text + i, search_word))) goto no_ch;
-					tt = memacpy(t->text, i);
-					find_opt_x += g_text_width(t->style, tt);
-					find_opt_xw = g_text_width(t->style, search_word);
-					mem_free(tt);
-					goto fnd;
-					no_ch:;
-				}
-				fnd:;
-				/*debug("-%s-%s-: %d %d", t->text, search_word, find_opt_x, find_opt_xw);*/
+				if (highlight_positions[found] < start) sx = 0;
+				else sx = highlight_positions[found] - start;
+				if (highlight_positions[found] + highlight_lengths[found] > end) ex = end - start;
+				else ex = highlight_positions[found] + highlight_lengths[found] - start;
+
+				tt = memacpy(t->text, sx);
+				find_opt_x += g_text_width(t->style, tt);
+				mem_free(tt);
+				tt = memacpy(t->text + sx, ex - sx);
+				find_opt_xw = g_text_width(t->style, tt);
+				mem_free(tt);
 			}
 		}
 	}
@@ -1499,6 +1512,7 @@ static void find_next_sub(struct g_object *p, struct g_object *c)
 static void g_find_next_str(struct f_data *f)
 {
 	find_opt_yy = -1;
+	find_opt_f_data = f;
 	if (f->root && f->root->get_list) f->root->get_list(f->root, find_next_sub);
 }
 
@@ -1507,7 +1521,7 @@ void g_find_next(struct f_data_c *f, int a)
 	g_get_search_data(f->f_data);
 	g_get_search(f->f_data, f->ses->search_word);
 	search_word = f->ses->search_word;
-	if (!f->f_data->n_search_positions) msg_box(f->ses->term, NULL, TEXT(T_SEARCH), AL_CENTER, TEXT(T_SEARCH_STRING_NOT_FOUND), NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC);
+	if (!f->f_data->n_search_positions) msg_box(f->ses->term, NULL, TEXT_(T_SEARCH), AL_CENTER, TEXT_(T_SEARCH_STRING_NOT_FOUND), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 
 	highlight_positions = f->f_data->search_positions;
 	highlight_lengths = f->f_data->search_lengths;
@@ -1515,7 +1529,7 @@ void g_find_next(struct f_data_c *f, int a)
 
 	if ((!a && f->ses->search_direction == -1) ||
 	     (a && f->ses->search_direction == 1)) find_refline = f->vs->view_pos;
-	else find_refline = f->vs->view_pos + f->yw - f->f_data->hsb * G_SCROLL_BAR_WIDTH;
+	else find_refline = f->vs->view_pos + f->yw - f->hsb * G_SCROLL_BAR_WIDTH;
 	find_direction = -f->ses->search_direction;
 
 	g_find_next_str(f->f_data);
@@ -1525,12 +1539,12 @@ void g_find_next(struct f_data_c *f, int a)
 	n_highlight_positions = 0;
 
 	if (find_opt_yy == -1) goto d;
-	if (!a || find_opt_y < f->vs->view_pos || find_opt_y + find_opt_yw >= f->vs->view_pos + f->yw - f->f_data->hsb * G_SCROLL_BAR_WIDTH) {
-		f->vs->view_pos = find_opt_y - (f->yw - f->f_data->hsb * G_SCROLL_BAR_WIDTH) / 2;
+	if (!a || find_opt_y < f->vs->view_pos || find_opt_y + find_opt_yw >= f->vs->view_pos + f->yw - f->hsb * G_SCROLL_BAR_WIDTH) {
+		f->vs->view_pos = find_opt_y - (f->yw - f->hsb * G_SCROLL_BAR_WIDTH) / 2;
 		f->vs->orig_view_pos = f->vs->view_pos;
 	}
-	if (find_opt_x < f->vs->view_posx || find_opt_x + find_opt_xw >= f->vs->view_posx + f->xw - f->f_data->vsb * G_SCROLL_BAR_WIDTH) {
-		f->vs->view_posx = find_opt_x + find_opt_xw / 2 - (f->xw - f->f_data->vsb * G_SCROLL_BAR_WIDTH) / 2;
+	if (find_opt_x < f->vs->view_posx || find_opt_x + find_opt_xw >= f->vs->view_posx + f->xw - f->vsb * G_SCROLL_BAR_WIDTH) {
+		f->vs->view_posx = find_opt_x + find_opt_xw / 2 - (f->xw - f->vsb * G_SCROLL_BAR_WIDTH) / 2;
 		f->vs->orig_view_posx = f->vs->view_posx;
 	}
 
@@ -1539,12 +1553,14 @@ void g_find_next(struct f_data_c *f, int a)
 
 void init_grview(void)
 {
-	int i, w = g_text_width(bfu_style_wb_mono, " ");
+#ifdef DEBUG
+	int i, w = g_text_width(bfu_style_wb_mono, cast_uchar " ");
 	for (i = 32; i < 128; i++) {
 		unsigned char a[2];
-		a[0] = i, a[1] = 0;
+		a[0] = (unsigned char)i, a[1] = 0;
 		if (g_text_width(bfu_style_wb_mono, a) != w) internal("Monospaced font is not monospaced (error at char %d, width %d, wanted width %d)", i, (int)g_text_width(bfu_style_wb_mono, a), w);
 	}
+#endif
 	scroll_bar_frame_color = dip_get_color_sRGB(G_SCROLL_BAR_FRAME_COLOR);
 	scroll_bar_area_color = dip_get_color_sRGB(G_SCROLL_BAR_AREA_COLOR);
 	scroll_bar_bar_color = dip_get_color_sRGB(G_SCROLL_BAR_BAR_COLOR);

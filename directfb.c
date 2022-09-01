@@ -20,23 +20,19 @@
 
 #ifdef GRDRV_DIRECTFB
 
-#ifdef TEXT
-#undef TEXT
-#endif
-
 #include <netinet/in.h>  /* for htons */
 
 #include <directfb.h>
 
 #include "links.h"
-#include "directfb_cursors.h"
+#include "dfb_cur.h"
 
 
 #define FOCUSED_OPACITY    0xFF
 #define UNFOCUSED_OPACITY  0xC0
 
 #define DIRECTFB_HASH_TABLE_SIZE  23
-struct graphics_device **directfb_hash_table[DIRECTFB_HASH_TABLE_SIZE];
+static struct graphics_device **directfb_hash_table[DIRECTFB_HASH_TABLE_SIZE];
 
 typedef struct _DFBDeviceData DFBDeviceData;
 struct _DFBDeviceData
@@ -44,7 +40,6 @@ struct _DFBDeviceData
   DFBWindowID       id;
   IDirectFBWindow  *window;
   IDirectFBSurface *surface;
-  int               mapped;
   DFBRegion         flip_region;
   int               flip_pending;
 };
@@ -57,7 +52,7 @@ static IDirectFBDisplayLayer *layer       = NULL;
 static IDirectFBSurface      *arrow       = NULL;
 static IDirectFBEventBuffer  *events      = NULL;
 static DFBSurfacePixelFormat  pixelformat = DSPF_UNKNOWN;
-static int                    event_timer = -1;
+static struct timer *event_timer = NULL;
 
 
 static inline void directfb_set_color  (IDirectFBSurface *surface, long color);
@@ -73,55 +68,48 @@ static struct graphics_device * directfb_lookup_in_table (DFBWindowID  id);
 
 
 static unsigned char *
-directfb_fb_init_driver (unsigned char *param, unsigned char *display)
+directfb_init_driver (unsigned char *param, unsigned char *display)
 {
   DFBDisplayLayerConfig  config;
   DFBResult              ret;
-
-  if (dfb)
-    return NULL;
+  unsigned char          *error;
+  unsigned char          *result;
 
   DirectFBInit (&g_argc, (char ***)(void *)&g_argv);
-  ret = DirectFBCreate (&dfb);
-
-  if (ret)
-    {
-      char message[128];
-
-      snprintf (message, sizeof (message), "%s\n", DirectFBErrorString (ret));
-      return stracpy (message);
+  if ((ret = DirectFBCreate (&dfb)) != DFB_OK) {
+      error = (unsigned char *)DirectFBErrorString(ret);
+      goto ret;
     }
 
-  dfb->GetDisplayLayer (dfb, DLID_PRIMARY, &layer);
+  if ((ret = dfb->GetDisplayLayer (dfb, DLID_PRIMARY, &layer)) != DFB_OK) {
+      error = (unsigned char *)DirectFBErrorString(ret);
+      goto ret_dfb;
+  }
 
-  layer->GetConfiguration (layer, &config);
+  if ((ret = layer->GetConfiguration (layer, &config)) != DFB_OK) {
+      error = (unsigned char *)DirectFBErrorString(ret);
+      goto ret_layer;
+  }
 
   pixelformat = config.pixelformat;
 
   directfb_driver.depth = (((DFB_BYTES_PER_PIXEL (pixelformat) & 0x7)) |
-                           ((DFB_BITS_PER_PIXEL  (pixelformat) & 0x1F) << 3));
+                           ((DFB_COLOR_BITS_PER_PIXEL  (pixelformat) & 0x1F) << 3));
+
+  if (directfb_driver.depth == 4)
+	directfb_driver.depth = 196;
 
   /* endian test */
-  if (htons (0x1234) == 0x1234)
-    directfb_driver.depth |= 0x100;
+  if (htons (0x1234) == 0x1234) {
+     if ((directfb_driver.depth & 0x7) == 2)
+	directfb_driver.depth |= 0x100;
+     if ((directfb_driver.depth & 0x7) == 4)
+	directfb_driver.depth |= 0x200;
+  }
 
-  switch (directfb_driver.depth) {
-  	case 33:
-	case 65:
-	case 122:
-	case 130:
-	case 378:
-	case 386:
-	case 451:
-	case 195:
-	case 452:
-	case 196:
-	case 708:
-		break;
-	default:
-		layer->Release(layer);
-		dfb->Release(dfb);
-		return stracpy("Unsupported color depth.\n");
+  if (!get_color_fn(directfb_driver.depth)) {
+	error = cast_uchar "Unsupported color depth";
+	goto ret_layer;
   }
 
   directfb_driver.x = config.width;
@@ -129,10 +117,27 @@ directfb_fb_init_driver (unsigned char *param, unsigned char *display)
 
   memset (directfb_hash_table, 0, sizeof (directfb_hash_table));
 
-  if (dfb->CreateSurface (dfb, &arrow_desc, &arrow) != DFB_OK)
+  if ((ret = dfb->CreateEventBuffer (dfb, &events)) != DFB_OK) {
+      error = (unsigned char *)DirectFBErrorString(ret);
+      goto ret_layer;
+  }
+
+  event_timer = install_timer (20, directfb_check_events, events);
+
+  if (dfb->CreateSurface (dfb, directfb_get_arrow_desc(), &arrow) != DFB_OK)
     arrow = NULL;
 
   return NULL;
+
+ret_layer:
+  layer->Release(layer);
+ret_dfb:
+  dfb->Release(dfb);
+ret:
+  result = init_str();
+  add_to_strn(&result, error);
+  add_to_strn(&result, cast_uchar "\n");
+  return result;
 }
 
 static struct graphics_device *
@@ -143,17 +148,18 @@ directfb_init_device (void)
   IDirectFBWindow        *window;
   DFBWindowDescription    desc;
 
-  if (!dfb || !layer)
-    return NULL;
-
-  desc.flags  = DWDESC_WIDTH | DWDESC_HEIGHT | DWDESC_POSX | DWDESC_POSY;
+  desc.flags  = (DFBWindowDescriptionFlags)(DWDESC_WIDTH | DWDESC_HEIGHT | DWDESC_POSX | DWDESC_POSY);
   desc.width  = directfb_driver.x;
   desc.height = directfb_driver.y;
   desc.posx   = 0;
   desc.posy   = 0;
 
-  if (layer->CreateWindow (layer, &desc, &window) != DFB_OK)
+  retry:
+  if (layer->CreateWindow (layer, &desc, &window) != DFB_OK) {
+    if (out_of_memory(MF_GPI, NULL, 0))
+      goto retry;
     return NULL;
+  }
 
   gd = mem_alloc (sizeof (struct graphics_device));
 
@@ -164,9 +170,8 @@ directfb_init_device (void)
   gd->clip = gd->size;
 
   data = mem_alloc (sizeof (DFBDeviceData));
-  
+
   data->window       = window;
-  data->mapped       = 0;
   data->flip_pending = 0;
 
   if (arrow)
@@ -175,21 +180,14 @@ directfb_init_device (void)
   window->GetSurface (window, &data->surface);
   window->GetID (window, &data->id);
 
-  gd->drv = &directfb_driver;
   gd->driver_data = data;
   gd->user_data   = NULL;
 
   directfb_add_to_table (gd);
 
-  if (!events)
-    {
-      window->CreateEventBuffer (window, &events);
-      event_timer = install_timer (20, directfb_check_events, events);
-    }
-  else
-    {
-      window->AttachEventBuffer (window, events);
-    }
+  window->AttachEventBuffer (window, events);
+
+  window->SetOpacity (window, FOCUSED_OPACITY);
 
   return gd;
 }
@@ -208,6 +206,7 @@ directfb_shutdown_device (struct graphics_device *gd)
   directfb_remove_from_table (gd);
 
   data->surface->Release (data->surface);
+  data->window->Destroy (data->window);
   data->window->Release (data->window);
 
   mem_free (data);
@@ -219,15 +218,9 @@ directfb_shutdown_driver (void)
 {
   int i;
 
-  if (!dfb)
-    return;
-
-  if (events)
-    {
-      kill_timer (event_timer);
-      events->Release (events);
-      events = NULL;
-    }
+  kill_timer (event_timer);
+  events->Release (events);
+  events = NULL;
 
   if (arrow)
     arrow->Release (arrow);
@@ -256,50 +249,29 @@ directfb_get_empty_bitmap (struct bitmap *bmp)
 
   bmp->data = bmp->flags = NULL;
 
-  desc.flags = DSDESC_WIDTH | DSDESC_HEIGHT;
+  desc.flags = (DFBSurfaceDescriptionFlags)(DSDESC_WIDTH | DSDESC_HEIGHT);
   desc.width  = bmp->x;
   desc.height = bmp->y;
 
-  if (dfb->CreateSurface (dfb, &desc, &surface) != DFB_OK)
-    return 0;
+  retry:
+  if (dfb->CreateSurface (dfb, &desc, &surface) != DFB_OK) {
+    if (out_of_memory(MF_GPI, NULL, 0))
+    	goto retry;
+    return -1;
+  }
 
-  surface->Lock (surface, DSLF_READ | DSLF_WRITE, &bmp->data, &bmp->skip);
+  surface->Lock (surface, (DFBSurfaceLockFlags)(DSLF_READ | DSLF_WRITE), &bmp->data, &bmp->skip);
 
   bmp->flags = surface;
 
   return 0;
 }
-
-/*
-static int
-directfb_get_filled_bitmap (struct bitmap *bmp, long color)
-{
-  IDirectFBSurface      *surface;
-  DFBSurfaceDescription  desc;
-
-  bmp->data = bmp->flags = NULL;
-
-  desc.flags = DSDESC_WIDTH | DSDESC_HEIGHT;
-  desc.width  = bmp->x;
-  desc.height = bmp->y;
-
-  if (dfb->CreateSurface (dfb, &desc, &surface) != DFB_OK)
-    return 0;
-
-  directfb_set_color (surface, color);
-  surface->FillRectangle (surface, 0, 0, bmp->x, bmp->y);
-  surface->Lock (surface, DSLF_READ | DSLF_WRITE, &bmp->data, &bmp->skip);
-
-  bmp->flags = surface;
-
-  return 0;
-}
-*/
 
 static void
 directfb_register_bitmap (struct bitmap *bmp)
 {
   IDirectFBSurface *surface = bmp->flags;
+  if (!surface) return;
 
   surface->Unlock (surface);
   bmp->data = NULL;
@@ -309,8 +281,9 @@ static void *
 directfb_prepare_strip (struct bitmap *bmp, int top, int lines)
 {
   IDirectFBSurface *surface = bmp->flags;
+  if (!surface) return NULL;
 
-  surface->Lock (surface, DSLF_READ | DSLF_WRITE, &bmp->data, &bmp->skip);
+  surface->Lock (surface, (DFBSurfaceLockFlags)(DSLF_READ | DSLF_WRITE), &bmp->data, &bmp->skip);
 
   return ((unsigned char *) bmp->data + top * bmp->skip);
 }
@@ -319,6 +292,7 @@ static void
 directfb_commit_strip (struct bitmap *bmp, int top, int lines)
 {
   IDirectFBSurface *surface = bmp->flags;
+  if (!surface) return;
 
   surface->Unlock (surface);
   bmp->data = NULL;
@@ -328,6 +302,7 @@ static void
 directfb_unregister_bitmap (struct bitmap *bmp)
 {
   IDirectFBSurface *surface = bmp->flags;
+  if (!surface) return;
 
   surface->Release (surface);
 }
@@ -338,39 +313,14 @@ directfb_draw_bitmap (struct graphics_device *gd, struct bitmap *bmp,
 {
   DFBDeviceData    *data = gd->driver_data;
   IDirectFBSurface *src  = bmp->flags;
+  if (!src) return;
+
+  if (gd->clip.x1 >= gd->clip.x2 ||
+      gd->clip.y1 >= gd->clip.y2) return;
 
   data->surface->Blit (data->surface, src, NULL, x, y);
 
   directfb_register_flip (data, x, y, bmp->x, bmp->y);
-}
-
-static void
-directfb_draw_bitmaps (struct graphics_device *gd, struct bitmap **bmps,
-                       int n, int x, int y)
-{
-  DFBDeviceData *data = gd->driver_data;
-  struct bitmap *bmp  = *bmps;
-  int x1 = x;
-  int h  = 0;
-
-  if (n < 1)
-    return;
-
-  do
-    {
-      IDirectFBSurface *src = bmp->flags;
-      
-      data->surface->Blit (data->surface, src, NULL, x, y);
-
-      if (h < bmp->y)
-        h = bmp->y;
-
-      x += bmp->x;
-      bmp++;
-    }
-  while (--n);
-
-  directfb_register_flip (data, x1, y, x - x1, h);
 }
 
 static long
@@ -400,6 +350,8 @@ directfb_draw_hline (struct graphics_device *gd,
 {
   DFBDeviceData *data = gd->driver_data;
 
+  if (right <= left) return;
+
   right--;
 
   directfb_set_color (data->surface, color);
@@ -413,7 +365,9 @@ directfb_draw_vline (struct graphics_device *gd,
                      int x, int top, int bottom, long color)
 {
   DFBDeviceData *data = gd->driver_data;
-  
+
+  if (bottom <= top) return;
+
   bottom--;
 
   directfb_set_color (data->surface, color);
@@ -426,10 +380,13 @@ static void
 directfb_set_clip_area (struct graphics_device *gd, struct rect *r)
 {
   DFBDeviceData *data   = gd->driver_data;
-  DFBRegion      region = { r->x1, r->y1, r->x2 - 1, r->y2 - 1};
+  DFBRegion      region;
+  generic_set_clip_area(gd, r);
+  region.x1 = gd->clip.x1;
+  region.y1 = gd->clip.y1;
+  region.x2 = gd->clip.x2 - 1;
+  region.y2 = gd->clip.y2 - 1;
 
-  gd->clip = *r;
-  
   data->surface->SetClip (data->surface, &region);
 }
 
@@ -479,22 +436,25 @@ directfb_vscroll (struct graphics_device *gd, struct rect_set **set, int sc)
   return 1;
 }
 
-struct graphics_driver directfb_driver = 
+struct graphics_driver directfb_driver =
 {
-  "directfb",
-  directfb_fb_init_driver,
+  cast_uchar "directfb",
+  directfb_init_driver,
   directfb_init_device,
   directfb_shutdown_device,
   directfb_shutdown_driver,
+  NULL,
+  NULL,
   directfb_get_driver_param,
+  NULL,
+  NULL,
+  NULL,
   directfb_get_empty_bitmap,
-  /*directfb_get_filled_bitmap,*/
   directfb_register_bitmap,
   directfb_prepare_strip,
   directfb_commit_strip,
   directfb_unregister_bitmap,
   directfb_draw_bitmap,
-  directfb_draw_bitmaps,
   directfb_get_color,
   directfb_fill_area,
   directfb_draw_hline,
@@ -506,9 +466,11 @@ struct graphics_driver directfb_driver =
   dummy_unblock,
   NULL,	 /*  set_title  */
   NULL,	 /*  exec	*/
+  NULL,	 /*  set_clipboard_text */
+  NULL,	 /*  get_clipboard_text */
   0,	 /*  depth      */
   0, 0,	 /*  size       */
-  0,     /*  flags      */
+  GD_NO_OS_SHELL, /*  flags      */
   0,     /*  codepage   */
   NULL,	 /*  shell	*/
 };
@@ -545,7 +507,7 @@ static void directfb_register_flip (DFBDeviceData *data,
       data->flip_region.y1 = y;
       data->flip_region.x2 = w;
       data->flip_region.y2 = h;
- 
+
       data->flip_pending = 1;
 
       register_bottom_half (directfb_flip_surface, data);
@@ -560,7 +522,7 @@ directfb_flip_surface (void *pointer)
   if (!data->flip_pending)
     return;
 
-  data->surface->Flip (data->surface, &data->flip_region, 0);
+  data->surface->Flip (data->surface, &data->flip_region, (DFBSurfaceFlipFlags)0);
 
   data->flip_pending = 0;
 }
@@ -572,9 +534,6 @@ directfb_check_events (void *pointer)
   DFBDeviceData          *data = NULL;
   DFBWindowEvent          event;
   DFBWindowEvent          next;
-
-  if (!events)
-    return;
 
   while (events->GetEvent (events, DFB_EVENT (&event)) == DFB_OK)
     {
@@ -605,6 +564,7 @@ directfb_check_events (void *pointer)
 
       switch (event.type)
         {
+#if 0
         case DWET_GOTFOCUS:
           data->window->SetOpacity (data->window, FOCUSED_OPACITY);
           break;
@@ -612,18 +572,9 @@ directfb_check_events (void *pointer)
         case DWET_LOSTFOCUS:
           data->window->SetOpacity (data->window, UNFOCUSED_OPACITY);
           break;
+#endif
 
         case DWET_POSITION_SIZE:
-          if (!data->mapped)
-            {
-              struct rect r = { 0, 0, event.w, event.h };
-              
-              gd->redraw_handler (gd, &r);
-              data->window->SetOpacity (data->window, FOCUSED_OPACITY);
-              data->mapped = 1;
-            }
-          else
-          /* fallthru */
         case DWET_SIZE:
           while ((events->PeekEvent (events, DFB_EVENT (&next)) == DFB_OK)   &&
                  (next.type == DWET_SIZE || next.type == DWET_POSITION_SIZE) &&
@@ -649,6 +600,14 @@ directfb_check_events (void *pointer)
         case DWET_BUTTONUP:
           {
             int flags;
+
+	     /*
+	      * For unknown reason, we get the event twice
+	      */
+             while ((events->PeekEvent (events, DFB_EVENT (&next)) == DFB_OK)   &&
+                    (next.type == event.type && next.button == event.button &&
+		     next.x == event.x && next.y == event.y && next.window_id == data->id))
+               events->GetEvent (events, DFB_EVENT (&event));
 
             if (event.type == DWET_BUTTONUP)
               {
@@ -793,7 +752,7 @@ directfb_add_to_table (struct graphics_device *gd)
   int i;
 
   i = data->id % DIRECTFB_HASH_TABLE_SIZE;
-  
+
   devices = directfb_hash_table[i];
 
   if (devices)

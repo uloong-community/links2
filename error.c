@@ -7,6 +7,8 @@
 
 #if DEBUGLEVEL >= 2
 #define RED_ZONE	'R'
+#endif
+#if DEBUGLEVEL >= 3
 #define FREE_FILL	0xfe
 #define REALLOC_FILL	0xfd
 #define ALLOC_FILL	0xfc
@@ -26,22 +28,88 @@
 #define RED_ZONE_INC	0
 #endif
 
-void er(int, unsigned char *, va_list); /* prototype */
-
 volatile char dummy_val;
 volatile char * volatile dummy_ptr = &dummy_val;
+volatile char * volatile x_ptr;
 
 void *do_not_optimize_here(void *p)
 {
-	*dummy_ptr = 0;
 	/* break ANSI aliasing */
+	x_ptr = p;
+	*dummy_ptr = 0;
 	return p;
 }
 
+
+#if defined(USE_WIN32_HEAP)
+
+#include <windows.h>
+
+/*#define NEW_HEAP*/
+
+static HANDLE heap;
+
+#define heap_malloc(s)		HeapAlloc(heap, 0, (s))
+#define heap_calloc(s)		HeapAlloc(heap, HEAP_ZERO_MEMORY, (s))
+#define heap_free(p)		HeapFree(heap, 0, (p))
+#define heap_realloc(p, s)	HeapReAlloc(heap, 0, (p), (s))
+
+void init_heap(void)
+{
+#ifndef NEW_HEAP
+	heap = GetProcessHeap();
+#else
+	if (!(heap = HeapCreate(0, 0, 0)))
+		fatal_exit("HeapCreate failed: %x", (unsigned)GetLastError());
+#endif
+	{
+		ULONG heap_frag = 2;
+		if (!HeapSetInformation(heap, HeapCompatibilityInformation, &heap_frag, sizeof(heap_frag))) {
+			/*fatal_exit("HeapSetInformation failed: %x", (unsigned)GetLastError());*/
+		}
+	}
+}
+
+static void exit_heap(void)
+{
+#if DEBUGLEVEL >= 1
+	if (!HeapValidate(heap, 0, NULL))
+		internal("HeapValidate failed: %x", (unsigned)GetLastError());
+#endif
+#ifdef NEW_HEAP
+	if (!HeapDestroy(heap))
+		internal("HeapDestroy failed: %x", (unsigned)GetLastError());
+#endif
+}
+
+#else
+
+#define heap_malloc	malloc
+#define heap_realloc	realloc
+#define heap_free	free
+#ifdef HAVE_CALLOC
+#define heap_calloc(x) calloc(1, (x))
+#else
+static inline void *heap_calloc(size_t x)
+{
+	void *p;
+	if ((p = heap_malloc(x))) memset(p, 0, x);
+	return p;
+}
+#endif
+void init_heap(void)
+{
+}
+#define exit_heap()	do { } while (0)
+
+#endif
+
+
 #ifdef LEAK_DEBUG
 
-long mem_amount = 0;
-long last_mem_amount = -1;
+my_uintptr_t mem_amount = 0;
+my_uintptr_t mem_blocks = 0;
+
 #define ALLOC_MAGIC		0xa110c
 #define ALLOC_FREE_MAGIC	0xf4ee
 #define ALLOC_REALLOC_MAGIC	0x4ea110c
@@ -49,49 +117,56 @@ long last_mem_amount = -1;
 #ifndef LEAK_DEBUG_LIST
 struct alloc_header {
 	int magic;
-	int size;
+	size_t size;
 };
 #else
 struct alloc_header {
 	struct alloc_header *next;
 	struct alloc_header *prev;
-	int magic;
-	int size;
-	int line;
+	size_t size;
 	unsigned char *file;
 	unsigned char *comment;
+	int line;
+	int magic;
 };
-struct list_head memory_list = { &memory_list, &memory_list };
+static struct list_head memory_list = { &memory_list, &memory_list };
 #endif
 
 #define L_D_S ((sizeof(struct alloc_header) + 15) & ~15)
+
+unsigned alloc_overhead = L_D_S + RED_ZONE_INC;
 
 #endif
 
 static inline void force_dump(void)
 {
-	fprintf(stderr, "\n\033[1m%s\033[0m\n", "Forcing core dump");
+#if defined(DOS)
+	fprintf(stderr, "\n"ANSI_SET_BOLD"Exiting"ANSI_CLEAR_BOLD"\n");
 	fflush(stdout);
 	fflush(stderr);
-	fatal_tty_exit();
-	raise(SIGSEGV);
+	exit(RET_INTERNAL);
+#else
+	int rs;
+	fprintf(stderr, "\n"ANSI_SET_BOLD"Forcing core dump"ANSI_CLEAR_BOLD"\n");
+	fflush(stdout);
+	fflush(stderr);
+	EINTRLOOP(rs, raise(SIGSEGV));
+#endif
 }
 
 void check_memory_leaks(void)
 {
-#if defined(NO_IE)
-	return;
-#else
-#ifdef LEAK_DEBUG
-	if (mem_amount) {
-		fprintf(stderr, "\n\033[1mMemory leak by %ld bytes\033[0m\n", mem_amount);
+#if defined(LEAK_DEBUG) && !defined(NO_IE)
+	if (mem_amount || mem_blocks) {
+		fatal_tty_exit();
+		fprintf(stderr, "\n"ANSI_SET_BOLD"Memory leak by %lu bytes (%lu blocks)"ANSI_CLEAR_BOLD"\n", (unsigned long)mem_amount, (unsigned long)mem_blocks);
 #ifdef LEAK_DEBUG_LIST
 		fprintf(stderr, "\nList of blocks: ");
 		{
 			int r = 0;
 			struct alloc_header *ah;
 			foreach (ah, memory_list) {
-				fprintf(stderr, "%s%p:%d @ %s:%d", r ? ", ": "", (char *)ah + L_D_S, ah->size, ah->file, ah->line), r = 1;
+				fprintf(stderr, "%s%p:%lu @ %s:%d", r ? ", ": "", (unsigned char *)ah + L_D_S, (unsigned long)ah->size, ah->file, ah->line), r = 1;
 				if (ah->comment) fprintf(stderr, ":\"%s\"", ah->comment);
 			}
 			fprintf(stderr, "\n");
@@ -100,85 +175,110 @@ void check_memory_leaks(void)
 		force_dump();
 	}
 #endif
-#endif
+	exit_heap();
 }
 
-void er(int b, unsigned char *m, va_list l)
+static void er(int b, char *m, va_list l)
 {
-	if (b) fprintf(stderr, "%c", (char)7);
 #ifdef HAVE_VPRINTF
-	vfprintf(stderr, m, l);
+	vfprintf(stderr, cast_const_char m, l);
 #else
 	fprintf(stderr, "%s", m);
 #endif
+	if (b) fprintf(stderr, ANSI_BELL);
 	fprintf(stderr, "\n");
+	fflush(stderr);
 	sleep(1);
 }
 
-void error(unsigned char *m, ...)
+void error(char *m, ...)
 {
 	va_list l;
 	va_start(l, m);
+	fprintf(stderr, "\n");
 	er(1, m, l);
 	va_end(l);
+}
+
+void fatal_exit(char *m, ...)
+{
+	va_list l;
+	fatal_tty_exit();
+	va_start(l, m);
+	fprintf(stderr, "\n");
+	er(1, m, l);
+	va_end(l);
+	fflush(stdout);
+	fflush(stderr);
+	exit(RET_FATAL);
 }
 
 int errline;
 unsigned char *errfile;
 
-unsigned char errbuf[4096];
+static unsigned char errbuf[4096];
 
-void int_error(unsigned char *m, ...)
+void int_error(char *m, ...)
 {
 #ifdef NO_IE
 	return;
 #else
 	va_list l;
+	fatal_tty_exit();
 	va_start(l, m);
-	sprintf(errbuf, "\033[1mINTERNAL ERROR\033[0m at %s:%d: ", errfile, errline);
-	strcat(errbuf, m);
-	er(1, errbuf, l);
+	sprintf(cast_char errbuf, "\n"ANSI_SET_BOLD"INTERNAL ERROR"ANSI_CLEAR_BOLD" at %s:%d: ", errfile, errline);
+	strcat(cast_char errbuf, cast_const_char m);
+	er(1, cast_char errbuf, l);
 	force_dump();
 	va_end(l);
 #endif
 }
 
-void debug_msg(unsigned char *m, ...)
+void debug_msg(char *m, ...)
 {
 	va_list l;
 	va_start(l, m);
-	sprintf(errbuf, "DEBUG MESSAGE at %s:%d: ", errfile, errline);
-	strcat(errbuf, m);
-	er(0, errbuf, l);
+	sprintf(cast_char errbuf, "\nDEBUG MESSAGE at %s:%d: ", errfile, errline);
+	strcat(cast_char errbuf, cast_const_char m);
+	er(0, cast_char errbuf, l);
 	va_end(l);
 }
 
 #ifdef LEAK_DEBUG
 
-void *debug_mem_alloc(unsigned char *file, int line, size_t size)
+void *debug_mem_alloc(unsigned char *file, int line, size_t size, int mayfail)
 {
 	void *p;
 #ifdef LEAK_DEBUG
 	struct alloc_header *ah;
 #endif
+	dos_poll_break();
+	debug_test_free(file, line);
 	if (!size) return DUMMY;
-	if (size > MAXINT) overalloc();
-#ifdef LEAK_DEBUG
-	mem_amount += size;
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc_at(file, line);
+	}
 	size += L_D_S;
+	retry:
+#ifdef LEAK_DEBUG
+	mem_amount += size - L_D_S;
+	mem_blocks++;
 #endif
-	if (!(p = malloc(size + RED_ZONE_INC))) {
-		error("ERROR: out of memory (malloc returned NULL)");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+	if (!(p = heap_malloc(size + RED_ZONE_INC))) {
+#ifdef LEAK_DEBUG
+		mem_amount -= size - L_D_S;
+		mem_blocks--;
+#endif
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "malloc" : NULL, size + RED_ZONE_INC, file, line)) goto retry;
 		return NULL;
 	}
 #ifdef RED_ZONE
-	*((char *)p + size + RED_ZONE_INC - 1) = RED_ZONE;
+	*((unsigned char *)p + size + RED_ZONE_INC - 1) = RED_ZONE;
 #endif
 #ifdef LEAK_DEBUG
 	ah = p;
-	p = (char *)p + L_D_S;
+	p = (unsigned char *)p + L_D_S;
 	ah->size = size - L_D_S;
 	ah->magic = ALLOC_MAGIC;
 #ifdef LEAK_DEBUG_LIST
@@ -194,30 +294,39 @@ void *debug_mem_alloc(unsigned char *file, int line, size_t size)
 	return p;
 }
 
-void *debug_mem_calloc(unsigned char *file, int line, size_t size)
+void *debug_mem_calloc(unsigned char *file, int line, size_t size, int mayfail)
 {
 	void *p;
 #ifdef LEAK_DEBUG
 	struct alloc_header *ah;
 #endif
+	dos_poll_break();
+	debug_test_free(file, line);
 	if (!size) return DUMMY;
-	if (size > MAXINT) overalloc();
-#ifdef LEAK_DEBUG
-	mem_amount += size;
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc_at(file, line);
+	}
 	size += L_D_S;
+	retry:
+#ifdef LEAK_DEBUG
+	mem_amount += size - L_D_S;
+	mem_blocks++;
 #endif
-	if (!(p = x_calloc(size + RED_ZONE_INC))) {
-		error("ERROR: out of memory (calloc returned NULL)");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+	if (!(p = heap_calloc(size + RED_ZONE_INC))) {
+#ifdef LEAK_DEBUG
+		mem_amount -= size - L_D_S;
+		mem_blocks--;
+#endif
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "calloc" : NULL, size + RED_ZONE_INC, file, line)) goto retry;
 		return NULL;
 	}
 #ifdef RED_ZONE
-	*((char *)p + size + RED_ZONE_INC - 1) = RED_ZONE;
+	*((unsigned char *)p + size + RED_ZONE_INC - 1) = RED_ZONE;
 #endif
 #ifdef LEAK_DEBUG
 	ah = p;
-	p = (char *)p + L_D_S;
+	p = (unsigned char *)p + L_D_S;
 	ah->size = size - L_D_S;
 	ah->magic = ALLOC_MAGIC;
 #ifdef LEAK_DEBUG_LIST
@@ -235,59 +344,67 @@ void debug_mem_free(unsigned char *file, int line, void *p)
 #ifdef LEAK_DEBUG
 	struct alloc_header *ah;
 #endif
+	dos_poll_break();
 	if (p == DUMMY) return;
 	if (!p) {
 		errfile = file, errline = line, int_error("mem_free(NULL)");
 		return;
 	}
 #ifdef LEAK_DEBUG
-	p = (char *)p - L_D_S;
+	p = (unsigned char *)p - L_D_S;
 	ah = p;
 	if (ah->magic != ALLOC_MAGIC) {
 		errfile = file, errline = line, int_error("mem_free: magic doesn't match: %08x", ah->magic);
 		return;
 	}
 #ifdef FREE_FILL
-	memset((char *)p + L_D_S, FREE_FILL, ah->size);
+	memset((unsigned char *)p + L_D_S, FREE_FILL, ah->size);
 #endif
 	ah->magic = ALLOC_FREE_MAGIC;
 #ifdef LEAK_DEBUG_LIST
 	del_from_list(ah);
-	if (ah->comment) free(ah->comment);
+	if (ah->comment) heap_free(ah->comment);
 #endif
 	mem_amount -= ah->size;
+	mem_blocks--;
 #endif
 #ifdef RED_ZONE
-	if (*((char *)p + L_D_S + ah->size + RED_ZONE_INC - 1) != RED_ZONE) {
-		errfile = file, errline = line, int_error("mem_free: red zone damaged: %02x (block allocated at %s:%d:%s)", *((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1),
+	if (*((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1) != RED_ZONE) {
+		errfile = file, errline = line, int_error("mem_free: red zone damaged: %02x (block allocated at %s:%d%s%s)", *((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1),
 #ifdef LEAK_DEBUG_LIST
-		ah->file, ah->line, ah->comment);
+		ah->file, ah->line, ah->comment ? ":" : "", ah->comment ? ah->comment : (unsigned char *)"");
 #else
 		"-", 0, "-");
 #endif
 		return;
 	}
 #endif
-	free(p);
+	heap_free(p);
 }
 
-void *debug_mem_realloc(unsigned char *file, int line, void *p, size_t size)
+void *debug_mem_realloc(unsigned char *file, int line, void *p, size_t size, int mayfail)
 {
 #ifdef LEAK_DEBUG
 	struct alloc_header *ah;
 #endif
-	if (p == DUMMY) return debug_mem_alloc(file, line, size);
+	void *np;
+	if (p == DUMMY) return debug_mem_alloc(file, line, size, mayfail);
+	dos_poll_break();
+	debug_test_free(file, line);
 	if (!p) {
-		errfile = file, errline = line, int_error("mem_realloc(NULL, %d)", size);
+		errfile = file, errline = line, int_error("mem_realloc(NULL, %lu)", (unsigned long)size);
 		return NULL;
 	}
 	if (!size) {
 		debug_mem_free(file, line, p);
 		return DUMMY;
 	}
-	if (size > MAXINT) overalloc();
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc_at(file, line);
+	}
 #ifdef LEAK_DEBUG
-	p = (char *)p - L_D_S;
+	p = (unsigned char *)p - L_D_S;
 	ah = p;
 	if (ah->magic != ALLOC_MAGIC) {
 		errfile = file, errline = line, int_error("mem_realloc: magic doesn't match: %08x", ah->magic);
@@ -295,32 +412,35 @@ void *debug_mem_realloc(unsigned char *file, int line, void *p, size_t size)
 	}
 	ah->magic = ALLOC_REALLOC_MAGIC;
 #ifdef REALLOC_FILL
-	if (size < (size_t)ah->size) memset((char *)p + L_D_S + size, REALLOC_FILL, ah->size - size);
+	if (!mayfail && size < (size_t)ah->size) memset((unsigned char *)p + L_D_S + size, REALLOC_FILL, ah->size - size);
 #endif
 #endif
 #ifdef RED_ZONE
-	if (*((char *)p + L_D_S + ah->size + RED_ZONE_INC - 1) != RED_ZONE) {
-		errfile = file, errline = line, int_error("mem_realloc: red zone damaged: %02x (block allocated at %s:%d:%s)", *((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1),
+	if (*((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1) != RED_ZONE) {
+		errfile = file, errline = line, int_error("mem_realloc: red zone damaged: %02x (block allocated at %s:%d%s%s)", *((unsigned char *)p + L_D_S + ah->size + RED_ZONE_INC - 1),
 #ifdef LEAK_DEBUG_LIST
-		ah->file, ah->line, ah->comment);
+		ah->file, ah->line, ah->comment ? ":" : "", ah->comment ? ah->comment : (unsigned char *)"");
 #else
 		"-", 0, "-");
 #endif
-		return (char *)p + L_D_S;
+		return (unsigned char *)p + L_D_S;
 	}
 #endif
-	if (!(p = realloc(p, size + L_D_S + RED_ZONE_INC))) {
-		error("ERROR: out of memory (realloc returned NULL)");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+	retry:
+	if (!(np = heap_realloc(p, size + L_D_S + RED_ZONE_INC))) {
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "realloc" : NULL, size + L_D_S + RED_ZONE_INC, file, line)) goto retry;
+		ah->magic = ALLOC_MAGIC;
 		return NULL;
 	}
+	p = np;
 #ifdef RED_ZONE
-	*((char *)p + size + L_D_S + RED_ZONE_INC - 1) = RED_ZONE;
+	*((unsigned char *)p + size + L_D_S + RED_ZONE_INC - 1) = RED_ZONE;
 #endif
 #ifdef LEAK_DEBUG
 	ah = p;
-	mem_amount += size - ah->size;
+	/* OpenVMS Alpha C miscompiles this: mem_amount += size - ah->size; */
+	mem_amount += size;
+	mem_amount -= ah->size;
 	ah->size = size;
 	ah->magic = ALLOC_MAGIC;
 #ifdef LEAK_DEBUG_LIST
@@ -328,94 +448,143 @@ void *debug_mem_realloc(unsigned char *file, int line, void *p, size_t size)
 	ah->next->prev = ah;
 #endif
 #endif
-	return (char *)p + L_D_S;
+	return (unsigned char *)p + L_D_S;
 }
 
 void set_mem_comment(void *p, unsigned char *c, int l)
 {
 #ifdef LEAK_DEBUG_LIST
-	struct alloc_header *ah = (struct alloc_header *)((char *)p - L_D_S);
-	if (ah->comment) free(ah->comment);
-	if ((ah->comment = malloc(l + 1))) memcpy(ah->comment, c, l), ah->comment[l] = 0;
+	struct alloc_header *ah = (struct alloc_header *)((unsigned char *)p - L_D_S);
+	if (ah->comment) heap_free(ah->comment);
+	if ((ah->comment = heap_malloc(l + 1))) memcpy(ah->comment, c, l), ah->comment[l] = 0;
 #endif
 }
 
+#ifdef JS
 unsigned char *get_mem_comment(void *p)
 {
 #ifdef LEAK_DEBUG_LIST
-	/* perm je prase: return ((struct alloc_header*)((char*)((void*)((char*)p-sizeof(int))) - L_D_S))->comment;*/
-	struct alloc_header *ah = (struct alloc_header *)((char *)p - L_D_S);
-	if (!ah->comment) return "";
+	/* perm je prase: return ((struct alloc_header*)((unsigned char*)((void*)((unsigned char*)p-sizeof(int))) - L_D_S))->comment;*/
+	struct alloc_header *ah = (struct alloc_header *)((unsigned char *)p - L_D_S);
+	if (!ah->comment) return cast_uchar "";
 	else return ah->comment;
 #else
-	return "";
+	return cast_uchar "";
 #endif
 }
+#endif
 
 #else
 
-void *mem_alloc(size_t size)
+void *mem_alloc_(size_t size, int mayfail)
 {
 	void *p;
+	dos_poll_break();
+	debug_test_free(NULL, 0);
 	if (!size) return DUMMY;
-	if (size > MAXINT) overalloc();
-	if (!(p = malloc(size))) {
-		malloc_oom();
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc();
+	}
+	retry:
+	if (!(p = heap_malloc(size))) {
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "malloc" : NULL, size, NULL, 0)) goto retry;
+		return NULL;
 	}
 	return p;
 }
 
-void *mem_calloc(size_t size)
+void *mem_calloc_(size_t size, int mayfail)
 {
 	void *p;
+	dos_poll_break();
+	debug_test_free(NULL, 0);
 	if (!size) return DUMMY;
-	if (size > MAXINT) overalloc();
-	if (!(p = x_calloc(size))) {
-		error((unsigned char *)"ERROR: out of memory (calloc returned NULL)\n");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc();
+	}
+	retry:
+	if (!(p = heap_calloc(size))) {
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "calloc" : NULL, size, NULL, 0)) goto retry;
+		return NULL;
 	}
 	return p;
 }
 
 void mem_free(void *p)
 {
+	dos_poll_break();
 	if (p == DUMMY) return;
 	if (!p) {
-		internal((unsigned char *)"mem_free(NULL)");
+		internal("mem_free(NULL)");
 		return;
 	}
-	free(p);
+	heap_free(p);
 }
 
-void *mem_realloc(void *p, size_t size)
+void *mem_realloc_(void *p, size_t size, int mayfail)
 {
-	if (p == DUMMY) return mem_alloc(size);
+	void *np;
+	if (p == DUMMY) return mem_alloc_(size, mayfail);
+	dos_poll_break();
+	debug_test_free(NULL, 0);
 	if (!p) {
-		internal((unsigned char *)"mem_realloc(NULL, %d)", size);
+		internal("mem_realloc(NULL, %lu)", (unsigned long)size);
 		return NULL;
 	}
 	if (!size) {
 		mem_free(p);
 		return DUMMY;
 	}
-	if (size > MAXINT) overalloc();
-	if (!(p = realloc(p, size))) {
-		error((unsigned char *)"ERROR: out of memory (realloc returned NULL)\n");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+	if (size > MAXINT) {
+		if (mayfail) return NULL;
+		overalloc();
 	}
-	return p;
+	retry:
+	if (!(np = heap_realloc(p, size))) {
+		if (out_of_memory_fl(0, !mayfail ? cast_uchar "realloc" : NULL, size, NULL, 0)) goto retry;
+		return NULL;
+	}
+	return np;
 }
 
 #endif
 
-void malloc_oom(void)
+#if !(defined(LEAK_DEBUG) && defined(LEAK_DEBUG_LIST))
+
+unsigned char *memacpy(const unsigned char *src, size_t len)
 {
-	error((unsigned char *)"ERROR: out of memory (malloc returned NULL)\n");
-	fatal_tty_exit();
-	exit(RET_FATAL);
+	unsigned char *m;
+	if (!(len + 1)) overalloc();
+	m = (unsigned char *)mem_alloc(len + 1);
+	memcpy(m, src, len);
+	m[len] = 0;
+	return m;
 }
+
+unsigned char *stracpy(const unsigned char *src)
+{
+	return src ? memacpy(src, src != DUMMY ? strlen(cast_const_char src) : 0) : NULL;
+}
+
+#else
+
+unsigned char *debug_memacpy(unsigned char *f, int l, const unsigned char *src, size_t len)
+{
+	unsigned char *m;
+	m = (unsigned char *)debug_mem_alloc(f, l, len + 1, 0);
+	memcpy(m, src, len);
+	m[len] = 0;
+	return m;
+}
+
+unsigned char *debug_stracpy(unsigned char *f, int l, const unsigned char *src)
+{
+	return src ? (unsigned char *)debug_memacpy(f, l, src, src != DUMMY ? strlen(cast_const_char src) : 0L) : NULL;
+}
+
+#endif
 
 #ifdef OOPS
 
@@ -425,11 +594,9 @@ struct prot {
 	sigjmp_buf buf;
 };
 
-struct list_head prot = {&prot, &prot };
+static struct list_head prot = {&prot, &prot };
 
-int handled = 0;
-
-void fault(void *dummy)
+static void fault(void *dummy)
 {
 	struct prot *p;
 	/*fprintf(stderr, "FAULT: %d !\n", (int)(unsigned long)dummy);*/
@@ -444,13 +611,24 @@ void fault(void *dummy)
 
 sigjmp_buf *new_stack_frame(void)
 {
+	static int handled = 0;
 	struct prot *new;
 	if (!handled) {
-		install_signal_handler(SIGSEGV, fault, (void *)SIGSEGV, 1);
-		install_signal_handler(SIGBUS, fault, (void *)SIGBUS, 1);
-		install_signal_handler(SIGFPE, fault, (void *)SIGFPE, 1);
+#ifdef SIGILL
 		install_signal_handler(SIGILL, fault, (void *)SIGILL, 1);
+#endif
+#ifdef SIGABRT
 		install_signal_handler(SIGABRT, fault, (void *)SIGABRT, 1);
+#endif
+#ifdef SIGFPE
+		install_signal_handler(SIGFPE, fault, (void *)SIGFPE, 1);
+#endif
+#ifdef SIGSEGV
+		install_signal_handler(SIGSEGV, fault, (void *)SIGSEGV, 1);
+#endif
+#ifdef SIGBUS
+		install_signal_handler(SIGBUS, fault, (void *)SIGBUS, 1);
+#endif
 		handled = 1;
 	}
 	if (!(new = mem_alloc(sizeof(struct prot)))) return NULL;
@@ -458,7 +636,7 @@ sigjmp_buf *new_stack_frame(void)
 	return &new->buf;
 }
 
-void xpr()
+void xpr(void)
 {
 	if (!list_empty(prot)) {
 		struct prot *next = prot.next;
@@ -467,278 +645,11 @@ void xpr()
 	}
 }
 
-void nopr()
+void nopr(void)
 {
 	free_list(prot);
 }
 
 #endif
 
-#if !(defined(LEAK_DEBUG) && defined(LEAK_DEBUG_LIST))
-
-unsigned char *memacpy(const unsigned char *src, int len)
-{
-	unsigned char *m;
-	m = (unsigned char *)mem_alloc(len + 1);
-	memcpy(m, src, len);
-	m[len] = 0;
-	return m;
-}
-
-unsigned char *stracpy(const unsigned char *src)
-{
-	return src ? memacpy(src, src != DUMMY ? strlen((char *)src) : 0) : NULL;
-}
-
-#else
-
-unsigned char *debug_memacpy(unsigned char *f, int l, unsigned char *src, size_t len)
-{
-	unsigned char *m;
-	m = (unsigned char *)debug_mem_alloc(f, l, len + 1);
-	memcpy(m, src, len);
-	m[len] = 0;
-	return m;
-}
-
-unsigned char *debug_stracpy(unsigned char *f, int l, unsigned char *src)
-{
-	return src ? (unsigned char *)debug_memacpy(f, l, src, src != DUMMY ? strlen((char *)src) : 0L) : NULL;
-}
-
-#endif
-
-int snprint(unsigned char *s, int n, off_t num)
-{
-	off_t q = 1;
-	while (q <= num / 10) q *= 10;
-	while (n-- > 1 && q) *(s++) = num / q + '0', num %= q, q /= 10;
-	*s = 0;
-	return !!q;
-}
-
-int snzprint(unsigned char *s, int n, off_t num)
-{
-	if (n > 1 && num < 0) *(s++) = '-', num = -num, n--;
-	return snprint(s, n, num);
-}
-
-void add_to_strn(unsigned char **s, unsigned char *a)
-{
-	unsigned char *p;
-	size_t l1 = strlen((char *)*s), l2 = strlen((char *)a);
-	if (((l1 | l2) | (l1 + l2 + 1)) > MAXINT) overalloc();
-	p = (unsigned char *)mem_realloc(*s, l1 + l2 + 1);
-	strcat((char *)p, (char *)a);
-	*s = p;
-}
-
-void extend_str(unsigned char **s, int n)
-{
-	size_t l = strlen((char *)*s);
-	if (((l | n) | (l + n + 1)) > MAXINT) overalloc();
-	*s = (unsigned char *)mem_realloc(*s, l + n + 1);
-}
-
-void add_to_str(unsigned char **s, int *l, unsigned char *a)
-{
-	unsigned char *p=*s;
-	unsigned old_length;
-	size_t new_length;
-	unsigned x;
-
-	old_length=*l;
-	new_length=strlen((char *)a);
-	if (new_length + old_length >= MAXINT / 2 || new_length + old_length < new_length) overalloc();
-	new_length+=old_length;
-	*l=new_length;
-	x=old_length^new_length;
-	if (x>=old_length){
-		/* Need to realloc */
-		new_length|=(new_length>>1);
-		new_length|=(new_length>>2);
-		new_length|=(new_length>>4);
-		new_length|=(new_length>>8);
-		new_length|=(new_length>>16);
-		p=(unsigned char *)mem_realloc(p,new_length+1L);
-	}
-	*s=p;
-	strcpy((char *)(p+old_length),(char *)a);
-}
-
-void add_bytes_to_str(unsigned char **s, int *l, unsigned char *a, size_t ll)
-{
-	unsigned char *p=*s;
-	unsigned long old_length;
-	unsigned long new_length;
-	unsigned long x;
-
-	old_length=*l;
-	if (ll + old_length >= (unsigned)MAXINT / 2 || ll + old_length < (unsigned)ll) overalloc();
-	new_length=old_length+ll;
-	*l=new_length;
-	x=old_length^new_length;
-	if (x>=old_length){
-		/* Need to realloc */
-		new_length|=(new_length>>1);
-		new_length|=(new_length>>2);
-		new_length|=(new_length>>4);
-		new_length|=(new_length>>8);
-		new_length|=(new_length>>16);
-		p=(unsigned char *)mem_realloc(p,new_length+1);
-	}
-	*s=p;
-	memcpy(p+old_length,a,ll);
-	p[*l]=0;
-}
-
-void add_chr_to_str(unsigned char **s, int *l, unsigned char a)
-{
-	unsigned char *p=*s;
-	unsigned long old_length;
-	unsigned long new_length;
-	unsigned long x;
-
-	old_length=*l;
-	if (1 + old_length >= MAXINT / 2 || 1 + old_length < 1) overalloc();
-	new_length=old_length+1;
-	*l=new_length;
-	x=old_length^new_length;
-	if (x>=old_length){
-		p=(unsigned char *)mem_realloc(p,new_length<<1);
-	}
-	*s=p;
-	p[old_length]=a;
-	p[new_length]=0;
-}
-
-void add_num_to_str(unsigned char **s, int *l, off_t n)
-{
-	unsigned char a[64];
-	/*sprintf(a, "%d", n);*/
-	snzprint(a, 64, n);
-	add_to_str(s, l, a);
-}
-
-void add_knum_to_str(unsigned char **s, int *l, off_t n)
-{
-	unsigned char a[13];
-	if (n && n / (1024 * 1024) * (1024 * 1024) == n) snzprint(a, 12, n / (1024 * 1024)), a[strlen((char *)a) + 1] = 0, a[strlen((char *)a)] = 'M';
-	else if (n && n / 1024 * 1024 == n) snzprint(a, 12, n / 1024), a[strlen((char *)a) + 1] = 0, a[strlen((char *)a)] = 'k';
-	else snzprint(a, 13, n);
-	add_to_str(s, l, a);
-}
-
-long strtolx(unsigned char *c, unsigned char **end)
-{
-	long l;
-	if (c[0] == '0' && upcase(c[1]) == 'X' && c[2]) l = strtol((char *)c + 2, (char **)end, 16);
-	else l = strtol((char *)c, (char **)end, 10);
-	if (!*end) return l;
-	if (upcase(**end) == 'K') {
-		(*end)++;
-		if (l < -MAXINT / 1024) return -MAXINT;
-		if (l > MAXINT / 1024) return MAXINT;
-		return l * 1024;
-	}
-	if (upcase(**end) == 'M') {
-		(*end)++;
-		if (l < -MAXINT / (1024 * 1024)) return -MAXINT;
-		if (l > MAXINT / (1024 * 1024)) return MAXINT;
-		return l * (1024 * 1024);
-	}
-	return l;
-}
-
-/* Copies at most dst_size chars into dst. Ensures null termination of dst. */
-unsigned char *safe_strncpy(unsigned char *dst, const unsigned char *src, size_t dst_size)
-{
-	strncpy((char *)dst, (char *)src, dst_size);
-	if (strlen((char *)src) >= dst_size) dst[dst_size - 1] = 0;
-	return dst;
-}
-
-/* deletes all nonprintable characters from string */
-void skip_nonprintable(unsigned char *txt)
-{
-	unsigned char *txt1=txt;
-
-	if (!txt||!*txt)return;
-	for (;*txt;txt++)
-		switch(*txt)
-		{
-			case 1:
-			case 2:
-			case 3:
-			case 4:
-			case 5:
-			case 6:
-			case 7:
-			case 8:
-			case 11:
-			case 12:
-			case 13:
-			case 14:
-			case 15:
-			case 16:
-			case 17:
-			case 18:
-			case 19:
-			case 20:
-			case 21:
-			case 22:
-			case 23:
-			case 24:
-			case 25:
-			case 26:
-			case 27:
-			case 28:
-			case 29:
-			case 30:
-			case 31:
-			break;
-
-			case 9:
-			*txt1=' ';
-			txt1++;
-			break;
-
-			default:
-			*txt1=*txt;
-			txt1++;
-			break;
-		}
-	*txt1=0;
-}
-
-/* case insensitive compare of 2 strings */
-/* comparison ends after len (or less) characters */
-/* return value: 1=strings differ, 0=strings are same */
-int casecmp(unsigned char *c1, unsigned char *c2, size_t len)
-{
-	size_t i;
-	for (i = 0; i < len; i++) if (upcase(c1[i]) != upcase(c2[i])) return 1;
-	return 0;
-}
-
-int casestrstr(unsigned char *h, unsigned char *n)
-{
-	unsigned char *p;
-
-	for (p=h;*p;p++)
-	{
-		if (!srch_cmp(*p,*n))  /* same */
-		{
-			unsigned char *q, *r;
-			for (q=n, r=p;*r&&*q;)
-			{
-				if (!srch_cmp(*q,*r)) r++,q++;    /* same */
-				else break;
-			}
-			if (!*q) return 1;
-		}
-	}
-
-	return 0;
-}
 

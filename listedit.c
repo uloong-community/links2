@@ -46,8 +46,8 @@
  * polozky za aktualni pozici, v tom poradi, jak jsou v seznamu. Pri zavreni
  * adresare se vsechny polozky v adresari odznaci.
  */
- 
-/* Prekreslovani grafickych nesmyslu v okenku je samozrejme bez jedineho 
+
+/* Prekreslovani grafickych nesmyslu v okenku je samozrejme bez jedineho
  *                                                               v
  * bliknuti. Ne jako nejmenovane browsery... Proste obraz jako BIC (TM)
  */
@@ -61,14 +61,14 @@
  * ?, /, N, n						hledani nahoru, dolu, znova, znova na druhou stranu
  */
 
-/* 
+/*
  * Struktura struct list_decription obsahuje popis seznamu. Tenhle file
  * obsahuje obecne funkce k obsluze seznamu. Pomoci struct list_description se
- * seznam customizuje. Obecne funkce volaji funkce z list_description. 
+ * seznam customizuje. Obecne funkce volaji funkce z list_description.
  *
  * Jedina funkce z tohoto filu, ktera se vola zvenku, je create_list_window. Ta
  * vyrobi a obstarava okno pro obsluhu seznamu.
- * 
+ *
  * Obecny list neresi veci jako nahravani seznamu z filu, ukladani na disk
  * atd.(tyhle funkce si uzivatel musi napsat sam). Resi vlastne jenom to velke
  * okno na manipulaci se seznamem.
@@ -79,7 +79,7 @@
  *
  * To znamena, ze pri pridavani polozky do listu se vyrobi nova polozka
  * (NEPRIDA se do seznamu), pusti se edit a po zmacknuti OK se polozka prida do
- * seznamu. Pri zmacknuti cancel, se polozka smaze. 
+ * seznamu. Pri zmacknuti cancel, se polozka smaze.
  *
  * Pri editovani polozky se vyrobi nova polozka, zkopiruje se do ni obsah te
  * puvodni (od toho tam je funkce copy_item), pak se zavola edit a podobne jako
@@ -103,7 +103,7 @@
  * adresare to znamena, zda se zobrazuje obsah nebo ne. Aby rozbaleno/sbaleno
  * bylo u vsech prvku adresare, to by neslo: kdybych mel adresar a v nem dalsi
  * adresar, tak bych u toho vnoreneho adresare nevedel, jestli to
- * sbaleno/rozbaleno je od toho vnoreneho adresare, nebo od toho nad nim. 
+ * sbaleno/rozbaleno je od toho vnoreneho adresare, nebo od toho nad nim.
  *
  * Clenove seznamu maji hloubku - cislo od 0 vyse. Cim je prvek hloubeji ve
  * strukture, tim je hloubka vyssi. Obsah adresare s hloubkou x je souvisly blok
@@ -122,7 +122,7 @@
  * obecnem listu je struktura uz zachycena.
  */
 
-/* 
+/*
  * V hlavnim okne se da nadefinovat 1 uzivatelske tlacitko. Polozka button ve
  * struct list_description obsahuje popisku tlacitka (kod stringu v
  * prekodovavacich tabulkach). Funkce button_fn je zavolana pri stisku
@@ -150,13 +150,13 @@
  */
 
 /* Pristupovani z vice linksu:
- * 
+ *
  * ... se neresi - je zakazano. K tomu slouzi polozka open ve struct
  * list_description, ktera rika, jestli je okno uz otevrene, nebo ne.
  */
 
 /* Prekodovavani znakovych sad:
- * 
+ *
  * type_item vraci text prekodovany do kodovani terminalu, ktery dostane.
  */
 
@@ -167,24 +167,29 @@
 
 #define BOHNICE "+420-2-84016111"
 
-#define BFU_ELEMENT_PIPE 0
-#define BFU_ELEMENT_TEE 1
-#define BFU_ELEMENT_CLOSED 2
-#define BFU_ELEMENT_OPEN 3
+#define BFU_ELEMENT_EMPTY	0
+#define BFU_ELEMENT_PIPE	1
+#define BFU_ELEMENT_L		2
+#define BFU_ELEMENT_TEE		3
+#define BFU_ELEMENT_CLOSED	4
+#define BFU_ELEMENT_CLOSED_DOWN	5
+#define BFU_ELEMENT_OPEN	6
+#define BFU_ELEMENT_OPEN_DOWN	7
 
 /* for mouse scrolling */
 static long last_mouse_y;
 
+static void list_edit_toggle(struct dialog_data *dlg, struct list_description *ld);
 
 #ifdef G
-	#define sirka_scrollovadla (G_SCROLL_BAR_WIDTH<<1)
+#define sirka_scrollovadla (G_SCROLL_BAR_WIDTH<<1)
 #else
-	#define sirka_scrollovadla 0
+#define sirka_scrollovadla 0
 #endif
 
 
 /* This function uses these defines from setup.h:
- * 
+ *
  * BFU_GRX_WIDTH
  * BFU_GRX_HEIGHT
  * BFU_ELEMENT_WIDTH
@@ -194,21 +199,42 @@ static long last_mouse_y;
 /* BFU elements are used in the list window */
 /* this function also defines shape and size of the elements */
 /* returns width of the BFU element (all elements have the same size, but sizes differ if we're in text mode or in graphics mode) */
-static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, long b, long f, unsigned char type, unsigned char selected)
+static int draw_bfu_element(struct terminal * term, int x, int y, unsigned char c, long b, long f, unsigned char type, unsigned char selected)
 {
+#ifdef G
 	if (!F){
+#endif
 		unsigned char vertical=179;
 		unsigned char horizontal=196;
 		unsigned char tee=195;
+		unsigned char l=192;
 
 		switch (type)
 		{
+			case BFU_ELEMENT_EMPTY:
+			c|=ATTR_FRAME;
+			set_char(term,x,y,' ',c);
+			set_char(term,x+1,y,' ',c);
+			set_char(term,x+2,y,' ',c);
+			set_char(term,x+3,y,' ',c);
+			set_char(term,x+4,y,' ',c);
+			break;
+
 			case BFU_ELEMENT_PIPE:
 			c|=ATTR_FRAME;
 			set_char(term,x,y,' ',c);
 			set_char(term,x+1,y,vertical,c);
 			set_char(term,x+2,y,' ',c);
 			set_char(term,x+3,y,' ',c);
+			set_char(term,x+4,y,' ',c);
+			break;
+
+			case BFU_ELEMENT_L:
+			c|=ATTR_FRAME;
+			set_char(term,x,y,' ',c);
+			set_char(term,x+1,y,l,c);
+			set_char(term,x+2,y,horizontal,c);
+			set_char(term,x+3,y,horizontal,c);
 			set_char(term,x+4,y,' ',c);
 			break;
 
@@ -222,6 +248,7 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			break;
 
 			case BFU_ELEMENT_CLOSED:
+			case BFU_ELEMENT_CLOSED_DOWN:
 			set_char(term,x,y,'[',c);
 			set_char(term,x+1,y,'+',c);
 			set_char(term,x+2,y,']',c);
@@ -231,6 +258,7 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			break;
 
 			case BFU_ELEMENT_OPEN:
+			case BFU_ELEMENT_OPEN_DOWN:
 			set_char(term,x,y,'[',c);
 			set_char(term,x+1,y,'-',c);
 			set_char(term,x+2,y,']',c);
@@ -253,6 +281,10 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 
 		switch (type)
 		{
+			case BFU_ELEMENT_EMPTY:
+			drv->fill_area(dev,x,y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			break;
+
 			case BFU_ELEMENT_PIPE:
 			/* pipe */
 			drv->draw_vline(dev,x+1*BFU_GRX_WIDTH,y,y+BFU_GRX_HEIGHT,f);
@@ -262,35 +294,50 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			drv->fill_area(dev,x+2+1*BFU_GRX_WIDTH,y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
 			break;
 
+			case BFU_ELEMENT_L:
+			/* l */
+			drv->draw_vline(dev,x+1*BFU_GRX_WIDTH,y,y+(int)(.5*BFU_GRX_HEIGHT),f);
+			drv->draw_vline(dev,x+1+1*BFU_GRX_WIDTH,y,y+(int)(.5*BFU_GRX_HEIGHT),f);
+			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y+(int)(.5*BFU_GRX_HEIGHT),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
+			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y-1+(int)(.5*BFU_GRX_HEIGHT),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
+			/* clear the rest */
+			drv->fill_area(dev,x,y,x+1*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+BFU_GRX_WIDTH,y+(int)(.5*BFU_GRX_HEIGHT)+1,x+1+(int)(3.5*BFU_GRX_WIDTH),y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y,x+1+(int)(3.5*BFU_GRX_WIDTH),y-1+(int)(.5*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+1+(int)(3.5*BFU_GRX_WIDTH),y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			break;
+
 			case BFU_ELEMENT_TEE:
 			/* tee */
 			drv->draw_vline(dev,x+1*BFU_GRX_WIDTH,y,y+BFU_GRX_HEIGHT,f);
 			drv->draw_vline(dev,x+1+1*BFU_GRX_WIDTH,y,y+BFU_GRX_HEIGHT,f);
-			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y+.5*BFU_GRX_HEIGHT,x+1+3.5*BFU_GRX_WIDTH,f);
-			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,x+1+3.5*BFU_GRX_WIDTH,f);
+			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y+(int)(.5*BFU_GRX_HEIGHT),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
+			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y-1+(int)(.5*BFU_GRX_HEIGHT),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
 			/* clear the rest */
 			drv->fill_area(dev,x,y,x+1*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+.5*BFU_GRX_HEIGHT+1,x+1+3.5*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y,x+1+3.5*BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+1+3.5*BFU_GRX_WIDTH,y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+(int)(.5*BFU_GRX_HEIGHT)+1,x+1+(int)(3.5*BFU_GRX_WIDTH),y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y,x+1+(int)(3.5*BFU_GRX_WIDTH),y-1+(int)(.5*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+1+(int)(3.5*BFU_GRX_WIDTH),y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
 			break;
 
 			case BFU_ELEMENT_CLOSED:
+			case BFU_ELEMENT_CLOSED_DOWN:
 			/* vertical line of the + */
-			drv->draw_vline(dev,x+1*BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,y-1+.75*BFU_GRX_HEIGHT,f);
-			drv->draw_vline(dev,x+1+1*BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,y-1+.75*BFU_GRX_HEIGHT,f);
+			drv->draw_vline(dev,x+1*BFU_GRX_WIDTH,y+1+(int)(.25*BFU_GRX_HEIGHT),y-1+(int)(.75*BFU_GRX_HEIGHT),f);
+			drv->draw_vline(dev,x+1+1*BFU_GRX_WIDTH,y+1+(int)(.25*BFU_GRX_HEIGHT),y-1+(int)(.75*BFU_GRX_HEIGHT),f);
 
 			/* clear around the + */
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+3,x+1.5*BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y-1+.75*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+3,x+(int)(1.5*BFU_GRX_WIDTH),y+1+(int)(.25*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y-1+(int)(.75*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),y-3+BFU_GRX_HEIGHT,b);
 
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,x+BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+1+(int)(.25*BFU_GRX_HEIGHT),x+BFU_GRX_WIDTH,y-1+(int)(.5*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+1+(int)(.25*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),y-1+(int)(.5*BFU_GRX_HEIGHT),b);
 
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+1+.5*BFU_GRX_HEIGHT,x+BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+1+.5*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+1+(int)(.5*BFU_GRX_HEIGHT),x+BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+BFU_GRX_WIDTH,y+1+(int)(.5*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),y-3+BFU_GRX_HEIGHT,b);
 
 			case BFU_ELEMENT_OPEN:
+			case BFU_ELEMENT_OPEN_DOWN:
 			/* box */
 			drv->draw_vline(dev,x+2,y+1,y-1+BFU_GRX_HEIGHT,f);
 			drv->draw_vline(dev,x+3,y+1,y-1+BFU_GRX_HEIGHT,f);
@@ -302,16 +349,16 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			drv->draw_hline(dev,x+4,y-3+BFU_GRX_HEIGHT,x-2+2*BFU_GRX_WIDTH,f);
 
 			/* horizontal line of the - */
-			drv->draw_hline(dev,x+2+.5*BFU_GRX_WIDTH,y+.5*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,f);
-			drv->draw_hline(dev,x+2+.5*BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,f);
+			drv->draw_hline(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+(int)(.5*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),f);
+			drv->draw_hline(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y-1+(int)(.5*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),f);
 
 			/* line to title */
-			drv->draw_hline(dev,x+2*BFU_GRX_WIDTH,y+(BFU_GRX_HEIGHT>>1),x+1+3.5*BFU_GRX_WIDTH,f);
-			drv->draw_hline(dev,x+2*BFU_GRX_WIDTH,y-1+(BFU_GRX_HEIGHT>>1),x+1+3.5*BFU_GRX_WIDTH,f);
+			drv->draw_hline(dev,x+2*BFU_GRX_WIDTH,y+(BFU_GRX_HEIGHT>>1),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
+			drv->draw_hline(dev,x+2*BFU_GRX_WIDTH,y-1+(BFU_GRX_HEIGHT>>1),x+1+(int)(3.5*BFU_GRX_WIDTH),f);
 
 			/* top and bottom short vertical line */
 			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y,x+2+1*BFU_GRX_WIDTH,f);
-			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y-1+BFU_GRX_HEIGHT,x+2+1*BFU_GRX_WIDTH,f);
+			drv->draw_hline(dev,x+1*BFU_GRX_WIDTH,y-1+BFU_GRX_HEIGHT,x+2+1*BFU_GRX_WIDTH,type == BFU_ELEMENT_OPEN || type == BFU_ELEMENT_CLOSED ? b : f);
 
 			/* clear the rest */
 			drv->draw_vline(dev,x,y,y+BFU_GRX_HEIGHT,b);
@@ -320,18 +367,18 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			drv->draw_hline(dev,x+2,y-1+BFU_GRX_HEIGHT,x+BFU_GRX_WIDTH,b);
 			drv->draw_hline(dev,x+2+BFU_GRX_WIDTH,y,x+2*BFU_GRX_WIDTH,b);
 			drv->draw_hline(dev,x+2+BFU_GRX_WIDTH,y-1+BFU_GRX_HEIGHT,x+2*BFU_GRX_WIDTH,b);
-			drv->fill_area(dev,x+2*BFU_GRX_WIDTH,y,x+1+3.5*BFU_GRX_WIDTH,y+.5*BFU_GRX_HEIGHT-1,b);
-			drv->fill_area(dev,x+2*BFU_GRX_WIDTH,y+1+.5*BFU_GRX_HEIGHT,x+1+3.5*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+4,y+3,x+2+.5*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+1.5*BFU_GRX_WIDTH,y+3,x-2+2*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+3,x+1.5*BFU_GRX_WIDTH,y+1+.25*BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y-1+.75*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
-			if (type==BFU_ELEMENT_OPEN)
+			drv->fill_area(dev,x+2*BFU_GRX_WIDTH,y,x+1+(int)(3.5*BFU_GRX_WIDTH),y+(int)(.5*BFU_GRX_HEIGHT)-1,b);
+			drv->fill_area(dev,x+2*BFU_GRX_WIDTH,y+1+(int)(.5*BFU_GRX_HEIGHT),x+1+(int)(3.5*BFU_GRX_WIDTH),y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+4,y+3,x+2+(int)(.5*BFU_GRX_WIDTH),y-3+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+(int)(1.5*BFU_GRX_WIDTH),y+3,x-2+2*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+3,x+(int)(1.5*BFU_GRX_WIDTH),y+1+(int)(.25*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y-1+(int)(.75*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),y-3+BFU_GRX_HEIGHT,b);
+			if (type==BFU_ELEMENT_OPEN || type == BFU_ELEMENT_OPEN_DOWN)
 			{
-				drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+3,x+1.5*BFU_GRX_WIDTH,y-1+.5*BFU_GRX_HEIGHT,b);
-				drv->fill_area(dev,x+2+.5*BFU_GRX_WIDTH,y+1+.5*BFU_GRX_HEIGHT,x+1.5*BFU_GRX_WIDTH,y-3+BFU_GRX_HEIGHT,b);
+				drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+3,x+(int)(1.5*BFU_GRX_WIDTH),y-1+(int)(.5*BFU_GRX_HEIGHT),b);
+				drv->fill_area(dev,x+2+(int)(.5*BFU_GRX_WIDTH),y+1+(int)(.5*BFU_GRX_HEIGHT),x+(int)(1.5*BFU_GRX_WIDTH),y-3+BFU_GRX_HEIGHT,b);
 			}
-			drv->fill_area(dev,x+1+3.5*BFU_GRX_WIDTH,y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+1+(int)(3.5*BFU_GRX_WIDTH),y,x+4*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
 			break;
 
 			default:
@@ -341,17 +388,17 @@ static int draw_bfu_element(struct terminal * term, int x, int y, unsigned c, lo
 			drv->fill_area(dev,x+4*BFU_GRX_WIDTH,y,x+5*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
 		else
 		{
-			drv->fill_area(dev,x+4*BFU_GRX_WIDTH,y,x+4.25*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+4.25*BFU_GRX_WIDTH,y,x+4.75*BFU_GRX_WIDTH,y+2.5*BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+4.25*BFU_GRX_WIDTH,y+.25*BFU_GRX_HEIGHT,x+4.75*BFU_GRX_WIDTH,y+.75*BFU_GRX_HEIGHT,f);
-			drv->fill_area(dev,x+4.25*BFU_GRX_WIDTH,y+.75*BFU_GRX_HEIGHT,x+4.75*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
-			drv->fill_area(dev,x+4.75*BFU_GRX_WIDTH,y,x+5*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+4*BFU_GRX_WIDTH,y,x+(int)(4.25*BFU_GRX_WIDTH),y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+(int)(4.25*BFU_GRX_WIDTH),y,x+(int)(4.75*BFU_GRX_WIDTH),y+(int)(2.5*BFU_GRX_HEIGHT),b);
+			drv->fill_area(dev,x+(int)(4.25*BFU_GRX_WIDTH),y+(int)(.25*BFU_GRX_HEIGHT),x+(int)(4.75*BFU_GRX_WIDTH),y+(int)(.75*BFU_GRX_HEIGHT),f);
+			drv->fill_area(dev,x+(int)(4.25*BFU_GRX_WIDTH),y+(int)(.75*BFU_GRX_HEIGHT),x+(int)(4.75*BFU_GRX_WIDTH),y+BFU_GRX_HEIGHT,b);
+			drv->fill_area(dev,x+(int)(4.75*BFU_GRX_WIDTH),y,x+5*BFU_GRX_WIDTH,y+BFU_GRX_HEIGHT,b);
 		}
-		
+
 		drv->set_clip_area(dev, &r);
 		return BFU_ELEMENT_WIDTH;
-#endif
 	}
+#endif
 }
 
 
@@ -364,22 +411,18 @@ struct redraw_data
 };
 
 
-void redraw_list(struct terminal *term, void *bla);
-void list_find_next(struct redraw_data *, int);
-void list_search_for_back(struct redraw_data *, unsigned char *);
-void list_search_for(struct redraw_data *, unsigned char *);
-
+static void redraw_list(struct terminal *term, void *bla);
 
 /* returns next visible item in tree list */
 /* works only with visible items (head or any item returned by this function) */
 /* when list is flat returns next item */
-struct list *next_in_tree(struct list_description *ld, struct list *item)
+static struct list *next_in_tree(struct list_description *ld, struct list *item)
 {
 	int depth=item->depth;
 
 	/* flat list */
 	if (!(ld->type))return item->next;
-	
+
 	if (!((item->type)&1)||((item->type)&2))  /* item or opened folder */
 		return item->next;
 	/* skip content of this folder */
@@ -395,10 +438,10 @@ static struct list *prev_in_tree(struct list_description *ld, struct list *item)
 {
 	struct list *last_closed;
 	int depth=item->depth;
-	
+
 	/* flat list */
 	if (!(ld->type))return item->prev;
-	
+
 	if (item==ld->list)depth=0;
 
 	/* items with same or lower depth must be visible, because current item is visible */
@@ -439,8 +482,9 @@ static int get_scroll_pos(struct list_description *ld)
 	struct list*l;
 	int count;
 
-	for (l=ld->list,count=0;l!=ld->win_offset;l=next_in_tree(ld,l),count++);
-	
+	for (l=ld->list,count=0;l!=ld->win_offset;l=next_in_tree(ld,l),count++)
+		;
+
 	return count;
 }
 
@@ -454,7 +498,7 @@ static int get_visible_items(struct list_description *ld)
 		l=next_in_tree(ld,l);
 		count++;
 	}while(count<ld->n_items&&l!=ld->list);
-	
+
 	return count;
 }
 
@@ -470,7 +514,7 @@ static struct list *find_last_in_window(struct list_description *ld)
 		count++;
 		if (l!=ld->list&&count!=ld->n_items)x=l;
 	}while(count<ld->n_items&&l!=ld->list);
-	
+
 	return x;
 }
 
@@ -482,8 +526,9 @@ static int get_win_pos(struct list_description *ld)
 	struct list*l;
 	int count;
 
-	for (l=ld->win_offset,count=0;l!=ld->current_pos;l=next_in_tree(ld,l),count++);
-	
+	for (l=ld->win_offset,count=0;l!=ld->current_pos;l=next_in_tree(ld,l),count++)
+		;
+
 	return count;
 }
 
@@ -505,7 +550,7 @@ static void list_insert_behind_item(struct dialog_data *dlg, void *p, void *i, s
 	struct list *pos=(struct list *)p;
 	struct list *a;
 	struct redraw_data rd;
-	
+
 /*  BEFORE:  ... <----> pos <--(possible invisible items)--> a <----> ... */
 /*  AFTER:   ... <----> pos <--(possible invisible items)--> item <----> a <----> ... */
 
@@ -514,7 +559,7 @@ static void list_insert_behind_item(struct dialog_data *dlg, void *p, void *i, s
 	item->prev=a->prev;
 	item->next=a;
 	a->prev=item;
-	
+
 	/* if list is flat a->fotr will contain nosenses, but it won't crash ;-) */
 	if (((pos->type)&3)==3||(pos->depth)==-1){item->fotr=pos;item->depth=pos->depth+1;}  /* open directory or head */
 	else {item->fotr=pos->fotr;item->depth=pos->depth;}
@@ -532,7 +577,7 @@ static void list_insert_behind_item(struct dialog_data *dlg, void *p, void *i, s
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	draw_to_window(dlg->win,redraw_list,&rd);
 }
 
@@ -545,7 +590,6 @@ static void list_copy_item(struct dialog_data *dlg, void *d, void *s, struct lis
 	struct list *src=(struct list *)s;
 	struct list *dest=(struct list *)d;
 	struct redraw_data rd;
-	dlg=dlg;
 
 	ld->copy_item(src,dest);
 	ld->delete_item(src);
@@ -554,7 +598,7 @@ static void list_copy_item(struct dialog_data *dlg, void *d, void *s, struct lis
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	draw_to_window(dlg->win,redraw_list,&rd);
 }
 
@@ -565,9 +609,8 @@ static int list_item_add(struct dialog_data *dlg,struct dialog_item_data *useles
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
 	struct list *item=ld->current_pos;
 	struct list *new_item;
-	useless=useless;
 
-	if (!(new_item=ld->new_item(ld->default_value((struct session*)(dlg->dlg->udata),0))))return 1;
+	if (!(new_item=ld->new_item(ld->default_value ? ld->default_value((struct session*)(dlg->dlg->udata),0) : NULL)))return 1;
 	new_item->prev=0;
 	new_item->next=0;
 	new_item->type=0;
@@ -584,7 +627,6 @@ static int list_folder_add(struct dialog_data *dlg,struct dialog_item_data *usel
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
 	struct list *item=ld->current_pos;
 	struct list *new_item;
-	useless=useless;
 
 	if (!(new_item=ld->new_item(NULL)))return 1;
 	new_item->prev=0;
@@ -602,8 +644,7 @@ static int list_item_edit(struct dialog_data *dlg,struct dialog_item_data *usele
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
 	struct list *item=ld->current_pos;
 	struct list *new_item;
-	useless=useless;
-	
+
 	if (item==ld->list)return 0;  /* head */
 	if (!(new_item=ld->new_item(NULL)))return 1;
 	new_item->prev=0;
@@ -611,7 +652,7 @@ static int list_item_edit(struct dialog_data *dlg,struct dialog_item_data *usele
 
 	ld->copy_item(item,new_item);
 	ld->edit_item(dlg,new_item,list_copy_item,item,TITLE_EDIT);
-	
+
 	return 0;
 }
 
@@ -619,12 +660,12 @@ static int list_item_edit(struct dialog_data *dlg,struct dialog_item_data *usele
 static inline int is_parent(struct list_description *ld, struct list *item, struct list *parent)
 {
 	struct list *l;
-	
+
 	if (ld->type)
-		for (l=item;l->depth>=0;l=l->fotr) 
+		for (l=item;l->depth>=0;l=l->fotr)
 			if (l==parent) return 1;
 	return 0;
-}	
+}
 
 static int list_item_move(struct dialog_data *dlg,struct dialog_item_data *useless)
 {
@@ -634,8 +675,7 @@ static int list_item_move(struct dialog_data *dlg,struct dialog_item_data *usele
 	struct redraw_data rd;
 	int window_moved=0;
 	int count=0;
-	useless=useless;
-	
+
 	if (ld->current_pos->type&4)  /* odznacime current_pos, kdyby nahodou byla oznacena */
 	{
 		count++;
@@ -666,7 +706,7 @@ static int list_item_move(struct dialog_data *dlg,struct dialog_item_data *usele
 			item_last=next->prev;
 			i->type|=2;
 		}
-		
+
 		if (i==ld->win_offset)
 		{
 			window_moved=1;
@@ -693,13 +733,13 @@ static int list_item_move(struct dialog_data *dlg,struct dialog_item_data *usele
 				} while(l!=item_last);
 			}
 		}
-		
+
 		if (behind_next==i)goto predratovano;	/* to uz je vsechno, akorat menime hloubku */
 
 		/* predratujeme ukazatele kolem bloku na stare pozici */
 		prev->next=next;
 		next->prev=prev;
-		
+
 		/* posuneme na novou pozici (tesne pred behind_next) */
 		i->prev=behind_next->prev;
 		((struct list*)(behind_next->prev))->next=i;
@@ -724,17 +764,17 @@ predratovano:
 	}
 	else
 		ld->win_pos=get_win_pos(ld);
-	
+
 	if (!count)
 		msg_box(
 			dlg->win->term,   /* terminal */
 			NULL,  /* blocks to free */
-			TEXT(T_MOVE),  /* title */
+			TEXT_(T_MOVE),  /* title */
 			AL_CENTER,  /* alignment */
-			TEXT(T_NO_ITEMS_SELECTED),  /* text */
+			TEXT_(T_NO_ITEMS_SELECTED),  /* text */
 			NULL,  /* data */
 			1,  /* # of buttons */
-			TEXT(T_OK),NULL,B_ESC|B_ENTER  /* button1 */
+			TEXT_(T_CANCEL),NULL,B_ESC|B_ENTER  /* button1 */
 		);
 	else
 	{
@@ -752,10 +792,9 @@ predratovano:
 static int list_item_unselect(struct dialog_data *dlg,struct dialog_item_data *useless)
 {
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
-	struct list *item=ld->current_pos;
+	struct list *item;
 	struct redraw_data rd;
-	useless=useless;
-	
+
 	item=ld->list;
 	do{
 		item->type&=~4;
@@ -765,7 +804,7 @@ static int list_item_unselect(struct dialog_data *dlg,struct dialog_item_data *u
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	draw_to_window(dlg->win,redraw_list,&rd);
 	return 0;
 }
@@ -782,7 +821,10 @@ static int list_item_button(struct dialog_data *dlg, struct dialog_item_data *us
 
 	if (item==(ld->list)||list_empty(*item))return 0;  /* head or empty list */
 
-	if (ld->type&&((item->type)&1))return 0;  /* this is tree list and item is directory */
+	if (ld->type&&((item->type)&1)) {
+		list_edit_toggle(dlg, ld);
+		return 0;  /* this is tree list and item is directory */
+	}
 
 	ld->button_fn(ses,item);
 	cancel_dialog(dlg, useless);
@@ -824,7 +866,7 @@ static void delete_ok(void * data)
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	ld->modified=1;
 	draw_to_window(dlg->win,redraw_list,&rd);
 }
@@ -846,7 +888,7 @@ static void delete_folder_recursively(void * data)
 		i=i->next;
 		ld->delete_item(j);
 	}
-		
+
 	/* strong premise: we can't delete head of the list */
 	if (ld->current_pos->next!=ld->list) {
 		if (ld->current_pos == ld->win_offset) ld->win_offset = ld->current_pos->next;
@@ -865,7 +907,7 @@ static void delete_folder_recursively(void * data)
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	ld->modified=1;
 	draw_to_window(dlg->win,redraw_list,&rd);
 }
@@ -891,10 +933,8 @@ static int list_item_delete(struct dialog_data *dlg,struct dialog_item_data *use
 	unsigned char *txt;
 	struct ve_skodarne_je_jeste_vetsi_narez *narez;
 
-	useless=useless;
-
 	if (item==(ld->list)||list_empty(*item))return 0;  /* head or empty list */
-	
+
 	narez=mem_alloc(sizeof(struct ve_skodarne_je_jeste_vetsi_narez));
 	narez->ld=ld;narez->item=item;narez->dlg=dlg;
 
@@ -911,44 +951,161 @@ static int list_item_delete(struct dialog_data *dlg,struct dialog_item_data *use
 			msg_box(
 				term,   /* terminal */
 				getml(txt,narez,NULL),  /* blocks to free */
-				TEXT(T_DELETE_FOLDER),  /* title */
+				TEXT_(T_DELETE_FOLDER),  /* title */
 				AL_CENTER|AL_EXTD_TEXT,  /* alignment */
-				TEXT(T_FOLDER)," \"",txt,"\" ",TEXT(T_NOT_EMPTY_SURE_DELETE),NULL,  /* text */
+				TEXT_(T_FOLDER),cast_uchar " \"",txt,cast_uchar "\" ",TEXT_(T_NOT_EMPTY_SURE_DELETE),NULL,  /* text */
 				narez,  /* data for ld->delete_item */
 				2,  /* # of buttons */
-				TEXT(T_NO),NULL,B_ESC,  /* button1 */
-				TEXT(T_YES),delete_folder_recursively,B_ENTER  /* button2 */
+				TEXT_(T_NO),NULL,B_ESC,  /* button1 */
+				TEXT_(T_YES),delete_folder_recursively,B_ENTER  /* button2 */
 			);
 		else
 			msg_box(
 				term,   /* terminal */
 				getml(txt,narez,NULL),  /* blocks to free */
-				TEXT(T_DELETE_FOLDER),  /* title */
+				TEXT_(T_DELETE_FOLDER),  /* title */
 				AL_CENTER|AL_EXTD_TEXT,  /* alignment */
-				TEXT(T_SURE_DELETE)," ",TEXT(T_fOLDER)," \"",txt,"\"?",NULL,  /* null-terminated text */
+				TEXT_(T_SURE_DELETE),cast_uchar " ",TEXT_(T_fOLDER),cast_uchar " \"",txt,cast_uchar "\"?",NULL,  /* null-terminated text */
 				narez,  /* data for ld->delete_item */
 				2,  /* # of buttons */
-				TEXT(T_YES),delete_ok,B_ENTER,  /* button1 */
-				TEXT(T_NO),NULL,B_ESC  /* button2 */
+				TEXT_(T_YES),delete_ok,B_ENTER,  /* button1 */
+				TEXT_(T_NO),NULL,B_ESC  /* button2 */
 			);
 	}
 	else   /* item */
 		msg_box(
 			term,   /* terminal */
 			getml(txt,narez,NULL),  /* blocks to free */
-			TEXT(ld->delete_dialog_title),  /* title */
+			TEXT_(ld->delete_dialog_title),  /* title */
 			AL_CENTER|AL_EXTD_TEXT,  /* alignment */
-			TEXT(T_SURE_DELETE)," ",TEXT(ld->item_description)," \"",txt,"\"?",NULL,  /* null-terminated text */
+			TEXT_(T_SURE_DELETE),cast_uchar " ",TEXT_(ld->item_description),cast_uchar " \"",txt,cast_uchar "\"?",NULL,  /* null-terminated text */
 			narez,  /* data for ld->delete_item */
 			2,  /* # of buttons */
-			TEXT(T_YES),delete_ok,B_ENTER,  /* button1 */
-			TEXT(T_NO),NULL,B_ESC  /* button2 */
+			TEXT_(T_YES),delete_ok,B_ENTER,  /* button1 */
+			TEXT_(T_NO),NULL,B_ESC  /* button2 */
 		);
 	return 0;
 }
 
+static int redraw_list_element(struct terminal *term, struct dialog_data *dlg, int y, int w, struct list_description *ld, struct list *l)
+{
+	struct list *lx;
+	unsigned char *xp;
+	int xd;
+	unsigned char *txt;
+	int x=0;
+	int text_position;
+	unsigned char color = 0;
+	long bgcolor = 0, fgcolor = 0;
+	int b;
+	unsigned char element;
+
+	if (!F) {
+		color=(l==ld->current_pos)?COLOR_MENU_SELECTED:COLOR_MENU_TEXT;
+#ifdef G
+	} else {
+		int bgc=(l==ld->current_pos)?G_BFU_FG_COLOR:G_BFU_BG_COLOR;
+		int fgc=(l==ld->current_pos)?G_BFU_BG_COLOR:G_BFU_FG_COLOR;
+
+		bgcolor=dip_get_color_sRGB(bgc);
+		fgcolor=dip_get_color_sRGB(fgc);
+#endif
+	}
+
+	txt=ld->type_item(term, l,1);
+	if (!txt)
+	{
+		txt=mem_alloc(sizeof(unsigned char));
+		*txt=0;
+	}
+
+	/* everything except head */
+
+	if (l != ld->list) {
+		switch (ld->type) {
+		case 0:
+			element = BFU_ELEMENT_TEE;
+			if (l->next == ld->list)
+				element = BFU_ELEMENT_L;
+			x+=draw_bfu_element(term,dlg->x+DIALOG_LB,y,color,bgcolor,fgcolor,element,(l->type)&4);
+			break;
+		case 1:
+			xp = mem_alloc(l->depth + 1);
+			memset(xp, 0, l->depth + 1);
+			xd = l->depth + 1;
+			for (lx = l->next; lx != ld->list; lx = lx->next) {
+				if (lx->depth < xd) {
+					xd = lx->depth;
+					xp[xd] = 1;
+					if (!xd) break;
+				}
+			}
+			for (b=0;b<l->depth;b++)
+				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,color,bgcolor,fgcolor,xp[b] ? BFU_ELEMENT_PIPE : BFU_ELEMENT_EMPTY,0);
+			if (l->depth>=0)  /* everything except head */
+			{
+				int o = xp[l->depth];
+				switch((l->type)&1)
+				{
+					case 0:  /* item */
+					element=o ? BFU_ELEMENT_TEE : BFU_ELEMENT_L;
+					break;
+
+					case 1:  /* directory */
+					if (l->type & 2) {
+						element = o ? BFU_ELEMENT_OPEN_DOWN : BFU_ELEMENT_OPEN;
+					} else {
+						element = o ? BFU_ELEMENT_CLOSED_DOWN : BFU_ELEMENT_CLOSED;
+					}
+					break;
+
+					default:  /* this should never happen */
+					internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
+					element=BFU_ELEMENT_EMPTY;
+
+				}
+				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,color,bgcolor,fgcolor,element,(l->type)&4);
+			}
+			mem_free(xp);
+			break;
+		default:
+			internal(
+				"Invalid list description type.\n"
+				"Somebody's probably shooting into memory.\n"
+				"_______________\n"
+				"`--|_____|--|___ `\\\n"
+				"             \"  \\___\\\n");
+		}
+	}
+
+	text_position = x;
+	if (!F)
+	{
+		print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,color);
+		x+=cp_len(term_charset(term), txt);
+		fill_area(term,dlg->x+DIALOG_LB+x,y,w-x,1,' ',0);
+		set_line_color(term,dlg->x+DIALOG_LB+x,y,w-x,color);
+	}
+#ifdef G
+	else
+	{
+		struct rect old_area;
+		struct style* stl=(l==ld->current_pos)?bfu_style_wb:bfu_style_bw;
+
+		restrict_clip_area(term->dev,&old_area,dlg->x+x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
+		g_print_text(term->dev,dlg->x+x+DIALOG_LB,y,stl,txt,0);
+		x+=g_text_width(stl,txt);
+		drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,bgcolor);
+		drv->set_clip_area(term->dev,&old_area);
+		if (dlg->s)exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
+	}
+#endif
+	mem_free(txt);
+	return text_position;
+}
+
 /* redraws list */
-void redraw_list(struct terminal *term, void *bla)
+static void redraw_list(struct terminal *term, void *bla)
 {
 	struct redraw_data* rd=(struct redraw_data *)bla;
 	struct list_description *ld=rd->ld;
@@ -968,170 +1125,26 @@ void redraw_list(struct terminal *term, void *bla)
 		struct rect old_area;
 
 		restrict_clip_area(term->dev,&old_area,dlg->x+w+DIALOG_LB+G_SCROLL_BAR_WIDTH,y,dlg->x+DIALOG_LB+w+sirka_scrollovadla,y+G_BFU_FONT_SIZE*ld->n_items);
-		term->dev->drv->set_clip_area(term->dev,&old_area);
+		drv->set_clip_area(term->dev,&old_area);
 		draw_vscroll_bar(term->dev,dlg->x+DIALOG_LB+w+G_SCROLL_BAR_WIDTH,y,G_BFU_FONT_SIZE*ld->n_items,total,visible,pos);
 		if (dlg->s)exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB+w+G_SCROLL_BAR_WIDTH,y,dlg->x+DIALOG_LB+w+sirka_scrollovadla,y+G_BFU_FONT_SIZE*ld->n_items);
 	}
 #endif
 
-	switch (ld->type)
-	{
-		case 0:  /* flat */
-		for (a=0,l=ld->win_offset;a<ld->n_items;)
-		{
-			unsigned char *txt;
-			int x=0;
-			
-			txt=ld->type_item(term, l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-
-			/* everything except head */
-
-			if (!F)
-			{
-				unsigned color=(l==ld->current_pos)?COLOR_MENU_SELECTED:COLOR_MENU;
-				
-				if (l!=ld->list)x+=draw_bfu_element(term,dlg->x+DIALOG_LB,y,color,0,0,BFU_ELEMENT_TEE,(l->type)&4);
-				print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,color);
-				x+=strlen(txt);
-				fill_area(term,dlg->x+DIALOG_LB+x,y,w-x,1,' ',0);
-				set_line_color(term,dlg->x+DIALOG_LB+x,y,w-x,color);
-			}
-#ifdef G
-			else
-			{
-				struct rect old_area;
-				long bgcolor=(l==ld->current_pos)?G_BFU_FG_COLOR:G_BFU_BG_COLOR;
-				long fgcolor=(l==ld->current_pos)?G_BFU_BG_COLOR:G_BFU_FG_COLOR;
-				struct style* stl=(l==ld->current_pos)?bfu_style_wb:bfu_style_bw;
-
-				bgcolor=dip_get_color_sRGB(bgcolor);
-				fgcolor=dip_get_color_sRGB(fgcolor);
-
-				if (l!=ld->list)x+=draw_bfu_element(term,dlg->x+DIALOG_LB,y,0,bgcolor,fgcolor,BFU_ELEMENT_TEE,(l->type)&4);
-				restrict_clip_area(term->dev,&old_area,dlg->x+x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-				g_print_text(term->dev->drv,term->dev,dlg->x+x+DIALOG_LB,y,stl,txt,0);
-				x+=g_text_width(stl,txt);
-				term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,bgcolor);
-				term->dev->drv->set_clip_area(term->dev,&old_area);
-				if (dlg->s)exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-			}
-#endif
-			mem_free(txt);
-			l=l->next;
-			a++;
-			y+=gf_val(1,G_BFU_FONT_SIZE);
-			if (l==ld->list) break;
-		}
-		if (!F) fill_area(term,dlg->x+DIALOG_LB,y,w,ld->n_items-a,' ',COLOR_MENU);
-#ifdef G
-		else
-		{
-			term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,dlg->y+DIALOG_TB+(ld->n_items)*G_BFU_FONT_SIZE,dip_get_color_sRGB(G_BFU_BG_COLOR));
-		}
-#endif
-		break;
-		
-		case 1:   /* tree */
-		for (a=0,l=ld->win_offset;a<ld->n_items;)
-		{
-			unsigned char *txt;
-			int b;
-			int x=0;
-			unsigned color=0;
-			long fgcolor=0;
-			long bgcolor=0;
-			int element=0;
-
-			if (!F){
-				color=(l==ld->current_pos)?COLOR_MENU_SELECTED:COLOR_MENU;
-#ifdef G
-			}else{
-				bgcolor=(l==ld->current_pos)?G_BFU_FG_COLOR:G_BFU_BG_COLOR;
-				fgcolor=(l==ld->current_pos)?G_BFU_BG_COLOR:G_BFU_FG_COLOR;
-
-				bgcolor=dip_get_color_sRGB(bgcolor);
-				fgcolor=dip_get_color_sRGB(fgcolor);
-#endif
-			};
-			
-			txt=ld->type_item(term,l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-
-			for (b=0;b<l->depth;b++)
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,color,bgcolor,fgcolor,BFU_ELEMENT_PIPE,0);
-			if (l->depth>=0)  /* everything except head */
-			{
-				switch((l->type)&1)
-				{
-					case 0:  /* item */
-					element=BFU_ELEMENT_TEE;
-					break;
-	
-					case 1:  /* directory */
-					element=((l->type)&2)?BFU_ELEMENT_OPEN:BFU_ELEMENT_CLOSED;
-					break;
-	
-					default:  /* this should never happen */
-					internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
-
-				}
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,color,bgcolor,fgcolor,element,(l->type)&4);
-			}
-			if (!F)
-			{
-				print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,color);
-				x+=strlen(txt);
-				fill_area(term,dlg->x+x+DIALOG_LB,y,w-x,1,' ',0);
-				set_line_color(term,dlg->x+x+DIALOG_LB,y,w-x,color);
-			}
-#ifdef G
-			else
-			{
-				struct rect old_area;
-
-				restrict_clip_area(term->dev,&old_area,dlg->x+x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-				g_print_text(term->dev->drv,term->dev,dlg->x+x+DIALOG_LB,y,(l==ld->current_pos)?bfu_style_wb:bfu_style_bw,txt,0);
-				x+=g_text_width((l==ld->current_pos)?bfu_style_wb:bfu_style_bw,txt);
-				term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,bgcolor);
-				term->dev->drv->set_clip_area(term->dev,&old_area);
-				if (dlg->s)exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-			}
-#endif
-			mem_free(txt);
-			l=next_in_tree(ld,l);
-			a++;
-			y+=gf_val(1,G_BFU_FONT_SIZE);
-			if (l==ld->list) break;
-		}
-		if (!F) fill_area(term,dlg->x+DIALOG_LB,y,w,ld->n_items-a,' ',COLOR_MENU);
-#ifdef G
-		else
-		{
-			term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,dlg->y+DIALOG_TB+(ld->n_items)*G_BFU_FONT_SIZE,dip_get_color_sRGB(G_BFU_BG_COLOR));
-		}
-#endif
-		break;
-		
-		default:
-		internal(
-			"Invalid list description type.\n"
-			"Somebody's probably shooting into memory.\n"
-			"_______________\n"
-			"`--|_____|--|___ `\\\n"
-			"             \"  \\___\\\n");
-		
-		break;
+	for (a=0,l=ld->win_offset;a<ld->n_items;) {
+		redraw_list_element(term, dlg, y, w, ld, l);
+		l=next_in_tree(ld, l);
+		a++;
+		y+=gf_val(1,G_BFU_FONT_SIZE);
+		if (l==ld->list) break;
 	}
-
+	if (!F) fill_area(term,dlg->x+DIALOG_LB,y,w,ld->n_items-a,' ',COLOR_MENU_TEXT);
+#ifdef G
+	else {
+		drv->fill_area(term->dev,dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,dlg->y+DIALOG_TB+(ld->n_items)*G_BFU_FONT_SIZE,dip_get_color_sRGB(G_BFU_BG_COLOR));
+		if (dlg->s) exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,dlg->y+DIALOG_TB+(ld->n_items)*G_BFU_FONT_SIZE);
+	}
+#endif
 }
 
 
@@ -1146,266 +1159,29 @@ static void redraw_list_line(struct terminal *term, void *bla)
 	int direction=rd->n;
 	int w=dlg->xw-2*DIALOG_LB-(F?sirka_scrollovadla:0);
 	int y=dlg->y+DIALOG_TB+gf_val(ld->win_pos,ld->win_pos*G_BFU_FONT_SIZE);
-	
-	if (!F)
-	{
-		/* novou radku musim prekreslit celou, protoze ji BFU mohlo oznacit a mohla to byt posledni radka v seznamu */
-		set_line_color(term,dlg->x+DIALOG_LB,y,w,COLOR_MENU_SELECTED);
-		if (ld->type)	/* tree */
-		{
-			unsigned char *txt;
-			int b;
-			int x=0;
-			int element=0;
-			struct list*l=ld->current_pos;
+	struct list *l;
 
-			txt=ld->type_item(term, l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-
-			if (!term->spec->block_cursor || term->spec->braille) set_cursor(term, dlg->x + DIALOG_LB + x, y, dlg->x + DIALOG_LB + x, y);
-			for (b=0;b<l->depth;b++)
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,COLOR_MENU_SELECTED,0,0,BFU_ELEMENT_PIPE,0);
-			if (l->depth>=0)  /* everything except head */
-			{
-				switch((l->type)&1)
-				{
-					case 0:  /* item */
-					element=BFU_ELEMENT_TEE;
-					break;
-	
-					case 1:  /* directory */
-					element=((l->type)&2)?BFU_ELEMENT_OPEN:BFU_ELEMENT_CLOSED;
-					break;
-	
-					default:  /* this should never happen */
-					internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
-
-				}
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,COLOR_MENU_SELECTED,0,0,element,(l->type)&4);
-			}
-			print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,COLOR_MENU_SELECTED);
-			x+=strlen(txt);
-			fill_area(term,dlg->x+x+DIALOG_LB,y,w-x,1,' ',0);
-			set_line_color(term,dlg->x+x+DIALOG_LB,y,w-x,COLOR_MENU_SELECTED);
-			mem_free(txt);
-		}
-		else	/* flat */
-		{
-			unsigned char *txt;
-			int x=0;
-			struct list *l=ld->current_pos;
-			
-			txt=ld->type_item(term, l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-			if (!term->spec->block_cursor || term->spec->braille) set_cursor(term, dlg->x + DIALOG_LB + x, y, dlg->x + DIALOG_LB + x, y);
-
-			/* everything except head */
-
-			if (l!=ld->list)x+=draw_bfu_element(term,dlg->x+DIALOG_LB,y,COLOR_MENU_SELECTED,0,0,BFU_ELEMENT_TEE,(l->type)&4);
-			print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,COLOR_MENU_SELECTED);
-			x+=strlen(txt);
-			fill_area(term,dlg->x+DIALOG_LB+x,y,w-x,1,' ',0);
-			set_line_color(term,dlg->x+DIALOG_LB+x,y,w-x,COLOR_MENU_SELECTED);
-			mem_free(txt);
-		}
-
-		/* starou radku musim prekreslit celou, protoze ji BFU mohlo oznacit */
-		if (!direction) goto skip_old_1;
-		if (ld->type)	/* tree */
-		{
-			unsigned char *txt;
-			int b;
-			int x=0;
-			int element=0;
-			struct list*l;
-
-			y+=direction;
-			if (direction==1)l=next_in_tree(ld,ld->current_pos);
-			else l=prev_in_tree(ld,ld->current_pos);
-			
-			txt=ld->type_item(term, l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-
-			for (b=0;b<l->depth;b++)
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,COLOR_MENU,0,0,BFU_ELEMENT_PIPE,0);
-			if (l->depth>=0)  /* everything except head */
-			{
-				switch((l->type)&1)
-				{
-					case 0:  /* item */
-					element=BFU_ELEMENT_TEE;
-					break;
-	
-					case 1:  /* directory */
-					element=((l->type)&2)?BFU_ELEMENT_OPEN:BFU_ELEMENT_CLOSED;
-					break;
-	
-					default:  /* this should never happen */
-					internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
-
-				}
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,COLOR_MENU,0,0,element,(l->type)&4);
-			}
-			print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,COLOR_MENU);
-			x+=strlen(txt);
-			fill_area(term,dlg->x+x+DIALOG_LB,y,w-x,1,' ',0);
-			set_line_color(term,dlg->x+x+DIALOG_LB,y,w-x,COLOR_MENU);
-			mem_free(txt);
-		}
-		else	/* flat */
-		{
-			unsigned char *txt;
-			int x=0;
-			struct list *l;
-			
-			y+=direction;
-			if (direction==1)l=next_in_tree(ld,ld->current_pos);
-			else l=prev_in_tree(ld,ld->current_pos);
-			
-			txt=ld->type_item(term, l,1);
-			if (!txt)
-			{
-				txt=mem_alloc(sizeof(unsigned char));
-				*txt=0;
-			}
-
-			/* everything except head */
-
-			if (l!=ld->list)x+=draw_bfu_element(term,dlg->x+DIALOG_LB,y,COLOR_MENU,0,0,BFU_ELEMENT_TEE,(l->type)&4);
-			print_text(term,dlg->x+x+DIALOG_LB,y,w-x,txt,COLOR_MENU);
-			x+=strlen(txt);
-			fill_area(term,dlg->x+DIALOG_LB+x,y,w-x,1,' ',0);
-			set_line_color(term,dlg->x+DIALOG_LB+x,y,w-x,COLOR_MENU);
-			mem_free(txt);
-		}
-		skip_old_1:;
-#ifdef G
+	redraw_list_element(term, dlg, y, w, ld, ld->current_pos);
+	if (!F && (!term->spec->block_cursor || term->spec->braille)) {
+		set_cursor(term, dlg->x + DIALOG_LB, y, dlg->x + DIALOG_LB, y);
 	}
-	else
-	{
-		unsigned char *txt;
-		struct rect old_area;
-		int x=0;
-		int b;
-		struct list *l;
-		unsigned char element=BFU_ELEMENT_PIPE;
-		long bg_color,fg_color;
-
-		bg_color=dip_get_color_sRGB(G_BFU_BG_COLOR);
-		fg_color=dip_get_color_sRGB(G_BFU_FG_COLOR);
-
-		/* current */
-		l=ld->current_pos;
-		txt=ld->type_item(term, l,1);
-		if (!txt)
-		{
-			txt=mem_alloc(sizeof(unsigned char));
-			*txt=0;
-		}
-
-		if (!ld->type)
-			element=BFU_ELEMENT_TEE;
-		else
-			switch((l->type)&1)
-			{
-				case 0:  /* item */
-				element=BFU_ELEMENT_TEE;
-				break;
-
-				case 1:  /* directory */
-				element=((l->type)&2)?BFU_ELEMENT_OPEN:BFU_ELEMENT_CLOSED;
-				break;
-
-				default:  /* this should never happen */
-				internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
-
-			}
-
-		if (ld->type)
-		{
-			for (b=0;b<l->depth;b++)
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,fg_color,bg_color,BFU_ELEMENT_PIPE,0);
-			if (l->depth>=0)/* everything except head */
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,fg_color,bg_color,element,(l->type)&4);
-		}
-		else
-		{
-			if (l!=ld->list)/* everything except head */
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,fg_color,bg_color,element,(l->type)&4);
-		}
-
-		restrict_clip_area(term->dev,&old_area,dlg->x+x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-		g_print_text(term->dev->drv,term->dev,dlg->x+x+DIALOG_LB,y,bfu_style_wb,txt,0);
-		x+=g_text_width(bfu_style_wb,txt);
-		term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,fg_color);
-		term->dev->drv->set_clip_area(term->dev,&old_area);
-		mem_free(txt);
-		
-		if (!direction) goto skip_old_2;
-		x=0;
-		/* previous/next */
-		if (direction==1)l=next_in_tree(ld,ld->current_pos);
-		else l=prev_in_tree(ld,ld->current_pos);
-		
-		if (!ld->type)
-			element=BFU_ELEMENT_TEE;
-		else
-			switch((l->type)&1)
-			{
-				case 0:  /* item */
-				element=BFU_ELEMENT_TEE;
-				break;
-
-				case 1:  /* directory */
-				element=((l->type)&2)?BFU_ELEMENT_OPEN:BFU_ELEMENT_CLOSED;
-				break;
-
-				default:  /* this should never happen */
-				internal("=8-Q  lunacy level too high! Call "BOHNICE".\n");
-
-			}
-
-		txt=ld->type_item(term, l,1);
-		if (!txt)
-		{
-			txt=mem_alloc(sizeof(unsigned char));
-			*txt=0;
-		}
-
-		y+=direction*G_BFU_FONT_SIZE;
-
-		if (ld->type)
-		{
-			for (b=0;b<l->depth;b++)
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,bg_color,fg_color,BFU_ELEMENT_PIPE,0);
-			if (l->depth>=0)/* everything except head */
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,bg_color,fg_color,element,(l->type)&4);
-		}
-		else
-			if (l!=ld->list)/* everything except head */
-				x+=draw_bfu_element(term,dlg->x+DIALOG_LB+x,y,0,bg_color,fg_color,element,(l->type)&4);
-		
-		restrict_clip_area(term->dev,&old_area,dlg->x+x+DIALOG_LB,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE);
-		g_print_text(term->dev->drv,term->dev,dlg->x+x+DIALOG_LB,y,bfu_style_bw,txt,0);
-		x+=g_text_width(bfu_style_bw,txt);
-		term->dev->drv->fill_area(term->dev,dlg->x+DIALOG_LB+x,y,dlg->x+DIALOG_LB+w,y+G_BFU_FONT_SIZE,bg_color);
-		term->dev->drv->set_clip_area(term->dev,&old_area);
-		mem_free(txt);
-		skip_old_2:;
-#endif
+	y+=gf_val(direction, direction*G_BFU_FONT_SIZE);
+	switch (direction) {
+		case 0:
+			l = NULL;
+			break;
+		case 1:
+			l = next_in_tree(ld, ld->current_pos);
+			break;
+		case -1:
+			l = prev_in_tree(ld, ld->current_pos);
+			break;
+		default:
+			internal("redraw_list_line: invalid direction %d", direction);
+			l = NULL;
+			break;
 	}
+	if (l) redraw_list_element(term, dlg, y, w, ld, l);
 }
 
 
@@ -1421,7 +1197,7 @@ static void scroll_list(struct terminal *term, void *bla)
 	int direction=rd->n;
 	struct rect_set *set;
 #endif
-	
+
 	if (!F)
 	{
 		redraw_list(term, bla);
@@ -1434,7 +1210,7 @@ static void scroll_list(struct terminal *term, void *bla)
 		int w=dlg->xw-2*DIALOG_LB-sirka_scrollovadla;
 		int y=dlg->y+DIALOG_TB;
 		int top=0,bottom=0;
-		
+
 		switch(direction)
 		{
 			case 1:  /* down */
@@ -1448,15 +1224,18 @@ static void scroll_list(struct terminal *term, void *bla)
 			default:
 			internal("Wrong direction %d in function scroll_list.\n",direction);
 		}
-		
+
 		restrict_clip_area(term->dev,&old_area,dlg->x+DIALOG_LB,y+top,dlg->x+DIALOG_LB+w,y+bottom+G_BFU_FONT_SIZE*(ld->n_items));
+		if (drv->flags & GD_DONT_USE_SCROLL && overwrite_instead_of_scroll)
+			goto redraw_all;
 		set=NULL;
 		drv->vscroll(dev,&set,top+bottom);
 
 		if (set)	/* redraw rectangles in the set - we cannot redraw particular rectangles, we are only able to redraw whole window */
 		{
-			redraw_list(term, bla);
 			mem_free(set);
+redraw_all:
+			redraw_list(term, bla);
 		}
 		drv->set_clip_area(term->dev,&old_area);
 
@@ -1468,7 +1247,7 @@ static void scroll_list(struct terminal *term, void *bla)
 			struct rect old_area;
 
 			restrict_clip_area(term->dev,&old_area,dlg->x+w+DIALOG_LB+G_SCROLL_BAR_WIDTH,y,dlg->x+DIALOG_LB+w+sirka_scrollovadla,y+G_BFU_FONT_SIZE*ld->n_items);
-			term->dev->drv->set_clip_area(term->dev,&old_area);
+			drv->set_clip_area(term->dev,&old_area);
 			draw_vscroll_bar(term->dev,dlg->x+DIALOG_LB+w+G_SCROLL_BAR_WIDTH,y,G_BFU_FONT_SIZE*ld->n_items,total,visible,pos);
 			if (dlg->s)exclude_from_set(&(dlg->s),dlg->x+DIALOG_LB+w+G_SCROLL_BAR_WIDTH,y,dlg->x+DIALOG_LB+w+sirka_scrollovadla,y+G_BFU_FONT_SIZE*ld->n_items);
 		}
@@ -1478,15 +1257,15 @@ static void scroll_list(struct terminal *term, void *bla)
 }
 
 
-void list_find_next(struct redraw_data *rd, int direction)
+static void list_find_next(struct redraw_data *rd, int direction)
 {
 	struct list_description *ld=rd->ld;
 	struct dialog_data *dlg=rd->dlg;
 	struct session *ses=(struct session *)(dlg->dlg->udata);
 	struct list* item;
 
-	if (!ld->search_word) {msg_box(ses->term, NULL, TEXT(T_SEARCH), AL_CENTER, TEXT(T_NO_PREVIOUS_SEARCH), NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC); return;}
-	
+	if (!ld->search_word) {msg_box(ses->term, NULL, TEXT_(T_SEARCH), AL_CENTER, TEXT_(T_NO_PREVIOUS_SEARCH), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC); return;}
+
 	if ((item=ld->find_item(ld->current_pos,ld->search_word,direction)))
 	{
 		struct list *l;
@@ -1494,46 +1273,57 @@ void list_find_next(struct redraw_data *rd, int direction)
 		ld->win_offset=item;
 		ld->win_pos=0;
 		if (ld->type)
-			for (l=item;l->depth>=0;l=l->fotr) 
+			for (l=item;l->depth>=0;l=l->fotr)
 				if (l!=item) l->type|=2;
 
 		draw_to_window(dlg->win,redraw_list,rd);
 		if (!F) if (!ses->term->spec->block_cursor || ses->term->spec->braille) set_cursor(ses->term, dlg->x + DIALOG_LB, dlg->y+DIALOG_TB+ld->win_pos, dlg->x + DIALOG_LB, dlg->y+DIALOG_TB+ld->win_pos);
 	}
-	else 
-		msg_box(ses->term, NULL, TEXT(T_SEARCH), AL_CENTER, TEXT(T_SEARCH_STRING_NOT_FOUND), NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC);
-	
+	else
+		msg_box(ses->term, NULL, TEXT_(T_SEARCH), AL_CENTER, TEXT_(T_SEARCH_STRING_NOT_FOUND), NULL, 1, TEXT_(T_CANCEL), NULL, B_ENTER | B_ESC);
 }
 
-void list_search_for_back(struct redraw_data *rd, unsigned char *str)
+static void list_search_for_back(struct redraw_data *rd, unsigned char *str)
 {
 	struct list_description *ld=rd->ld;
-	
+
 	if (!*str) return;
 	if (!ld->open) return;
 
 	if (ld->search_word) mem_free(ld->search_word);
-	ld->search_word = to_utf8_upcase(str, rd->dlg->win->term->spec->charset);
+	ld->search_word = to_utf8_upcase(str, term_charset(rd->dlg->win->term));
 	ld->search_direction = -1;
 
 	list_find_next(rd, ld->search_direction);
 }
 
-void list_search_for(struct redraw_data *rd, unsigned char *str)
+static void list_search_for(struct redraw_data *rd, unsigned char *str)
 {
 	struct list_description *ld=rd->ld;
-	
+
 	if (!*str) return;
 	if (!ld->open) return;
 
 	if (ld->search_word) mem_free(ld->search_word);
-	ld->search_word = to_utf8_upcase(str, rd->dlg->win->term->spec->charset);
+	ld->search_word = to_utf8_upcase(str, term_charset(rd->dlg->win->term));
 	ld->search_direction = 1;
 
 	list_find_next(rd, ld->search_direction);
 }
 
-static int list_event_handler(struct dialog_data *dlg, struct event *ev)
+static void list_edit_toggle(struct dialog_data *dlg, struct list_description *ld)
+{
+	static struct redraw_data rd;
+	ld->current_pos->type^=2;
+	if (!(ld->current_pos->type&2))unselect_in_folder(ld, ld->current_pos);
+	rd.ld=ld;
+	rd.dlg=dlg;
+	rd.n=0;
+	draw_to_window(dlg->win,redraw_list,&rd);
+	draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
+}
+
+static int list_event_handler(struct dialog_data *dlg, struct links_event *ev)
 {
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
 	static struct redraw_data rd;
@@ -1541,6 +1331,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 
 	rd.ld=ld;
 	rd.dlg=dlg;
+	rd.n=0;
 
 	switch ((int)ev->ev)
 	{
@@ -1551,31 +1342,21 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			{
 				if (!((ld->current_pos->type)&1))return EVENT_PROCESSED;  /* item */
 
-				ld->current_pos->type^=2;
-				if (!(ld->current_pos->type&2))unselect_in_folder(ld, ld->current_pos);
-				rd.n=0;
-				draw_to_window(dlg->win,redraw_list,&rd);
+				list_edit_toggle(dlg, ld);
 				return EVENT_PROCESSED;
 			}
 			if (ev->x=='+'||ev->x=='=')  /* open folder */
 			{
 				if (!((ld->current_pos->type)&1))return EVENT_PROCESSED;  /* item */
 				if ((ld->current_pos->type)&2)return EVENT_PROCESSED; /* already open */
-
-				ld->current_pos->type|=2;
-				rd.n=0;
-				draw_to_window(dlg->win,redraw_list,&rd);
+				list_edit_toggle(dlg, ld);
 				return EVENT_PROCESSED;
 			}
 			if (ev->x=='-')  /* close folder */
 			{
 				if (!((ld->current_pos->type)&1))return EVENT_PROCESSED;  /* item */
 				if (!((ld->current_pos->type)&2))return EVENT_PROCESSED; /* already closed */
-
-				ld->current_pos->type&=~2;
-				unselect_in_folder(ld,ld->current_pos);
-				rd.n=0;
-				draw_to_window(dlg->win,redraw_list,&rd);
+				list_edit_toggle(dlg, ld);
 				return EVENT_PROCESSED;
 			}
 		}
@@ -1587,7 +1368,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			r->ld=ld;
 			r->dlg=dlg;
 
-			input_field(ses->term, getml(r,NULL), TEXT(T_SEARCH), TEXT(T_SEARCH_FOR_TEXT), r, ld->search_history, MAX_INPUT_URL_LEN, "", 0, 0, NULL, TEXT(T_OK), (void (*)(void *, unsigned char *)) list_search_for, TEXT(T_CANCEL), NULL, NULL);
+			input_field(ses->term, getml(r,NULL), TEXT_(T_SEARCH), TEXT_(T_SEARCH_FOR_TEXT), r, ld->search_history, MAX_INPUT_URL_LEN, cast_uchar "", 0, 0, NULL, TEXT_(T_OK), (void (*)(void *, unsigned char *)) list_search_for, TEXT_(T_CANCEL), NULL, NULL);
 			return EVENT_PROCESSED;
 		}
 		if (ev->x=='?') /* search back */
@@ -1598,12 +1379,11 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			r->ld=ld;
 			r->dlg=dlg;
 
-			input_field(ses->term, getml(r,NULL), TEXT(T_SEARCH_BACK), TEXT(T_SEARCH_FOR_TEXT), r, ld->search_history, MAX_INPUT_URL_LEN, "", 0, 0, NULL, TEXT(T_OK), (void (*)(void *, unsigned char *)) list_search_for_back, TEXT(T_CANCEL), NULL, NULL);
+			input_field(ses->term, getml(r,NULL), TEXT_(T_SEARCH_BACK), TEXT_(T_SEARCH_FOR_TEXT), r, ld->search_history, MAX_INPUT_URL_LEN, cast_uchar "", 0, 0, NULL, TEXT_(T_OK), (void (*)(void *, unsigned char *)) list_search_for_back, TEXT_(T_CANCEL), NULL, NULL);
 			return EVENT_PROCESSED;
 		}
 		if (ev->x=='n') /* find next */
 		{
-			
 			list_find_next(&rd, ld->search_direction);
 			return EVENT_PROCESSED;
 		}
@@ -1614,16 +1394,17 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 		}
 		if (ev->x==KBD_UP)
 		{
-			if (ld->current_pos==ld->list)return EVENT_PROCESSED;  /* already on the top */
+			if (ld->current_pos==ld->list) goto kbd_up_redraw_exit;  /* already on the top */
 			ld->current_pos=prev_in_tree(ld,ld->current_pos);
 			ld->win_pos--;
-			rd.n=+1;
+			rd.n=1;
 			if (ld->win_pos<0)  /* scroll up */
 			{
 				ld->win_pos=0;
 				ld->win_offset=prev_in_tree(ld,ld->win_offset);
 				draw_to_window(dlg->win,scroll_list,&rd);
 			}
+			kbd_up_redraw_exit:
 			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
@@ -1649,7 +1430,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 		}
 		if (ev->x==KBD_DOWN)
 		{
-			if (next_in_tree(ld,ld->current_pos)==ld->list)return EVENT_PROCESSED;  /* already at the bottom */
+			if (next_in_tree(ld,ld->current_pos)==ld->list) goto kbd_down_redraw_exit;  /* already at the bottom */
 			ld->current_pos=next_in_tree(ld,ld->current_pos);
 			ld->win_pos++;
 			rd.n=-1;
@@ -1659,25 +1440,27 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				ld->win_offset=next_in_tree(ld,ld->win_offset);
 				draw_to_window(dlg->win,scroll_list,&rd);
 			}
+			kbd_down_redraw_exit:
 			draw_to_window(dlg->win,redraw_list_line,&rd);
 			return EVENT_PROCESSED;
 		}
 		if (ev->x==KBD_HOME || (upcase(ev->x) == 'A' && ev->y & KBD_CTRL))
 		{
-			if (ld->current_pos==ld->list)return EVENT_PROCESSED;  /* already on the top */
+			if (ld->current_pos==ld->list) goto kbd_home_redraw_exit;  /* already on the top */
 			ld->win_offset=ld->list;
 			ld->current_pos=ld->win_offset;
 			ld->win_pos=0;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
-			draw_to_window(dlg->win,redraw_list_line,&rd);
+			kbd_home_redraw_exit:
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		if (ev->x==KBD_END || (upcase(ev->x) == 'E' && ev->y & KBD_CTRL))
 		{
 			int a;
 
-			if (ld->current_pos==prev_in_tree(ld,ld->list))return EVENT_PROCESSED;  /* already on the top */
+			if (ld->current_pos==prev_in_tree(ld,ld->list)) goto kbd_end_redraw_exit;  /* already on the top */
 			ld->win_offset=prev_in_tree(ld,ld->list);
 			for (a=1;a<ld->n_items&&ld->win_offset!=ld->list;a++)
 				ld->win_offset=prev_in_tree(ld,ld->win_offset);
@@ -1685,14 +1468,15 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			ld->win_pos=a-1;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
-			draw_to_window(dlg->win,redraw_list_line,&rd);
+			kbd_end_redraw_exit:
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		if (ev->x==KBD_PAGE_UP || (upcase(ev->x) == 'B' && ev->y & KBD_CTRL))
 		{
 			int a;
 
-			if (ld->current_pos==ld->list)return EVENT_PROCESSED;  /* already on the top */
+			if (ld->current_pos==ld->list) goto kbd_page_up_redraw_exit;  /* already on the top */
 			for (a=0;a<ld->n_items&&ld->win_offset!=ld->list;a++)
 			{
 				ld->win_offset=prev_in_tree(ld,ld->win_offset);
@@ -1701,7 +1485,8 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			if (a<ld->n_items){ld->current_pos=ld->win_offset;ld->win_pos=0;}
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
-			draw_to_window(dlg->win,redraw_list_line,&rd);
+			kbd_page_up_redraw_exit:
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		if (ev->x==KBD_PAGE_DOWN || (upcase(ev->x) == 'F' && ev->y & KBD_CTRL))
@@ -1709,7 +1494,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			int a;
 			struct list*p=ld->win_offset;
 
-			if (ld->current_pos==prev_in_tree(ld,ld->list))return EVENT_PROCESSED;  /* already on the bottom */
+			if (ld->current_pos==prev_in_tree(ld,ld->list)) goto kbd_page_down_redraw_exit;  /* already on the bottom */
 			for (a=0;a<ld->n_items&&ld->list!=next_in_tree(ld,p);a++)
 				p=next_in_tree(ld,p);
 			if (a<ld->n_items)  /* already last screen */
@@ -1718,7 +1503,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				ld->win_pos=a;
 				rd.n=0;
 				draw_to_window(dlg->win,redraw_list,&rd);
-				draw_to_window(dlg->win,redraw_list_line,&rd);
+				draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 				return EVENT_PROCESSED;
 			}
 			/* here is whole screen only - the window was full before pressing the page-down key */
@@ -1732,7 +1517,8 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			if (a<ld->n_items){ld->current_pos=prev_in_tree(ld,ld->list);ld->win_pos=ld->n_items-1;}
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
-			draw_to_window(dlg->win,redraw_list_line,&rd);
+			kbd_page_down_redraw_exit:
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		break;
@@ -1752,26 +1538,27 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				(ev->x)<(dlg->x+DIALOG_LB)||
 				(ev->x)>(dlg->x+dlg->xw-DIALOG_LB-(F?sirka_scrollovadla:0))
 			)break;  /* out of the dialog */
-			
+
 			n=(ev->y-dlg->y-DIALOG_TB)/gf_val(1,G_BFU_FONT_SIZE);
 			for (a=0;a<n;a++)
 			{
 				struct list *l1;
 				l1=next_in_tree(ld,l);  /* current item under the mouse pointer */
-				if (l1==ld->list)break;
+				if (l1==ld->list)goto break2;
 				else l=l1;
 			}
-			a=ld->type?((l->depth)>=0?(l->depth)+1:0):(l->depth>=0);
+			/*a=ld->type?((l->depth)>=0?(l->depth)+1:0):(l->depth>=0);*/
 
 			l->type^=4;
 			ld->current_pos=l;
 			ld->win_pos=n;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		/* click on item */
-		if ((ev->b&BM_ACT)==B_DOWN&&(ev->b&BM_BUTT)==B_LEFT)
+		if (((ev->b&BM_ACT)==B_DOWN || (ev->b&BM_ACT)==B_DRAG)&&(ev->b&BM_BUTT)==B_LEFT)
 		{
 			int n,a;
 			struct list *l=ld->win_offset;
@@ -1783,14 +1570,17 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				(ev->y)>=(dlg->y+DIALOG_TB+gf_val(ld->n_items,G_BFU_FONT_SIZE*(ld->n_items)))||
 				(ev->x)<(dlg->x+DIALOG_LB)||
 				(ev->x)>(dlg->x+dlg->xw-DIALOG_LB-(F?sirka_scrollovadla:0))
-			)break;  /* out of the dialog */
-			
+			)goto skip_item_click;  /* out of the dialog */
+
 			n=(ev->y-dlg->y-DIALOG_TB)/gf_val(1,G_BFU_FONT_SIZE);
 			for (a=0;a<n;a++)
 			{
 				struct list *l1;
 				l1=next_in_tree(ld,l);  /* current item under the mouse pointer */
-				if (l1==ld->list)break;
+				if (l1==ld->list) {
+					n=a;
+					break;
+				}
 				else l=l1;
 			}
 			a=ld->type?((l->depth)>=0?(l->depth)+1:0):(l->depth>=0);
@@ -1798,7 +1588,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			ld->current_pos=l;
 
 			/* clicked on directory graphical stuff */
-			if ((ld->type)&&(ev->x)<(dlg->x+DIALOG_LB+a*BFU_ELEMENT_WIDTH)&&((l->type)&1))
+			if ((ev->b&BM_ACT)==B_DOWN&&(ld->type)&&(ev->x)<(dlg->x+DIALOG_LB+a*BFU_ELEMENT_WIDTH)&&((l->type)&1))
 			{
 				l->type^=2;
 				if (!(l->type&2))unselect_in_folder(ld, ld->current_pos);
@@ -1806,15 +1596,19 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			ld->win_pos=n;
 			rd.n=0;
 			draw_to_window(dlg->win,redraw_list,&rd);
+			draw_to_window(dlg->win,redraw_list_line,&rd);	/* set cursor */
 			return EVENT_PROCESSED;
 		}
 		/* scroll with the bar */
+		skip_item_click:
 #ifdef G
-		if (F&&((ev->b&BM_ACT)==B_DRAG&&(ev->b&BM_BUTT)==B_LEFT))
+		if (F&&(((ev->b&BM_ACT)==B_DRAG||(ev->b&BM_ACT)==B_DOWN||(ev->b&BM_ACT)==B_UP)&&(ev->b&BM_BUTT)==B_LEFT))
 		{
 			int total=get_total_items(ld);
-			int scroll_pos=get_scroll_pos(ld);
-			signed long delta;
+			int scroll_pos;
+			int redraw_all;
+			int rep = 0;
+			long delta;
 			long h=ld->n_items*G_BFU_FONT_SIZE;
 
 			if (
@@ -1823,32 +1617,48 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 				(ev->x)<(dlg->x+dlg->xw-DIALOG_LB-G_SCROLL_BAR_WIDTH)||
 				(ev->x)>(dlg->x+dlg->xw-DIALOG_LB)
 			)break;  /* out of the dialog */
-			
+
+			again:
+			rep++;
+			if (rep > total) return EVENT_PROCESSED;
+			scroll_pos=get_scroll_pos(ld);
 			delta=(ev->y-dlg->y-DIALOG_TB)*total/h-scroll_pos;
-			
+
 			last_mouse_y=ev->y;
 
 			if (delta>0)  /* scroll down */
 			{
 				struct list *lll=find_last_in_window(ld);
-				
+
 				if (next_in_tree(ld,lll)==ld->list)return EVENT_PROCESSED;  /* already at the bottom */
+				redraw_all = ld->current_pos != lll;
 				ld->current_pos=next_in_tree(ld,lll);
 				ld->win_offset=next_in_tree(ld,ld->win_offset);
 				ld->win_pos=ld->n_items-1;
 				rd.n=-1;
-				draw_to_window(dlg->win,scroll_list,&rd);
-				draw_to_window(dlg->win,redraw_list_line,&rd);
+				if (!redraw_all) {
+					draw_to_window(dlg->win,scroll_list,&rd);
+					draw_to_window(dlg->win,redraw_list_line,&rd);
+				} else {
+					draw_to_window(dlg->win,redraw_list,&rd);
+				}
+				goto again;
 			}
 			if (delta<0)  /* scroll up */
 			{
 				if (ld->win_offset==ld->list)return EVENT_PROCESSED;  /* already on the top */
+				redraw_all = ld->current_pos != ld->win_offset;
 				ld->win_offset=prev_in_tree(ld,ld->win_offset);
 				ld->current_pos=ld->win_offset;
 				ld->win_pos=0;
 				rd.n=+1;
-				draw_to_window(dlg->win,scroll_list,&rd);
-				draw_to_window(dlg->win,redraw_list_line,&rd);
+				if (!redraw_all) {
+					draw_to_window(dlg->win,scroll_list,&rd);
+					draw_to_window(dlg->win,redraw_list_line,&rd);
+				} else {
+					draw_to_window(dlg->win,redraw_list,&rd);
+				}
+				goto again;
 			}
 			return EVENT_PROCESSED;
 
@@ -1893,7 +1703,7 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 		/* mouse wheel */
 		if ((ev->b&BM_ACT)==B_MOVE&&((ev->b&BM_BUTT)==B_WHEELUP||(ev->b&BM_BUTT)==B_WHEELDOWN||(ev->b&BM_BUTT)==B_WHEELDOWN1||(ev->b&BM_BUTT)==B_WHEELUP1))
 		{
-			int button=(ev->b)&BM_BUTT;
+			int button=(int)ev->b&BM_BUTT;
 			last_mouse_y=ev->y;
 
 			if (button==B_WHEELDOWN||button==B_WHEELDOWN1)  /* scroll down */
@@ -1927,8 +1737,9 @@ static int list_event_handler(struct dialog_data *dlg, struct event *ev)
 			return EVENT_PROCESSED;
 
 		}
+		break2:
 		break;
-		
+
 		case EV_INIT:
 		case EV_RESIZE:
 		case EV_REDRAW:
@@ -1950,6 +1761,7 @@ static void create_list_window_fn(struct dialog_data *dlg)
 	struct list_description *ld=(struct list_description*)(dlg->dlg->udata2);
 	int min=0;
 	int w,rw,y;
+	int n_items;
 	struct redraw_data rd;
 
 	int a=6;
@@ -1958,16 +1770,35 @@ static void create_list_window_fn(struct dialog_data *dlg)
 	if (ld->button_fn)a++;  /* user button */
 	if (ld->type==1)a++;  /* add directory button */
 
-	y=gf_val(ld->n_items,ld->n_items*G_BFU_FONT_SIZE);
+	y = 0;
 	min_buttons_width(term, dlg->items, a, &min);
-	
-	w=gf_val(ld->window_width,ld->window_width*G_BFU_FONT_SIZE);
+
+	w = term->x * 19 / 20 - 2 * DIALOG_LB;
 	if (w<min)w=min;
 	if (w>term->x-2*DIALOG_LB)w=term->x-2*DIALOG_LB;
 	if (w<5)w=5;
-	
+
 	rw=0;
 	dlg_format_buttons(dlg, NULL, dlg->items, a, 0, &y, w, &rw, AL_CENTER);
+
+	n_items = term->y - y;
+	if (!term->spec->braille)
+		n_items -= gf_val(2, 3) * DIALOG_TB + gf_val(2, 2*G_BFU_FONT_SIZE);
+	else
+		n_items -= 2;
+#ifdef G
+	if (F) n_items /= G_BFU_FONT_SIZE;
+#endif
+	if (n_items < 2) n_items = 2;
+	ld->n_items = n_items;
+
+	while (ld->win_pos > ld->n_items - 1) {
+		ld->current_pos=prev_in_tree(ld,ld->current_pos);
+		ld->win_pos--;
+	}
+
+	y += gf_val(ld->n_items,ld->n_items*G_BFU_FONT_SIZE);
+
 	rw=w;
 	dlg->xw=rw+2*DIALOG_LB;
 	dlg->yw=y+2*DIALOG_TB;
@@ -1977,9 +1808,9 @@ static void create_list_window_fn(struct dialog_data *dlg)
 	rd.ld=ld;
 	rd.dlg=dlg;
 	rd.n=0;
-	
+
 	draw_to_window(dlg->win,redraw_list,&rd);
-	
+
 	y=dlg->y+DIALOG_TB+gf_val(ld->n_items+1,(ld->n_items+1)*G_BFU_FONT_SIZE);
 	dlg_format_buttons(dlg, term, dlg->items, a, dlg->x+DIALOG_LB, &y, w, &rw, AL_CENTER);
 }
@@ -1994,14 +1825,33 @@ static void close_list_window(struct dialog_data *dlg)
 	ld->dlg=NULL;
 	if (ld->search_word) mem_free(ld->search_word);
 	ld->search_word=NULL;
+	if (ld->save) ld->save(d->udata);
 }
 
+int test_list_window_in_use(struct list_description *ld, struct terminal *term)
+{
+	if (ld->open) {
+		if (term)
+			msg_box(
+				term,
+				NULL,
+				TEXT_(T_INFO),
+				AL_CENTER,
+				TEXT_(ld->already_in_use),
+				NULL,
+				1,
+				TEXT_(T_CANCEL),NULL,B_ENTER|B_ESC
+			);
+		return 1;
+	}
+	return 0;
+}
 
 /* dialog->udata2  ...  list_description  */
 /* dialog->udata   ...  session */
 int create_list_window(
 	struct list_description *ld,
-	struct list *list, 
+	struct list *list,
 	struct terminal *term,
 	struct session *ses
 	)
@@ -2010,22 +1860,10 @@ int create_list_window(
 	int a;
 
 	/* zavodime, zavodime... */
-	if (!(ld->open))ld->open=1;
-	else /* already in use */
-	{
-		msg_box(
-			term,
-			NULL,
-			TEXT(T_INFO),
-			AL_CENTER,
-			TEXT(ld->already_in_use),
-			NULL,
-			1,
-			TEXT(T_OK),NULL,B_ENTER|B_ESC
-		);
+	if (test_list_window_in_use(ld, term))
 		return 1;
-	}
-	
+	ld->open=1;
+
 	if (!ld->current_pos)
 	{
 		ld->current_pos=list;
@@ -2039,56 +1877,56 @@ int create_list_window(
 	if (ld->type==1)a++;
 
 	d = mem_calloc(sizeof(struct dialog) + a * sizeof(struct dialog_item));
-	
-	d->title=TEXT(ld->window_title);
+
+	d->title=TEXT_(ld->window_title);
 	d->fn=create_list_window_fn;
 	d->abort=close_list_window;
 	d->handle_event=list_event_handler;
 	d->udata=ses;
 	d->udata2=ld;
-	
+
 	a=0;
 
 	if (ld->button_fn)
 	{
 		d->items[a].type=D_BUTTON;
 		d->items[a].fn=list_item_button;
-		d->items[a].text=TEXT(ld->button);
+		d->items[a].text=TEXT_(ld->button);
 		a++;
 	}
 
 	if (ld->type==1)
 	{
 		d->items[a].type=D_BUTTON;
-		d->items[a].text=TEXT(T_FOLDER);
+		d->items[a].text=TEXT_(T_FOLDER);
 		d->items[a].fn=list_folder_add;
 		a++;
 	}
 
 	d->items[a].type=D_BUTTON;
-	d->items[a].text=TEXT(T_ADD);
+	d->items[a].text=TEXT_(T_ADD);
 	d->items[a].fn=list_item_add;
-	
+
 	d->items[a+1].type=D_BUTTON;
-	d->items[a+1].text=TEXT(T_DELETE);
+	d->items[a+1].text=TEXT_(T_DELETE);
 	d->items[a+1].fn=list_item_delete;
-	
+
 	d->items[a+2].type=D_BUTTON;
-	d->items[a+2].text=TEXT(T_EDIT);
+	d->items[a+2].text=TEXT_(T_EDIT);
 	d->items[a+2].fn=list_item_edit;
-	
+
 	d->items[a+3].type=D_BUTTON;
-	d->items[a+3].text=TEXT(T_MOVE);
+	d->items[a+3].text=TEXT_(T_MOVE);
 	d->items[a+3].fn=list_item_move;
-	
+
 	d->items[a+4].type=D_BUTTON;
-	d->items[a+4].text=TEXT(T_UNSELECT_ALL);
+	d->items[a+4].text=TEXT_(T_UNSELECT_ALL);
 	d->items[a+4].fn=list_item_unselect;
-	
+
 	d->items[a+5].type=D_BUTTON;
 	d->items[a+5].gid=B_ESC;
 	d->items[a+5].fn=cancel_dialog;
-	d->items[a+5].text=TEXT(T_CLOSE);
+	d->items[a+5].text=TEXT_(T_CLOSE);
 
 	d->items[a+6].type=D_END;
 	do_dialog(term, d, getml(d, NULL));
@@ -2096,33 +1934,13 @@ int create_list_window(
 }
 
 
-void redraw_list_window(struct list_description *ld)
-{
-	struct redraw_data rd;
-
-	if (!(ld->open)||!(ld->dlg))return;
-	rd.ld=ld;
-	rd.dlg=ld->dlg;
-	rd.n=0;
-	
-	draw_to_window(ld->dlg->win,redraw_list,&rd);
-}
-
-
 void reinit_list_window(struct list_description *ld)
 {
-	struct redraw_data rd;
-
 	ld->current_pos=ld->list;
 	ld->win_offset=ld->list;
 	ld->win_pos=0;
 
-	if (!(ld->open)||!(ld->dlg))return;
-	rd.ld=ld;
-	rd.dlg=ld->dlg;
-	rd.n=0;
-	
-	draw_to_window(ld->dlg->win,redraw_list,&rd);
+	if (ld->open) internal("reinit_list_window: calling reinit while open");
 }
 
 

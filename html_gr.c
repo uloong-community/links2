@@ -6,8 +6,6 @@
 
 #include "cfg.h"
 
-#define format format_
-
 #ifdef G
 
 #include "links.h"
@@ -17,7 +15,7 @@ static int g_nobreak;
 static int get_real_font_size(int size)
 {
 	int fs=d_opt->font_size;
-	
+
 	if (size < 1) size = 1;
 	if (size > 7) size = 7;
 	switch (size) {
@@ -37,9 +35,7 @@ struct background *get_background(unsigned char *bg, unsigned char *bgcolor)
 	struct background *b;
 	struct rgb r;
 	b = mem_alloc(sizeof(struct background));
-	/* !!! FIXME: background image */
 	{
-		b->img = 0;
 		if (bgcolor && !decode_color(bgcolor, &r)) {
 			b->u.sRGB=(r.r << 16) + (r.g << 8) + r.b;
 		} else {
@@ -49,74 +45,7 @@ struct background *get_background(unsigned char *bg, unsigned char *bgcolor)
 	return b;
 }
 
-void g_put_chars(struct g_part *, unsigned char *, int);
-
-#define CH_BUF	256
-
-static int g_put_chars_conv(struct g_part *p, unsigned char *c, int l)
-{
-	static char buffer[CH_BUF];
-	int bp = 0;
-	int pp = 0;
-	int total = 0;
-	if (format.attr & AT_GRAPHICS) {
-		g_put_chars(p, c, l);
-		return l;
-	}
-	/*{
-		debug("\"%.*s\"", l, c);
-	}*/
-	if (!l) g_put_chars(p, NULL, 0);
-	while (pp < l) {
-		unsigned char *e;
-		if (c[pp] < 128 && c[pp] != '&') {
-			put_c:
-			if (!(buffer[bp++] = c[pp++])) buffer[bp - 1] = ' ';
-			if (bp < CH_BUF) continue;
-			goto flush;
-		}
-		if (c[pp] != '&') {
-			struct conv_table *t;
-			int i;
-			if (!convert_table) goto put_c;
-			t = convert_table;
-			i = pp;
-			decode:
-			if (!t[c[i]].t) {
-				e = t[c[i]].u.str;
-			} else {
-				t = t[c[i++]].u.tbl;
-				if (i >= l) goto put_c;
-				goto decode;
-			}
-			pp = i + 1;
-		} else {
-			int i = pp + 1;
-			if (d_opt->plain & 1) goto put_c;
-			while (i < l && c[i] != ';' && c[i] != '&' && c[i] > ' ') i++;
-			if (!(e = get_entity_string(&c[pp + 1], i - pp - 1, d_opt->cp))) goto put_c;
-			pp = i + (i < l && c[i] == ';');
-		}
-		if (!e[0]) continue;
-		if (!e[1]) {
-			buffer[bp++] = e[0];
-			if (bp < CH_BUF) continue;
-			flush:
-			e = "";
-			goto flush1;
-		}
-		while (*e) {
-			buffer[bp++] = *(e++);
-			if (bp < CH_BUF) continue;
-			flush1:
-			g_put_chars(p, buffer, bp);
-			while (bp) if ((buffer[--bp] & 0xc0) != 0x80) total++;
-		}
-	}
-	if (bp) g_put_chars(p, buffer, bp);
-	while (bp) if ((buffer[--bp] & 0xc0) != 0x80) total++;
-	return total;
-}
+static void g_put_chars(void *, unsigned char *, int);
 
 /* Returns 0 to 2550 */
 static int gray (int r, int g, int b)
@@ -128,30 +57,25 @@ static int gray (int r, int g, int b)
 /* 1=too near 0=not too near */
 static int too_near(int r1, int g1, int b1, int r2, int g2, int b2)
 {
-	int gray1,gray2;
+	int diff = abs(r1-r2) * 3 + abs(g1-g2) * 6 + abs(b1-b2);
 
-	gray1=gray(r1, g1, b1);
-	gray2=gray(r2, g2, b2);
-	if (gray1<=gray2)
-		return gray2-gray1<=400;
-	else
-		return gray1-gray2<=400;
+	return diff < 0x17f;
 }
 
 /* Fixes foreground based on background */
 static void separate_fg_bg(int *fgr, int *fgg, int *fgb
 	, int bgr, int bgg, int bgb)
 {
-	if (too_near(*fgr, *fgg, *fgb, bgr, bgg, bgb)){
-		*fgr=255-bgr;
-		*fgg=255-bgg;
-		*fgb=255-bgb;
-	}else return;
-	if (too_near(*fgr, *fgg, *fgb, bgr, bgg, bgb)){
-		if (gray(bgr, bgg, bgb)<=1275)
-			*fgr=*fgg=*fgb=255;
+	if (too_near(*fgr, *fgg, *fgb, bgr, bgg, bgb)) {
+		*fgr = 255 - bgr;
+		*fgg = 255 - bgg;
+		*fgb = 255 - bgb;
+	} else return;
+	if (too_near(*fgr, *fgg, *fgb, bgr, bgg, bgb)) {
+		if (gray(bgr, bgg, bgb) <= 1275)
+			*fgr = *fgg = *fgb = 255;
 		else
-			*fgr=*fgg=*fgb=0;
+			*fgr = *fgg = *fgb = 0;
 	}
 }
 
@@ -159,13 +83,12 @@ static unsigned char *make_html_font_name(int attr)
 {
 	unsigned char *str;
 	int len;
-	
+
 	str=init_str();len=0;
-	add_to_str(&str, &len, G_HTML_DEFAULT_FAMILY);
-	add_to_str(&str, &len, attr & AT_BOLD ? "-bold" : "-medium");
-	add_to_str(&str, &len, attr & AT_ITALIC ? "-italic-serif" :
-			"-roman-serif");
-	add_to_str(&str, &len, attr & AT_FIXED ? "-mono" : "-vari");
+	add_to_str(&str, &len, cast_uchar G_HTML_DEFAULT_FAMILY);
+	add_to_str(&str, &len, attr & AT_BOLD ? cast_uchar "-bold" : cast_uchar "-medium");
+	add_to_str(&str, &len, attr & AT_ITALIC ? cast_uchar "-italic-serif" : cast_uchar "-roman-serif");
+	add_to_str(&str, &len, attr & AT_FIXED ? cast_uchar "-mono" : cast_uchar "-vari");
 	return str;
 }
 
@@ -181,7 +104,7 @@ static struct style *get_style_by_ta(struct text_attrib *ta)
 	fg_b=ta->fg.b;
 	separate_fg_bg(&fg_r,&fg_g,&fg_b,ta->bg.r,ta->bg.g,ta->bg.b);
 	stl = g_get_style((fg_r << 16) + (fg_g << 8) + fg_b, (ta->bg.r << 16) +
-			(ta->bg.g << 8) + ta->bg.b, fs, 
+			(ta->bg.g << 8) + ta->bg.b, fs,
 			fontname=make_html_font_name(ta->attr),
 			ta->attr & AT_UNDERLINE ? FF_UNDERLINE : 0);
 	mem_free(fontname);
@@ -218,8 +141,8 @@ void flush_pending_line_to_obj(struct g_part *p, int minheight)
 	for (i = l->n_entries - 1; i >= 0; i--) {
 		struct g_object_text *go = (struct g_object_text *)l->entries[i];
 		if (go->draw == g_text_draw) {
-			int l;
-			while ((l = strlen(go->text)) && go->text[l - 1] == ' ') go->text[l - 1] = 0, go->xw -= g_char_width(go->style, ' ');
+			int l = (int)strlen(cast_const_char go->text);
+			while (l && go->text[l - 1] == ' ') go->text[--l] = 0, go->xw -= g_char_width(go->style, ' ');
 			if (go->xw < 0) internal("xw(%d) < 0", go->xw);
 		}
 		if (!go->xw) continue;
@@ -232,30 +155,30 @@ void flush_pending_line_to_obj(struct g_part *p, int minheight)
 	for (i = 0; i < l->n_entries; i++) {
 		int yy = l->entries[i]->y;
 		if (yy >= G_OBJ_ALIGN_SPECIAL) yy = 0;
-		pp += l->entries[i]->xw;
-		if (l->entries[i]->xw && l->entries[i]->yw + yy > w) w = l->entries[i]->yw + yy;
+		pp = safe_add(pp, l->entries[i]->xw);
+		if (l->entries[i]->xw && safe_add(l->entries[i]->yw, yy) > w) w = safe_add(l->entries[i]->yw, yy);
 		if (yy < lbl) lbl = yy;
 	}
 	if (lbl < 0) {
 		for (i = 0; i < l->n_entries; i++) {
-			if (l->entries[i]->y < G_OBJ_ALIGN_SPECIAL) l->entries[i]->y -= lbl;
+			if (l->entries[i]->y < G_OBJ_ALIGN_SPECIAL) l->entries[i]->y = safe_add(l->entries[i]->y, -lbl);
 		}
 		goto scan_again;
 	}
-	if (par_format.align == AL_CENTER) pos = (rm(par_format) + par_format.leftmargin * G_HTML_MARGIN - pp) / 2;
+	if (par_format.align == AL_CENTER) pos = (safe_add(rm(par_format), par_format.leftmargin * G_HTML_MARGIN) - pp) / 2;
 	else if (par_format.align == AL_RIGHT) pos = rm(par_format) - pp;
 	else pos = par_format.leftmargin * G_HTML_MARGIN;
 	if (pos < par_format.leftmargin * G_HTML_MARGIN) pos = par_format.leftmargin * G_HTML_MARGIN;
 	pp = pos;
 	for (i = 0; i < l->n_entries; i++) {
 		l->entries[i]->x = pp;
-		pp += l->entries[i]->xw;
+		pp = safe_add(pp, l->entries[i]->xw);
 		if (l->entries[i]->y < G_OBJ_ALIGN_SPECIAL) {
 			l->entries[i]->y = w - l->entries[i]->yw - l->entries[i]->y;
 		} else if (l->entries[i]->y == G_OBJ_ALIGN_TOP) {
 			l->entries[i]->y = 0;
 		} else if (l->entries[i]->y == G_OBJ_ALIGN_MIDDLE) {
-			l->entries[i]->y = (w - l->entries[i]->yw + 1) / 2;
+			l->entries[i]->y = (w - safe_add(l->entries[i]->yw, 1)) / 2;
 		}
 	}
 	l->x = 0;
@@ -263,8 +186,9 @@ void flush_pending_line_to_obj(struct g_part *p, int minheight)
 	l->yw = w;
 	l->y = p->cy;
 	if (l->xw > p->root->xw) p->root->xw = l->xw;
-	p->root->yw = p->cy += w;
-	p->root->n_lines++;
+	p->cy = safe_add(p->cy, w);
+	p->root->yw = p->cy;
+	p->root->n_lines = safe_add(p->root->n_lines, 1);
 	if ((unsigned)p->root->n_lines > (MAXINT - sizeof(struct g_object_area)) / 2 / sizeof(struct g_object_text *) + 1) overalloc();
 	a = mem_realloc(p->root, sizeof(struct g_object_area) + sizeof(struct g_object_text *) * pw2(p->root->n_lines + 1));
 		/* note: +1 is for extend_area */
@@ -310,16 +234,17 @@ void add_object_to_line(struct g_part *pp, struct g_object_line **lp, struct g_o
 	*lp = l;
 	if (pp->cx == -1) pp->cx = par_format.leftmargin * G_HTML_MARGIN;
 	if (go->xw) {
-		pp->cx += pp->cx_w;
+		pp->cx = safe_add(pp->cx, pp->cx_w);
 		pp->cx_w = 0;
-		pp->cx += go->xw;
+		pp->cx = safe_add(pp->cx, go->xw);
 	}
 }
 
 void flush_pending_text_to_line(struct g_part *p)
 {
-	if (!p->text) return;
-	add_object_to_line(p, &p->line, (struct g_object *)p->text);
+	struct g_object_text *t = p->text;
+	if (!t) return;
+	add_object_to_line(p, &p->line, (struct g_object *)t);
 	p->text = NULL;
 }
 
@@ -336,23 +261,26 @@ static void split_line_object(struct g_part *p, struct g_object_text *text, unsi
 		t2 = NULL;
 		goto nt2;
 	}
-	t2 = mem_calloc(sizeof(struct g_object_text) + strlen(ptr) + 1);
+#ifdef DEBUG
+	if (ptr < text->text || ptr >= text->text + strlen(cast_const_char text->text))
+		internal("split_line_object: split point (%p) pointing out of object (%p,%lx)", ptr, text->text, (unsigned long)strlen(cast_const_char text->text));
+#endif
+	t2 = mem_calloc(sizeof(struct g_object_text) + strlen(cast_const_char ptr));
 	t2->mouse_event = g_text_mouse;
 	t2->draw = g_text_draw;
 	t2->destruct = g_text_destruct;
 	t2->get_list = NULL;
 	if (*ptr == ' ') {
-		strcpy(t2->text, ptr + 1);
+		strcpy(cast_char t2->text, cast_const_char(ptr + 1));
 		*ptr = 0;
 		/*debug("split: (%s)(%s)", text->text, ptr + 1);*/
 	} else {
-		strcpy(t2->text, ptr);
+		strcpy(cast_char t2->text, cast_const_char ptr);
 		ptr[0] = '-';
 		ptr[1] = 0;
 	}
 	t2->y = text->y;
 	t2->style = g_clone_style(text->style);
-	t2->bg = text->bg;
 	t2->link_num = text->link_num;
 	t2->link_order = text->link_order;
 	text->xw = g_text_width(text->style, text->text);
@@ -360,14 +288,13 @@ static void split_line_object(struct g_part *p, struct g_object_text *text, unsi
 	if (p->line) for (n = 0; n < p->line->n_entries; n++) if (p->line->entries[n] == (struct g_object *)text) goto found;
 	if (text != p->text) {
 		internal("split_line_object: bad wrap");
-		t2->destruct(t2);
-		mem_free(t2);
 		return;
 	}
 	if (0) {
 		int nn;
+		int qw;
 		found:
-		n += !ptr;
+		n = safe_add(n, !ptr);
 		l2 = mem_calloc(sizeof(struct g_object_line) + (p->line->n_entries - n) * sizeof(struct g_object_text *));
 		l2->mouse_event = g_line_mouse;
 		l2->draw = g_line_draw;
@@ -376,8 +303,8 @@ static void split_line_object(struct g_part *p, struct g_object_text *text, unsi
 		l2->bg = p->root->bg;
 		l2->n_entries = p->line->n_entries - n;
 		l2->entries[0] = (struct g_object *)t2;
-		memcpy(&l2->entries[!!ptr], p->line->entries + n + !!ptr, (l2->n_entries - !!ptr) * sizeof(struct g_object_text *));
-		p->line->n_entries = n + !!ptr;
+		memcpy(&l2->entries[!!ptr], p->line->entries + safe_add(n, !!ptr), (l2->n_entries - !!ptr) * sizeof(struct g_object_text *));
+		p->line->n_entries = safe_add(n, !!ptr);
 		flush_pending_line_to_obj(p, 0);
 		p->line = l2;
 		if (ptr) {
@@ -386,11 +313,12 @@ static void split_line_object(struct g_part *p, struct g_object_text *text, unsi
 			p->w.pos = 0;
 		}
 		for (nn = 0; nn < l2->n_entries; nn++) {
-			p->w.pos += l2->entries[nn]->xw;	/* !!! FIXME: nastav last_wrap */
+			p->w.pos = safe_add(p->w.pos, l2->entries[nn]->xw);	/* !!! FIXME: nastav last_wrap */
 			/*debug("a1: %d (%s)", l2->entries[nn]->xw, tt->text);*/
 		}
 		wwww:
-		if (p->text) p->w.pos += g_text_width(p->text->style, p->text->text);
+		qw = g_text_width(p->text->style, p->text->text);
+		if (p->text) p->w.pos = safe_add(p->w.pos, qw);
 		/*debug("%d", p->w.pos);*/
 	} else {
 		flush_pending_text_to_line(p);
@@ -406,9 +334,15 @@ static void split_line_object(struct g_part *p, struct g_object_text *text, unsi
 	p->w.last_wrap = NULL;
 	p->w.last_wrap_obj = NULL;
 	t2 = p->text;
-	if (t2 && *t2->text && t2->text[strlen(t2->text) - 1] == ' ') {
-		p->w.last_wrap = &t2->text[strlen(t2->text) - 1];
-		p->w.last_wrap_obj = t2;
+	if (t2) {
+		int sl = (int)strlen(cast_const_char t2->text);
+		if (sl >= 1 && t2->text[sl - 1] == ' ') {
+			p->w.last_wrap = &t2->text[sl - 1];
+			p->w.last_wrap_obj = t2;
+		} else if (sl >= 2 && t2->text[sl - 2] == 0xc2 && t2->text[sl - 1] == 0xad) {
+			p->w.last_wrap = &t2->text[sl - 2];
+			p->w.last_wrap_obj = t2;
+		}
 	}
 }
 
@@ -417,29 +351,34 @@ void add_object(struct g_part *p, struct g_object *o)
 	g_nobreak = 0;
 	flush_pending_text_to_line(p);
 	p->w.width = rm(par_format) - par_format.leftmargin * G_HTML_MARGIN;
-	if (p->w.pos + o->xw > p->w.width) flush_pending_line_to_obj(p, 0);
+	if (safe_add(p->w.pos, o->xw) > p->w.width) flush_pending_line_to_obj(p, 0);
 	add_object_to_line(p, &p->line, o);
 	p->w.last_wrap = NULL;
 	p->w.last_wrap_obj = o;
-	p->w.pos += o->xw;
-	/*
-	if (p->w.pos > p->w.width && p->w.last_wrap_obj) {
-		split_line_object(p, p->w.last_wrap_obj, p->w.last_wrap);
-	}
-	*/
+	p->w.pos = safe_add(p->w.pos, o->xw);
 }
 
-static void g_line_break(struct g_part *p)
+static void g_line_break(void *p_)
 {
+	struct g_part *p = p_;
 	if (g_nobreak) {
 		g_nobreak = 0;
 		return;
 	}
 	flush_pending_text_to_line(p);
-	if (!p->line) {
+	if (!p->line || par_format.align == AL_NO || par_format.align == AL_NO_BREAKABLE) {
 		add_object_to_line(p, &p->line, NULL);
-		flush_pending_line_to_obj(p, get_real_font_size(format.fontsize));
-	} else /*if (p->w.pos || par_format.align == AL_NO)*/ {
+		empty_line:
+		flush_pending_line_to_obj(p, get_real_font_size(format_.fontsize));
+	} else {
+		int i;
+		for (i = 0; i < p->line->n_entries; i++) {
+			struct g_object *go = p->line->entries[i];
+			if (go->destruct != g_tag_destruct)
+				goto flush;
+		}
+		goto empty_line;
+		flush:
 		flush_pending_line_to_obj(p, 0);
 	}
 	if (p->cx > p->xmax) p->xmax = p->cx;
@@ -456,15 +395,16 @@ static void g_html_form_control(struct g_part *p, struct form_control *fc)
 		add_to_list(p->uf, fc);
 		return;
 	}
-	fc->g_ctrl_num = g_ctrl_num++;
+	fc->g_ctrl_num = g_ctrl_num;
+	g_ctrl_num = safe_add(g_ctrl_num, 1);
 	if (fc->type == FC_TEXT || fc->type == FC_PASSWORD || fc->type == FC_TEXTAREA) {
-		unsigned char *dv = convert_string(convert_table, fc->default_value, strlen(fc->default_value), d_opt);
+		unsigned char *dv = convert_string(convert_table, fc->default_value, (int)strlen(cast_const_char fc->default_value), d_opt);
 		if (dv) {
 			mem_free(fc->default_value);
 			fc->default_value = dv;
 		}
 		/*
-		for (i = 0; i < fc->nvalues; i++) if ((dv = convert_string(convert_table, fc->values[i], strlen(fc->values[i]), d_opt))) {
+		for (i = 0; i < fc->nvalues; i++) if ((dv = convert_string(convert_table, fc->values[i], strlen(cast_const_char fc->values[i]), d_opt))) {
 			mem_free(fc->values[i]);
 			fc->values[i] = dv;
 		}
@@ -473,14 +413,14 @@ static void g_html_form_control(struct g_part *p, struct form_control *fc)
 	if (fc->type == FC_TEXTAREA) {
 		unsigned char *p;
 		for (p = fc->default_value; p[0]; p++) if (p[0] == '\r') {
-			if (p[1] == '\n') memmove(p, p + 1, strlen(p)), p--;
+			if (p[1] == '\n') memmove(p, p + 1, strlen(cast_const_char p)), p--;
 			else p[0] = '\n';
 		}
 	}
 	add_to_list(p->data->forms, fc);
 }
 
-struct link **putchars_link_ptr = NULL;
+static struct link **putchars_link_ptr = NULL;
 
 /* Probably releases clickable map */
 void release_image_map(struct image_map *map)
@@ -546,8 +486,9 @@ static void do_image(struct g_part *p, struct image_description *im)
 	putchars_link_ptr = NULL;
 	if (!link) im->link_num = -1;
 	else {
-		im->link_num = link - p->data->links;
-		im->link_order = link->obj_order++;
+		im->link_num = (int)(link - p->data->links);
+		im->link_order = link->obj_order;
+		link->obj_order = safe_add(link->obj_order, 1);
 		if (link->img_alt) mem_free(link->img_alt);
 		link->img_alt = stracpy(im->alt);
 	}
@@ -568,14 +509,20 @@ static void do_image(struct g_part *p, struct image_description *im)
 			struct image_map *map;
 			if (get_file(af->rq, &start, &end)) goto ft;
 			if (start == end) goto ft;
-			if (get_image_map(ce->head, start, end, tag, &menu, &ml, format.href_base, format.target_base, 0, 0, 0, 1)) goto ft;
+			if (get_image_map(ce->head, start, end, tag, &menu, &ml, format_.href_base, format_.target_base, 0, 0, 0, 1)) goto ft;
 			map = mem_alloc(sizeof(struct image_map));
 			map->n_areas = 0;
 			for (i = 0; menu[i].text; i++) {
 				struct link_def *ld = menu[i].data;
 				struct map_area *a;
 				struct link *link;
-				int shape = !ld->shape || !*ld->shape ? SHAPE_RECT : !strcasecmp(ld->shape, "default") ? SHAPE_DEFAULT : !strcasecmp(ld->shape, "rect") ? SHAPE_RECT : !strcasecmp(ld->shape, "circle") ? SHAPE_CIRCLE : !strcasecmp(ld->shape, "poly") || !strcasecmp(ld->shape, "polygon") ? SHAPE_POLY : -1;
+				int shape =
+	!ld->shape || !*ld->shape ? SHAPE_RECT :
+	!strcasecmp(cast_const_char ld->shape, "default") ? SHAPE_DEFAULT :
+	!strcasecmp(cast_const_char ld->shape, "rect") ? SHAPE_RECT :
+	!strcasecmp(cast_const_char ld->shape, "circle") ? SHAPE_CIRCLE :
+	!strcasecmp(cast_const_char ld->shape, "poly") ||
+	!strcasecmp(cast_const_char ld->shape, "polygon") ? SHAPE_POLY : -1;
 				if (shape == -1) continue;
 				if ((unsigned)map->n_areas > (MAXINT - sizeof(struct image_map)) / sizeof(struct map_area) - 1) overalloc();
 				map = mem_realloc(map, sizeof(struct image_map) + (map->n_areas + 1) * sizeof(struct map_area));
@@ -626,7 +573,7 @@ static void do_image(struct g_part *p, struct image_description *im)
 						link->js_event->move_code = stracpy(ld->onmousemove);
 					}
 #endif
-					a->link_num = link - p->data->links;
+					a->link_num = (int)(link - p->data->links);
 				}
 				if (last_link) mem_free(last_link), last_link = NULL;
 			}
@@ -652,11 +599,11 @@ static void g_hr(struct g_part *gp, struct hr_param *hr)
 	o->y = 0;*/
 	o->xw = hr->width;
 	o->yw = hr->size;
-	table_bg(&format, bgstr);
+	table_bg(&format_, bgstr);
 	o->bg = get_background(NULL, bgstr);
 	o->n_entries = 0;
 	flush_pending_text_to_line(gp);
-	/*flush_pending_line_to_obj(gp, get_real_font_size(format.fontsize));*/
+	/*flush_pending_line_to_obj(gp, get_real_font_size(format_.fontsize));*/
 	add_object_to_line(gp, &gp->line, (struct g_object *)o);
 	line_breax = 0;
 	gp->cx = -1;
@@ -664,8 +611,9 @@ static void g_hr(struct g_part *gp, struct hr_param *hr)
 }
 
 
-static void *g_html_special(struct g_part *p, int c, ...)
+static void *g_html_special(void *p_, int c, ...)
 {
+	struct g_part *p = p_;
 	va_list l;
 	unsigned char *t;
 	struct form_control *fc;
@@ -681,11 +629,11 @@ static void *g_html_special(struct g_part *p, int c, ...)
 			t = va_arg(l, unsigned char *);
 			va_end(l);
 			/* not needed to convert %AB here because html_tag will be called anyway */
-			tag = mem_calloc(sizeof(struct g_object_tag) + strlen(t) + 1);
+			tag = mem_calloc(sizeof(struct g_object_tag) + strlen(cast_const_char t));
 			tag->mouse_event = g_dummy_mouse;
 			tag->draw = g_dummy_draw;
 			tag->destruct = g_tag_destruct;
-			strcpy(tag->name, t);
+			strcpy(cast_char tag->name, cast_const_char t);
 			flush_pending_text_to_line(p);
 			add_object_to_line(p, &p->line, (struct g_object *)tag);
 			break;
@@ -744,41 +692,65 @@ static void *g_html_special(struct g_part *p, int c, ...)
 	return NULL;
 }
 
-unsigned char to_je_ale_prasarna[] = "";
+static unsigned char to_je_ale_prasarna[] = "";
 
-unsigned char *cached_font_face = to_je_ale_prasarna;
-struct text_attrib_beginning ta_cache = { -1, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0, 0 };
+static unsigned char *cached_font_face = to_je_ale_prasarna;
+static struct text_attrib_beginning ta_cache = { -1, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0, 0 };
 
-void g_put_chars(struct g_part *p, unsigned char *s, int l)
+static void g_put_chars(void *p_, unsigned char *s, int l)
 {
-	struct g_object_text *t = NULL;
+	struct g_part *p = p_;
+	struct g_object_text *t;
 	struct link *link;
+	int ptl;
+	unsigned char *sh;
+	int qw;
+
+	if (l < 0) overalloc();
+
+	while (l > 2 && (sh = memchr(s + 1, 0xad, l - 2)) && sh[-1] == 0xc2) {
+		sh++;
+		g_put_chars(p_, s, (int)(sh - s));
+		l -= (int)(sh - s);
+		s = sh;
+	}
+	while (par_format.align != AL_NO && l >= 2 && (sh = memchr(s, ' ', l - 1))) {
+		sh++;
+		g_put_chars(p_, s, (int)(sh - s));
+		l -= (int)(sh - s);
+		s = sh;
+	}
+
+	/*fprintf(stderr, "%d: '%.*s'\n", l, l, s);*/
+
+	t = NULL;
+
 	if (putchars_link_ptr) {
 		link = NULL;
 		goto check_link;
 	}
-	while (par_format.align != AL_NO && p->cx == -1 && l && *s == ' ') s++, l--;
+	while (par_format.align != AL_NO && par_format.align != AL_NO_BREAKABLE && p->cx == -1 && l && *s == ' ') s++, l--;
 	if (!l) return;
 	g_nobreak = 0;
 	if (p->cx < par_format.leftmargin * G_HTML_MARGIN) p->cx = par_format.leftmargin * G_HTML_MARGIN;
 	if (html_format_changed) {
-		if (memcmp(&ta_cache, &format, sizeof(struct text_attrib_beginning)) || xstrcmp(cached_font_face, format.fontface) || cached_font_face == to_je_ale_prasarna ||
-	xstrcmp(format.link, last_link) || xstrcmp(format.target, last_target) ||
-	    xstrcmp(format.image, last_image) || format.form != last_form
-	    || ((format.js_event || last_js_event) && compare_js_event_spec(format.js_event, last_js_event))	) {
+		if (memcmp(&ta_cache, &format_, sizeof(struct text_attrib_beginning)) || xstrcmp(cached_font_face, format_.fontface) || cached_font_face == to_je_ale_prasarna ||
+	xstrcmp(format_.link, last_link) || xstrcmp(format_.target, last_target) ||
+	    xstrcmp(format_.image, last_image) || format_.form != last_form
+	    || ((format_.js_event || last_js_event) && compare_js_event_spec(format_.js_event, last_js_event))	) {
 			/*if (!html_format_changed) internal("html_format_changed not set");*/
 			flush_pending_text_to_line(p);
-			if (xstrcmp(cached_font_face, format.fontface) || cached_font_face == to_je_ale_prasarna) {
+			if (xstrcmp(cached_font_face, format_.fontface) || cached_font_face == to_je_ale_prasarna) {
 				if (cached_font_face && cached_font_face != to_je_ale_prasarna) mem_free(cached_font_face);
-				cached_font_face = stracpy(format.fontface);
+				cached_font_face = stracpy(format_.fontface);
 			}
-			memcpy(&ta_cache, &format, sizeof(struct text_attrib_beginning));
+			memcpy(&ta_cache, &format_, sizeof(struct text_attrib_beginning));
 			if (p->current_style) g_free_style(p->current_style);
-			p->current_style = get_style_by_ta(&format);
+			p->current_style = get_style_by_ta(&format_);
 		}
 		html_format_changed = 0;
 	}
-	/*if (p->cx <= par_format.leftmargin * G_HTML_MARGIN && *s == ' ' && par_format.align != AL_NO) s++, l--;*/
+	/*if (p->cx <= par_format.leftmargin * G_HTML_MARGIN && *s == ' ' && par_format.align != AL_NO && par_format.align != AL_NO_BREAKABLE) s++, l--;*/
 	if (!p->text) {
 		link = NULL;
 		t = mem_calloc(sizeof(struct g_object_text) + ALLOC_GR);
@@ -786,19 +758,17 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 		t->draw = g_text_draw;
 		t->destruct = g_text_destruct;
 		t->get_list = NULL;
-		/*t->style = get_style_by_ta(format);*/
 		t->style = g_clone_style(p->current_style);
-		t->bg = NULL; /* FIXME!!! */
 		t->yw = t->style->height;
 		/*t->xw = 0;
 		t->y = 0;*/
-		if (format.baseline) {
-			if (format.baseline < 0) t->y = -(t->style->height / 3);
-			if (format.baseline > 0) t->y = get_real_font_size(format.baseline) - (t->style->height / 2);
+		if (format_.baseline) {
+			if (format_.baseline < 0) t->y = -(t->style->height / 3);
+			if (format_.baseline > 0) t->y = get_real_font_size(format_.baseline) - (t->style->height / 2);
 		}
 		check_link:
-		if (last_link || last_image || last_form || format.link || format.image || format.form 
-		|| format.js_event || last_js_event
+		if (last_link || last_image || last_form || format_.link || format_.image || format_.form
+		|| format_.js_event || last_js_event
 		) goto process_link;
 		back_link:
 		if (putchars_link_ptr) {
@@ -808,7 +778,7 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 
 		if (!link) t->link_num = -1;
 		else {
-			t->link_num = link - p->data->links;
+			t->link_num = (int)(link - p->data->links);
 			t->link_order = link->obj_order++;
 		}
 
@@ -817,25 +787,32 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 		p->text = t;
 	}
 	if (p->pending_text_len == -1) {
-		p->pending_text_len = strlen(p->text->text);
+		p->pending_text_len = (int)strlen(cast_const_char p->text->text);
+		ptl = p->pending_text_len;
+		if (!ptl) ptl = 1;
 		goto a1;
 	}
-	if ((p->pending_text_len & ~(ALLOC_GR - 1)) != ((p->pending_text_len + l) & ~(ALLOC_GR - 1))) a1:{
+	ptl = p->pending_text_len;
+	if (!ptl) ptl = 1;
+	safe_add(safe_add(ptl, l), ALLOC_GR);
+	if (((ptl + ALLOC_GR - 1) & ~(ALLOC_GR - 1)) != ((ptl + l + ALLOC_GR - 1) & ~(ALLOC_GR - 1))) a1: {
 		struct g_object_text *t;
 		if ((unsigned)l > MAXINT) overalloc();
-		if ((unsigned)p->pending_text_len + (unsigned)l > MAXINT - ALLOC_GR) overalloc();
-		t = mem_realloc(p->text, sizeof(struct g_object_text) + ((p->pending_text_len + l + ALLOC_GR) & ~(ALLOC_GR - 1)));
-		if (p->w.last_wrap >= p->text->text && p->w.last_wrap < p->text->text + p->pending_text_len) p->w.last_wrap += (unsigned char *)t - (unsigned char *)p->text;
+		if ((unsigned)ptl + (unsigned)l > MAXINT - ALLOC_GR) overalloc();
+		t = mem_realloc(p->text, sizeof(struct g_object_text) + ((ptl + l + ALLOC_GR - 1) & ~(ALLOC_GR - 1)));
+		if (p->w.last_wrap >= p->text->text && p->w.last_wrap < p->text->text + p->pending_text_len) p->w.last_wrap = p->w.last_wrap + ((unsigned char *)t - (unsigned char *)p->text);
 		if (p->w.last_wrap_obj == p->text) p->w.last_wrap_obj = t;
 		p->text = t;
 	}
-	memcpy(p->text->text + p->pending_text_len, s, l), p->text->text[p->pending_text_len += l] = 0;
-	p->text->xw += g_text_width(p->text->style, p->text->text + p->pending_text_len - l); /* !!! FIXME: move to g_wrap_text */
-	if (par_format.align != AL_NO) {
+	memcpy(p->text->text + p->pending_text_len, s, l), p->text->text[p->pending_text_len = safe_add(p->pending_text_len, l)] = 0;
+	qw = g_text_width(p->text->style, p->text->text + p->pending_text_len - l);
+	p->text->xw = safe_add(p->text->xw, qw); /* !!! FIXME: move to g_wrap_text */
+	if (par_format.align != AL_NO /*&& par_format.align != AL_NO_BREAKABLE*/) {
 		p->w.text = p->text->text + p->pending_text_len - l;
 		p->w.style = p->text->style;
 		p->w.obj = p->text;
 		p->w.width = rm(par_format) - par_format.leftmargin * G_HTML_MARGIN;
+		p->w.force_break = 0;
 		if (p->w.width < 0) p->w.width = 0;
 		if (!g_wrap_text(&p->w)) {
 			split_line_object(p, p->w.last_wrap_obj, p->w.last_wrap);
@@ -848,9 +825,9 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 	process_link:
 	if ((last_link /*|| last_target*/ || last_image || last_form) &&
 	    !putchars_link_ptr &&
-	    !xstrcmp(format.link, last_link) && !xstrcmp(format.target, last_target) &&
-	    !xstrcmp(format.image, last_image) && format.form == last_form
-	    && ((!format.js_event && !last_js_event) || !compare_js_event_spec(format.js_event, last_js_event))) {
+	    !xstrcmp(format_.link, last_link) && !xstrcmp(format_.target, last_target) &&
+	    !xstrcmp(format_.image, last_image) && format_.form == last_form
+	    && ((!format_.js_event && !last_js_event) || !compare_js_event_spec(format_.js_event, last_js_event))) {
 		if (!p->data) goto back_link;
 		if (!p->data->nlinks) {
 			internal("no link");
@@ -866,36 +843,36 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 		last_link = last_target = last_image = NULL;
 		last_form = NULL;
 		last_js_event = NULL;
-		if (!(format.link || format.image || format.form || format.js_event)) goto back_link;
+		if (!(format_.link || format_.image || format_.form || format_.js_event)) goto back_link;
 		/*if (d_opt->num_links) {
 			unsigned char s[64];
-			unsigned char *fl = format.link, *ft = format.target, *fi = format.image;
-			struct form_control *ff = format.form;
-			struct js_event_spec *js = format.js_event;
-			format.link = format.target = format.image = NULL;
-			format.form = NULL;
-			format.js_event = NULL;
+			unsigned char *fl = format_.link, *ft = format_.target, *fi = format_.image;
+			struct form_control *ff = format_.form;
+			struct js_event_spec *js = format_.js_event;
+			format_.link = format_.target = format_.image = NULL;
+			format_.form = NULL;
+			format_.js_event = NULL;
 			s[0] = '[';
 			snzprint(s + 1, 62, p->link_num);
-			strcat(s, "]");
-			g_put_chars(p, s, strlen(s));
+			strcat(cast_char s, "]");
+			g_put_chars(p, s, strlen(cast_const_char s));
 			if (ff && ff->type == FC_TEXTAREA) g_line_break(p);
 			if (p->cx < par_format.leftmargin * G_HTML_MARGIN) p->cx = par_format.leftmargin * G_HTML_MARGIN;
-			format.link = fl, format.target = ft, format.image = fi;
-			format.form = ff;
-			format.js_event = js;
+			format_.link = fl, format_.target = ft, format_.image = fi;
+			format_.form = ff;
+			format_.js_event = js;
 		}*/
 		p->link_num++;
-		last_link = stracpy(format.link);
-		last_target = stracpy(format.target);
-		last_image = stracpy(format.image);
-		last_form = format.form;
-		copy_js_event_spec(&last_js_event, format.js_event);
+		last_link = stracpy(format_.link);
+		last_target = stracpy(format_.target);
+		last_image = stracpy(format_.image);
+		last_form = format_.form;
+		copy_js_event_spec(&last_js_event, format_.js_event);
 		if (!p->data) goto back_link;
 		if (!(link = new_link(p->data))) goto back_link;
 		link->num = p->link_num - 1;
 		link->pos = DUMMY;
-		copy_js_event_spec(&link->js_event, format.js_event);
+		copy_js_event_spec(&link->js_event, format_.js_event);
 		if (!last_form) {
 			link->type = L_LINK;
 			link->where = stracpy(last_link);
@@ -912,33 +889,14 @@ void g_put_chars(struct g_part *p, unsigned char *s, int l)
 	goto back_link;
 }
 
-static void g_do_format(char *start, char *end, struct g_part *part, unsigned char *head)
+static void g_do_format(unsigned char *start, unsigned char *end, struct g_part *part, unsigned char *head)
 {
 	pr(
-	parse_html(start, end, (int (*)(void *, unsigned char *, int)) g_put_chars_conv, (void (*)(void *)) g_line_break, (void *(*)(void *, int, ...)) g_html_special, part, head);
+	parse_html(start, end, (void (*)(void *, unsigned char *, int))g_put_chars, g_line_break, (void *(*)(void *, int, ...))g_html_special, part, head);
 	/*if ((part->y -= line_breax) < 0) part->y = 0;*/
 	flush_pending_text_to_line(part);
 	flush_pending_line_to_obj(part, 0);
 	) {};
-}
-
-struct g_table_cache_entry {
-	struct g_table_cache_entry *next;
-	struct g_table_cache_entry *prev;
-	unsigned char *start;
-	unsigned char *end;
-	int align;
-	int m;
-	int width;
-	int link_num;
-	struct g_part p;
-};
-
-struct list_head g_table_cache = { &g_table_cache, &g_table_cache };
-
-void g_free_table_cache(void)
-{
-	free_list(g_table_cache);
 }
 
 struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int align, int m, int width, unsigned char *head, int link_num, unsigned char *bg, unsigned char *bgcolor, struct f_data *f_d)
@@ -949,14 +907,17 @@ struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int 
 	struct form_control *fc;
 	int lm = margin;
 
-	struct g_table_cache_entry *tce;
+	if (par_format.implicit_pre_wrap) {
+		int limit = d_opt->xw - G_SCROLL_BAR_WIDTH;
+		if (table_level) limit -= 2 * G_HTML_MARGIN * d_opt->margin;
+		if (limit < 0) limit = d_opt->xw;
+		if (width > limit)
+			width = limit;
+	}
 
-	if (!f_d) foreach(tce, g_table_cache) {
-		if (tce->start == start && tce->end == end && tce->align == align && tce->m == m && tce->width == width && tce->link_num == link_num) {
-			p = mem_alloc(sizeof(struct g_part));
-			memcpy(p, &tce->p, sizeof(struct part));
-			return p;
-		}
+	if (!f_d) {
+		p = find_table_cache_entry(start, end, align, m, width, 0, link_num);
+		if (p) return p;
 	}
 	margin = m;
 
@@ -976,15 +937,13 @@ struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int 
 		struct g_object_area *a;
 		a = mem_calloc(sizeof(struct g_object_area) + sizeof(struct g_object_line *));
 		a->bg = get_background(bg, bgcolor);
-		if (bgcolor) decode_color(bgcolor, &format.bg);
+		if (bgcolor) decode_color(bgcolor, &format_.bg);
 		if (bgcolor) decode_color(bgcolor, &par_format.bgcolor);
 		a->mouse_event = g_area_mouse;
 		a->draw = g_area_draw;
 		a->destruct = g_area_destruct;
 		a->get_list = g_area_get_list;
-		a->lfo = DUMMY;
-		a->rfo = DUMMY;
-		a->n_lines = 0;
+		/*a->n_lines = 0;*/
 		p->root = a;
 		init_list(p->uf);
 	}
@@ -1002,9 +961,11 @@ struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int 
 	par_format.list_level = 0;
 	par_format.list_number = 0;
 	par_format.dd_margin = 0;
+	if (align == AL_NO || align == AL_NO_BREAKABLE)
+		format_.attr |= AT_FIXED;
 	p->cx = -1;
 	p->cx_w = 0;
-	g_nobreak = 1;
+	g_nobreak = align != AL_NO && par_format.align != AL_NO_BREAKABLE;
 	g_do_format(start, end, p, head);
 	g_nobreak = 0;
 	line_breax = 1;
@@ -1019,7 +980,7 @@ struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int 
 
 	wa = g_get_area_width(p->root);
 	if (wa > p->x) p->x = wa;
-	g_x_extend_area(p->root, p->x, 0);
+	g_x_extend_area(p->root, p->x, 0, align);
 	if (p->x > p->xmax) p->xmax = p->x;
 	p->y = p->root->yw;
 	/*debug("WIDTH: obj (%d, %d), p (%d %d)", p->root->xw, p->root->yw, p->x, p->y);*/
@@ -1043,15 +1004,7 @@ struct g_part *g_format_html_part(unsigned char *start, unsigned char *end, int 
 	last_js_event = NULL;
 
 	if (table_level > 1 && !f_d) {
-		tce = mem_alloc(sizeof(struct g_table_cache_entry));
-		tce->start = start;
-		tce->end = end;
-		tce->align = align;
-		tce->m = m;
-		tce->width = width;
-		tce->link_num = link_num;
-		memcpy(&tce->p, p, sizeof(struct g_part));
-		add_to_list(g_table_cache, tce);
+		add_table_cache_entry(start, end, align, m, width, 0, link_num, p);
 	}
 
 	return p;
@@ -1065,20 +1018,13 @@ void g_release_part(struct g_part *p)
 	if (p->current_style) g_free_style(p->current_style);
 }
 
-static void g_scan_width(struct g_object **o, int n, int *w)
-{
-	while (n--) {
-		if ((*o)->x + (*o)->xw > *w) *w = (*o)->x + (*o)->xw;
-		o++;
-	}
-}
-
 static void g_scan_lines(struct g_object_line **o, int n, int *w)
 {
 	while (n--) {
 		if ((*o)->n_entries) {
 			struct g_object *oo = (*o)->entries[(*o)->n_entries - 1];
-			if ((*o)->x + oo->x + oo->xw > *w) *w = (*o)->x + oo->x + oo->xw;
+			if (safe_add(safe_add((*o)->x, oo->x), oo->xw) > *w)
+				*w = (*o)->x + oo->x + oo->xw;
 		}
 		o++;
 	}
@@ -1087,13 +1033,11 @@ static void g_scan_lines(struct g_object_line **o, int n, int *w)
 int g_get_area_width(struct g_object_area *a)
 {
 	int w = 0;
-	g_scan_width(a->lfo, a->n_lfo, &w);
-	g_scan_width(a->rfo, a->n_rfo, &w);
 	g_scan_lines(a->lines, a->n_lines, &w);
 	return w;
 }
 
-void g_x_extend_area(struct g_object_area *a, int width, int height)
+void g_x_extend_area(struct g_object_area *a, int width, int height, int align)
 {
 	struct g_object_line *l;
 	int i;
@@ -1101,7 +1045,7 @@ void g_x_extend_area(struct g_object_area *a, int width, int height)
 	for (i = 0; i < a->n_lines; i++) {
 		a->lines[i]->xw = width;
 	}
-	for (i = a->n_lines - 1; i >= 0; i--) {
+	if (align != AL_NO && par_format.align != AL_NO_BREAKABLE) for (i = a->n_lines - 1; i >= 0; i--) {
 		l = a->lines[i];
 		if (!l->n_entries) {
 			a->yw -= l->yw;

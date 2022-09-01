@@ -20,15 +20,11 @@
 #include "links.h"
 #include "bits.h"
 
-#ifdef TEXT
-#undef TEXT
-#endif
-
 #include <vga.h>
 #include <vgamouse.h>
 #include "arrow.inc"
 
-extern struct itrm *ditrm;
+static struct itrm *svgalib_kbd;
 
 extern struct graphics_driver svga_driver;
 static int mouse_x, mouse_y, mouse_buttons; /* For tracking the state of the mouse */
@@ -48,7 +44,7 @@ static int flags = 0; /* OR-ed 1: running in background
 		*       2: vga_block()-ed
 		*/
 #ifndef __SPAD__
-static int svgalib_timer_id;
+static struct timer *svgalib_timer_id;
 #endif
 
 /*---------------------------LIMITATIONS---------------------------------------*/
@@ -60,7 +56,7 @@ static int svgalib_timer_id;
 
 /*------------------------STRUCTURES-------------------------------------------*/
 struct modeline{
-	unsigned char *name;
+	char *name;
 	int number;
 };
 
@@ -91,25 +87,25 @@ struct modeline{
 #define END_MOUSE if (mouse_hidden) show_mouse();
 
 /* Actual vga mode definition */
-int vga_linewidth;		/* Prepared out from vga_getmodeinfo */
-int xsize, ysize;		/* Prepared out from vga_getmodeinfo */
-int vga_bytes;			/* Prepared out from vga_getmodeinfo */
-int vga_colors;			/* Prepared out from vga_getmodeinfo */
-int vga_misordered;		/* Prepared out from vga_getmodeinfo */
-int vga_linear;			/* 1 linear mode, 0 nonlinear mode (paged) */
-int palette_depth;		/* 6 for normal VGA, 8 for VGA which supports 8 bit DAC */
-int accel_avail;		/* Which accel fns are available */
-int do_sync;			/* Tells the "normal" memory operations (those
+static int vga_linewidth;		/* Prepared out from vga_getmodeinfo */
+static int xsize, ysize;		/* Prepared out from vga_getmodeinfo */
+static int vga_bytes;			/* Prepared out from vga_getmodeinfo */
+static int vga_colors;			/* Prepared out from vga_getmodeinfo */
+static int vga_misordered;		/* Prepared out from vga_getmodeinfo */
+static int vga_linear;			/* 1 linear mode, 0 nonlinear mode (paged) */
+static int palette_depth;		/* 6 for normal VGA, 8 for VGA which supports 8 bit DAC */
+static int accel_avail;		/* Which accel fns are available */
+static int do_sync;			/* Tells the "normal" memory operations (those
 				 * that do not use accelerator) to do
 				 * vga_accel(ACCEL_SYNC) before writing into the
 				 * memory.
 				 */
-int vga_page=-1;
-int mode_x;			/* 1 if mode_X organization is set up */
-int bmpixelsize;		/* Number of bytes per pixel in bitmap */
-unsigned char *my_graph_mem;
-unsigned char *scroll_buffer = NULL; /* For paged scrolling only */
-struct modeline modes[]={
+static int vga_page=-1;
+static int mode_x;			/* 1 if mode_X organization is set up */
+static int fb_pixelsize;		/* Number of bytes per pixel in bitmap */
+static unsigned char *my_graph_mem;
+static unsigned char *scroll_buffer = NULL; /* For paged scrolling only */
+static struct modeline modes[]={
 #ifdef G320x200x16
 	{"320x200x16", G320x200x16 },
 #endif
@@ -584,7 +580,7 @@ static void redraw_mouse(void);
  * Good white purity
  * Correct rounding and dithering prediction
  * And this is the cabbala:
- * 063 021 063 
+ * 063 021 063
  * 009 009 021
  * 255 085 255
  * 036 036 084
@@ -621,19 +617,18 @@ static void generate_palette(struct irgb *palette)
 		}else{
 			/* palette_depth==8 */
 			for (a=0;a<256;a++,palette++){
-				palette->r=((a>>5)&7)*36;
-				palette->g=((a>>2)&7)*36;
-				palette->b=(a&3)*84;
+				palette->r=(((a>>5)&7)*255+3)/7;
+				palette->g=(((a>>2)&7)*255+3)/7;
+				palette->b=(a&3)*85;
 			}
 		}
 	}
-			
 }
 
 static void set_palette(struct irgb *palette)
 {
 	int r,g,b,c;
-	
+
 	for (c=0;c<vga_colors;c++){
 		r=palette[c].r;
 		g=palette[c].g;
@@ -658,12 +653,13 @@ static void svga_shutdown_driver(void)
 #ifndef __SPAD__
 	kill_timer(svgalib_timer_id);
 #endif
+	vga_setmode_retry:
 	if (vga_setmode(TEXT) < 0) {
-		error("ERROR: vga_setmode failed");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+		if (out_of_memory(0, NULL, 0))
+			goto vga_setmode_retry;
+		fatal_exit("ERROR: vga_setmode failed");
 	}
-	svgalib_free_trm(ditrm);
+	svgalib_free_trm(svgalib_kbd);
 	if (svga_driver_param)mem_free(svga_driver_param);
 	install_signal_handler(SIGINT, NULL, NULL, 0);
 }
@@ -678,14 +674,14 @@ static void svga_unregister_bitmap(struct bitmap *bmp)
 }
 
 #define SYNC if (do_sync) vga_accel(ACCEL_SYNC);
-	
+
 /* This assures that x, y, xs, ys, data will be sane according to clipping
  * rectangle. If nothing lies within this rectangle, the current function
  * returns. The data pointer is automatically advanced by this macro to reflect
  * the right position to start with inside the bitmap. */
 #define	CLIP_PREFACE \
 	int xs=hndl->x,ys=hndl->y;\
-	char *data=hndl->data;\
+	unsigned char *data=hndl->data;\
 	int mouse_hidden;\
 \
  	TEST_INACTIVITY\
@@ -695,7 +691,7 @@ static void svga_unregister_bitmap(struct bitmap *bmp)
 	if (y+ys>dev->clip.y2) ys=dev->clip.y2-y;\
 	if (dev->clip.x1-x>0){\
 		xs-=(dev->clip.x1-x);\
-		data+=bmpixelsize*(dev->clip.x1-x);\
+		data+=fb_pixelsize*(dev->clip.x1-x);\
 		x=dev->clip.x1;\
 	}\
 	if (dev->clip.y1-y>0){\
@@ -712,8 +708,8 @@ static inline void draw_bitmap_accel(struct graphics_device *dev,
 	struct bitmap* hndl, int x, int y)
 {
 	CLIP_PREFACE
-	
-	if (xs*bmpixelsize==hndl->skip) vga_accel(ACCEL_PUTIMAGE,x,y,xs,ys,data);
+
+	if (xs*fb_pixelsize==hndl->skip) vga_accel(ACCEL_PUTIMAGE,x,y,xs,ys,data);
 	else for(;ys;ys--){
 		vga_accel(ACCEL_PUTIMAGE,x,y,xs,1,data);
 		data+=hndl->skip;
@@ -735,7 +731,7 @@ static inline void paged_memcpy(int lina, unsigned char *src, int len)
 	int page=lina>>16;
 	int paga=lina&0xffff;
 	int remains;
-	
+
 	my_setpage(page);
 	remains=65536-paga;
 	again:
@@ -782,8 +778,6 @@ static inline void draw_bitmap_paged(struct graphics_device *dev, struct bitmap*
 		scr_start+=vga_linewidth;
 	}
 	END_MOUSE
-		
-		
 }
 
 static inline void draw_bitmap_linear(struct graphics_device *dev,struct bitmap* hndl, int x, int y)
@@ -817,132 +811,27 @@ static inline void draw_bitmap_linear(struct graphics_device *dev,struct bitmap*
 	if (bottom>dev->clip.y2) bottom=dev->clip.y2;\
 	TEST_MOUSE(left,right,top,bottom)
 
-	
+
 static void fill_area_accel_box(struct graphics_device *dev, int left, int top, int right, int bottom, long color)
 {
 	FILL_CLIP_PREFACE
-	
+
 	vga_accel(ACCEL_SETFGCOLOR,color);
 	vga_accel(ACCEL_FILLBOX,left,top,right-left,bottom-top);
 	END_MOUSE
 }
-	
+
 static void fill_area_accel_lines(struct graphics_device *dev, int left, int top, int right, int bottom, long color)
 {
 	int y;
-	
+
 	FILL_CLIP_PREFACE
 	vga_accel(ACCEL_SETFGCOLOR,color);
 	for (y=top;y<bottom;y++) vga_accel(ACCEL_DRAWLINE,left,y,right-1,y);
 	END_MOUSE
 }
 
-/* n is in bytes. dest must begin on pixel boundary. If n is not a whole number
- * of pixels, rounding is performed downwards.
- * if bmpixelsize is 1, no alignment is required.
- * if bmpixelsize is 2, dest must be aligned to 2 bytes.
- * if bmpixelsize is 3, no alignment is required.
- * if bmpixelsize is 4, dest must be aligned to 4 bytes.
- * -- The following do not occur, this is only for forward compatibility.
- * if bmpixelsize is 5, no alignment is required.
- * if bmpixelsize is 6, dest must be aligned to 2 bytes.
- * if bmpixelsize is 7, no alignment is required.
- * if bmpixelsize is 8, dest must be aligned to 8 bytes.
- */
-static inline void pixel_set(unsigned char *dest, int n,void * pattern)
-{
-	int a;
-
-	/* Originally there was vga_bytes here but this function is not
-	 * used in planar modes so that it's OK :-) */
-	switch(bmpixelsize)
-	{
-		case 1:
-		
-		memset(dest,*(char *)pattern,n);
-		break;
-
-		case 2:
-		{
-#ifdef t2c
-			t2c v=*(t2c *)pattern;
-			int a;
-#else
-			unsigned char c1=*(unsigned char *)pattern
-				,c2=((unsigned char *)pattern)[1];
-#endif /* #ifdef t2c */
-			
-			n>>=1;
-#ifdef t2c
-			/* [] is here because i386 has built-in address doubling
-			 * that costs nothing and we spare a register and
-			 * an addition of 2
-			 */
-			for (a=0;a<n;a++) ((t2c *)dest)[a]=v;
-#else
-			for (;n;n--,dest+=2){
-				*dest=c1;
-				dest[1]=c2;
-			}
-			
-#endif /* #ifdef t2c */
-		}
-		break;
-
-		case 3:
-		{
-			unsigned char a,b,c;
-			
-			a=*(unsigned char *)pattern;
-			b=((unsigned char *)pattern)[1];
-			c=((unsigned char *)pattern)[2];
-			for (n/=3;n;n--){
-				dest[0]=a;
-				dest[1]=b;
-				dest[2]=c;
-				dest+=3;
-			}
-		}
-		break;
-
-		case 4:
-		{
-#ifdef t4c
-			t4c v=*(t4c *)pattern;
-			int a;
-#else
-			unsigned char c1, c2, c3, c4;
-		
-			c1=*((unsigned char *) pattern);
-			c2=((unsigned char *) pattern)[1];
-			c3=((unsigned char *) pattern)[2];
-			c4=((unsigned char *) pattern)[3];
-#endif /* #ifdef t4c */
-
-			n>>=2;
-#ifdef t4c
-			/* [] is here because i386 has built-in address
-			 * quadrupling that costs nothing and we spare a
-			 * register and an addition of 4
-			 */
-			for (a=0;a<n;a++) ((t4c *)dest)[a]=v;
-#else
-			for (;n;n--, dest+=4){
-				*dest=c1;
-				dest[1]=c2;
-				dest[2]=c3;
-				dest[3]=c4;
-			}	
-#endif /* #ifdef t4c */
-		}
-		break;
-
-		default:
-		for (a=0;a<n/bmpixelsize;a++,dest+=bmpixelsize) memcpy(dest,pattern,bmpixelsize);
-		break;
-	}
-	
-}
+#include "fbcommon.inc"
 
 static void fill_area_linear(struct graphics_device *dev, int left, int top, int right, int bottom, long color)
 {
@@ -953,7 +842,7 @@ static void fill_area_linear(struct graphics_device *dev, int left, int top, int
 	SYNC
 	dest=my_graph_mem+top*vga_linewidth+left*vga_bytes;
 	for (y=bottom-top;y;y--){
-		pixel_set(dest,(right-left)*vga_bytes,do_not_optimize_here(&color));
+		pixel_set(dest,(right-left)*vga_bytes,&color);
 		dest+=vga_linewidth;
 	}
 	END_MOUSE
@@ -973,7 +862,7 @@ static void pixel_set_paged(int lina, int len, void * color)
 
 	memcpy(color0,color,vga_bytes);
 	memcpy(color0+vga_bytes,color,vga_bytes-1);
-	
+
 	my_setpage(page);
 	again:
 	if (remains>=len){
@@ -1015,7 +904,7 @@ static void fill_area_paged(struct graphics_device *dev, int left, int top, int 
 	}
 	END_MOUSE
 }
-	
+
 #define HLINE_CLIP_PREFACE \
 	int mouse_hidden;\
 	TEST_INACTIVITY\
@@ -1024,7 +913,7 @@ static void fill_area_paged(struct graphics_device *dev, int left, int top, int 
 	if (left<dev->clip.x1) left=dev->clip.x1;\
 	if (right>dev->clip.x2) right=dev->clip.x2;\
 	TEST_MOUSE (left,right,y,y+1)
-	
+
 #define VLINE_CLIP_PREFACE \
 	int mouse_hidden;\
 	TEST_INACTIVITY\
@@ -1033,7 +922,7 @@ static void fill_area_paged(struct graphics_device *dev, int left, int top, int 
 	if (top<dev->clip.y1) top=dev->clip.y1;\
 	if (bottom>dev->clip.y2) bottom=dev->clip.y2;\
 	TEST_MOUSE(x,x+1,top,bottom)
-	
+
 static void draw_hline_accel_line(struct graphics_device *dev, int left, int y, int right, long color)
 {
 	HLINE_CLIP_PREFACE
@@ -1074,9 +963,9 @@ static void draw_hline_linear(struct graphics_device *dev, int left, int y, int 
 {
 	unsigned char *dest;
 	HLINE_CLIP_PREFACE
-	SYNC	
+	SYNC
 	dest=my_graph_mem+y*vga_linewidth+left*vga_bytes;
-	pixel_set(dest,(right-left)*vga_bytes,do_not_optimize_here(&color));
+	pixel_set(dest,(right-left)*vga_bytes,&color);
 	END_MOUSE
 }
 
@@ -1098,7 +987,7 @@ static void draw_hline_paged(struct graphics_device *dev, int left, int y, int r
 {
 	int dest;
 	int len;
-	HLINE_CLIP_PREFACE	
+	HLINE_CLIP_PREFACE
 	SYNC
 	len=(right-left)*vga_bytes;
 
@@ -1111,7 +1000,7 @@ static void draw_hline_paged(struct graphics_device *dev, int left, int y, int r
 static void draw_vline_paged_1(struct graphics_device *dev, int x, int top, int bottom, long color)
 {
 	int dest,n, page,paga,remains;
-	int byte=*(char *)&color;
+	int byte=*(unsigned char *)&color;
 	VLINE_CLIP_PREFACE;
 	SYNC
 	dest=top*vga_linewidth+x;
@@ -1140,7 +1029,7 @@ static void draw_vline_paged_1(struct graphics_device *dev, int x, int top, int 
 		goto again;
 	}
 }
-			
+
 #ifdef t2c
 /* Works only for pixel length 2 */
 static void draw_vline_paged_2(struct graphics_device *dev, int x, int top, int bottom, long color)
@@ -1176,7 +1065,7 @@ static void draw_vline_paged_2(struct graphics_device *dev, int x, int top, int 
 	}
 }
 #endif /* #ifdef t2c */
-			
+
 #ifdef t4c
 /* Works only for pixel length 4 */
 static void draw_vline_paged_4(struct graphics_device *dev, int x, int top, int bottom, long color)
@@ -1213,7 +1102,7 @@ static void draw_vline_paged_4(struct graphics_device *dev, int x, int top, int 
 	}
 }
 #endif /*t4c*/
-			
+
 /* Works only for pixel lengths power of two */
 static void draw_vline_paged_aligned(struct graphics_device *dev, int x, int top, int bottom, long color)
 {
@@ -1246,7 +1135,7 @@ static void draw_vline_paged_aligned(struct graphics_device *dev, int x, int top
 		goto again;
 	}
 }
-			
+
 /* Works for any pixel length */
 static void draw_vline_paged(struct graphics_device *dev, int x, int top, int bottom, long color)
 {
@@ -1273,7 +1162,7 @@ static void draw_vline_paged(struct graphics_device *dev, int x, int top, int bo
 	if (remains<vga_bytes){
 		memcpy(my_graph_mem+paga,&color,remains);
 		vga_setpage(++page);
-		memcpy(my_graph_mem,&color+remains,vga_bytes-remains);
+		memcpy(my_graph_mem,(unsigned char *)&color+remains,vga_bytes-remains);
 		lina+=vga_linewidth;
 		n--;
 		if (!n) goto end;
@@ -1300,7 +1189,7 @@ end:
 		goto again;
 	}
 }
-		
+
 #define HSCROLL_CLIP_PREFACE \
 	int mouse_hidden;\
 	TEST_INACTIVITY_0\
@@ -1308,8 +1197,8 @@ end:
 	if (sc>(dev->clip.x2-dev->clip.x1)||-sc>(dev->clip.x2-dev->clip.x1))\
 		return 1;\
 	TEST_MOUSE (dev->clip.x1,dev->clip.x2,dev->clip.y1,dev->clip.y2)
-		
-							
+
+
 /* When sc is <0, moves the data left. Scrolls the whole clip window */
 static int hscroll_accel(struct graphics_device *dev, struct rect_set **ignore, int sc)
 {
@@ -1334,7 +1223,7 @@ static int hscroll_accel(struct graphics_device *dev, struct rect_set **ignore, 
 	if (!sc) return 0;\
 	if (sc>dev->clip.y2-dev->clip.y1||-sc>dev->clip.y2-dev->clip.y1) return 1;\
 	TEST_MOUSE (dev->clip.x1, dev->clip.x2, dev->clip.y1, dev->clip.y2)
-	
+
 /* Positive sc means data move down */
 static int vscroll_accel(struct graphics_device *dev, struct rect_set **ignore, int sc)
 {
@@ -1358,7 +1247,7 @@ static int hscroll_scansegment(struct graphics_device *dev, struct rect_set **ig
 	int y;
 	int len;
 	HSCROLL_CLIP_PREFACE
-	SYNC	
+	SYNC
 	if (sc>0){
 		/* Right */
 		len=dev->clip.x2-dev->clip.x1-sc;
@@ -1468,7 +1357,7 @@ static inline void get_row(unsigned char *bptr, int lina, int len)
 	int page=lina>>16;
 	int paga=lina&0xffff;
 	int remains;
-	
+
 	my_setpage(page);
 	remains=65536-paga;
 	again:
@@ -1527,7 +1416,7 @@ static int hscroll_paged(struct graphics_device *dev, struct rect_set **ignore, 
 	int len;
 
 	HSCROLL_CLIP_PREFACE
-	SYNC	
+	SYNC
 	if (sc>0){
 		len=(dev->clip.x2-dev->clip.x1-sc)*vga_bytes;
 		src=vga_linewidth*dev->clip.y1+dev->clip.x1*vga_bytes;
@@ -1553,27 +1442,12 @@ static int hscroll_paged(struct graphics_device *dev, struct rect_set **ignore, 
 	return 1;
 }
 
-static void svga_set_clip_area(struct graphics_device *dev, struct rect *r)
-{
-	memcpy(&dev->clip, r, sizeof(struct rect));
-	if (dev->clip.x1>=dev->clip.x2||dev->clip.y2<=dev->clip.y1||dev->clip.y2<=0||dev->clip.x2<=0||dev->clip.x1>=xsize
-			||dev->clip.y1>=ysize){
-		/* Empty region */
-		dev->clip.x1=dev->clip.x2=dev->clip.y1=dev->clip.y2=0;
-	}else{
-		if (dev->clip.x1<0) dev->clip.x1=0;
-		if (dev->clip.x2>xsize) dev->clip.x2=xsize;
-		if (dev->clip.y1<0) dev->clip.y1=0;
-		if (dev->clip.y2>ysize) dev->clip.y2=ysize;
-	}
-}
-
 /* For modes where video memory is not directly accessible through svgalib */
 static inline void fill_area_drawscansegment(struct graphics_device *dev, int left, int top, int right, int bottom, long color)
 {
 	int xs;
 	int col=*(unsigned char *)&color;
-	
+
 	FILL_CLIP_PREFACE
 	SYNC
 	xs=right-left;
@@ -1587,14 +1461,14 @@ static inline void fill_area_drawscansegment(struct graphics_device *dev, int le
 /* Emulates horizontal line by calling fill_area */
 static void draw_hline_fill_area(struct graphics_device *dev, int left, int y, int right, long color)
 {
-	dev->drv->fill_area(dev,left,y,right,y+1,color);
+	svga_driver.fill_area(dev,left,y,right,y+1,color);
 }
 
 
 /* Emulates vline by fill_area */
 static void draw_vline_fill_area(struct graphics_device *dev, int x, int top, int bottom, long color)
 {
-	dev->drv->fill_area(dev,x,top,x+1,bottom, color);
+	svga_driver.fill_area(dev,x,top,x+1,bottom, color);
 }
 
 /* This does no clipping and is used only by the mouse code
@@ -1641,6 +1515,7 @@ static int getscansegment_paged(unsigned char *colors, int x, int y, int length)
 	return 0;
 }
 
+#if 0
 static void svga_draw_bitmaps(struct graphics_device *dev, struct bitmap **hndls, int n
 	,int x, int y)
 {
@@ -1653,26 +1528,27 @@ static void svga_draw_bitmaps(struct graphics_device *dev, struct bitmap **hndls
 		n--;
 		hndls++;
 	}
-	draw_b = dev->drv->draw_bitmap;
+	draw_b = svga_driver.draw_bitmap;
 	while(n&&x<=xsize){
 		draw_b(dev, *hndls, x, y);
 		x+=(*hndls)->x;
 		n--;
 		hndls++;
 	}
-		
 }
+#endif
 
 static void alloc_scroll_buffer(void)
 {
 	if (!scroll_buffer) {
-		if ((unsigned)xsize > (unsigned)MAXINT / bmpixelsize) overalloc();
-		scroll_buffer=mem_alloc(xsize*bmpixelsize);
+		if ((unsigned)xsize > (unsigned)MAXINT / fb_pixelsize) overalloc();
+		scroll_buffer=mem_alloc(xsize*fb_pixelsize);
 	}
 }
 
 static void setup_functions(void)
 {
+	svga_driver.flags &= ~GD_DONT_USE_SCROLL;
 
 	if (accel_avail&ACCELFLAG_SETMODE){
 		do_sync=1;
@@ -1711,13 +1587,13 @@ static void setup_functions(void)
 		}else{
 			svga_driver.draw_bitmap=draw_bitmap_paged;
 		}
-		
+
 		if (accel_avail&ACCELFLAG_FILLBOX) svga_driver.fill_area=fill_area_accel_box;
 		else if (accel_avail&ACCELFLAG_DRAWLINE) svga_driver.fill_area=fill_area_accel_lines;
 		else if (vga_linear) svga_driver.fill_area=fill_area_linear;
 		else if (mode_x) svga_driver.fill_area=fill_area_drawscansegment;
 		else svga_driver.fill_area=fill_area_paged;
-		
+
 		if (accel_avail&ACCELFLAG_DRAWLINE){
 			svga_driver.draw_hline=draw_hline_accel_line;
 			svga_driver.draw_vline=draw_vline_accel_line;
@@ -1828,15 +1704,18 @@ void dump_mode_info_into_file(vga_modeinfo* i)
 }
 #endif
 
-static void svgalib_key_in(void *p, struct event *ev, int size)
+static void svgalib_key_in(void *p, unsigned char *ev_, int size)
 {
-	if (size != sizeof(struct event) || ev->ev != EV_KBD) return;
+	struct links_event *ev = (struct links_event *)(void *)ev_;
+	if (size != sizeof(struct links_event)) return;
+	if (ev->ev == EV_ABORT) terminate_loop = 1;
+	if (ev->ev != EV_KBD) return;
 	if ((ev->y & KBD_ALT) && ev->x >= '0' && ev->x <= '9') {
 		switch_virtual_device((ev->x - '1' + 10) % 10);
 		return;
 	}
-	if (svga_driver.codepage!=utf8_table&&(ev->x)>=128&&(ev->x)<=255)
-		if ((ev->x=cp2u(ev->x,svga_driver.codepage)) == -1) return;
+	if (g_kbd_codepage(&svga_driver) != utf8_table && ev->x >= 128 && ev->x <= 255)
+		if ((ev->x = cp2u(ev->x, g_kbd_codepage(&svga_driver))) == -1) return;
 	if (current_virtual_device && current_virtual_device->keyboard_handler) current_virtual_device->keyboard_handler(current_virtual_device, ev->x, ev->y);
 }
 
@@ -1869,7 +1748,7 @@ static void mouse_event_handler(int button, int dx, int dy, int dz, int drx, int
 	int moved,old_mouse_x,old_mouse_y;
 	void (*mh)(struct graphics_device *, int, int, int);
 	struct graphics_device *cd=current_virtual_device;
-	
+
 	mh=cd?cd->mouse_handler:NULL;
 	old_mouse_x=mouse_x;
 	old_mouse_y=mouse_y;
@@ -1885,13 +1764,13 @@ static void mouse_event_handler(int button, int dx, int dy, int dz, int drx, int
 	redraw_mouse();
 
 	moved=(old_mouse_x!=mouse_x||old_mouse_y!=mouse_y);
-	
+
 	/* Test movement without buttons */
 	if (!(mouse_buttons & BUTTON_MASK) && moved) {
 		mouse_aggregate_flag=1;
 		mouse_aggregate_action=B_MOVE;
 	}
-			
+
 	/* Test presses */
 	if ((button&MOUSE_LEFTBUTTON)&&!(mouse_buttons&MOUSE_LEFTBUTTON)){
 		mouse_aggregate_flush();
@@ -1907,15 +1786,15 @@ static void mouse_event_handler(int button, int dx, int dy, int dz, int drx, int
 	}
 	if ((button&MOUSE_FOURTHBUTTON)&&!(mouse_buttons&MOUSE_FOURTHBUTTON)){
 		mouse_aggregate_flush();
-		if (mh) mh(cd,mouse_x, mouse_y,B_RIGHT|B_FOURTH);
+		if (mh) mh(cd,mouse_x, mouse_y,B_FOURTH|B_DOWN);
 	}
 	if ((button&MOUSE_FIFTHBUTTON)&&!(mouse_buttons&MOUSE_FIFTHBUTTON)){
 		mouse_aggregate_flush();
-		if (mh) mh(cd,mouse_x, mouse_y,B_RIGHT|B_FIFTH);
+		if (mh) mh(cd,mouse_x, mouse_y,B_FIFTH|B_DOWN);
 	}
 	if ((button&MOUSE_SIXTHBUTTON)&&!(mouse_buttons&MOUSE_SIXTHBUTTON)){
 		mouse_aggregate_flush();
-		/*if (mh) mh(cd,mouse_x, mouse_y,B_RIGHT|B_SIXTH);*/
+		/*if (mh) mh(cd,mouse_x, mouse_y,B_SIXTH|B_DOWN);*/
 		switch_virtual_device(VD_NEXT);
 	}
 
@@ -1944,7 +1823,7 @@ static void mouse_event_handler(int button, int dx, int dy, int dz, int drx, int
 		mouse_aggregate_flush();
 		/*if (mh) mh(cd,mouse_x, mouse_y,B_SIXTH|B_UP);*/
 	}
-	
+
 	if (drx < 0 && mh) mh(cd, mouse_x, mouse_y, B_MOVE | B_WHEELUP);
 	if (drx > 0 && mh) mh(cd, mouse_x, mouse_y, B_MOVE | B_WHEELDOWN);
 
@@ -1976,7 +1855,7 @@ static void place_mouse_background(void)
 
 	bmp.x=arrow_width;
 	bmp.y=arrow_height;
-	bmp.skip=arrow_width*bmpixelsize;
+	bmp.skip=arrow_width*fb_pixelsize;
 	bmp.data=background_buffer;
 
 	{
@@ -2008,12 +1887,12 @@ static void get_mouse_background(unsigned char *buffer_ptr)
 {
 	int width,height,skip,x,y;
 
-	skip=arrow_width*bmpixelsize;
+	skip=arrow_width*fb_pixelsize;
 
 	x=mouse_x;
 	y=mouse_y;
 
-	width=bmpixelsize*(arrow_width+x>xsize?xsize-x:arrow_width);
+	width=fb_pixelsize*(arrow_width+x>xsize?xsize-x:arrow_width);
 	height=arrow_height+y>ysize?ysize-y:arrow_height;
 
 	SYNC
@@ -2031,7 +1910,7 @@ static void render_mouse_arrow(void)
 {
 	int x,y, reg0, reg1;
 	unsigned char *mouse_ptr=mouse_buffer;
-	int *arrow_ptr=arrow;
+	const unsigned *arrow_ptr=arrow;
 
 	for (y=arrow_height;y;y--){
 		reg0=*arrow_ptr;
@@ -2042,10 +1921,10 @@ static void render_mouse_arrow(void)
 			int mask=1<<(--x);
 
 			if (reg0&mask)
-				memcpy (mouse_ptr, &mouse_black, bmpixelsize);
+				memcpy (mouse_ptr, &mouse_black, fb_pixelsize);
 			else if (reg1&mask)
-				memcpy (mouse_ptr, &mouse_white, bmpixelsize);
-			mouse_ptr+=bmpixelsize;
+				memcpy (mouse_ptr, &mouse_white, fb_pixelsize);
+			mouse_ptr+=fb_pixelsize;
 		}
 	}
 }
@@ -2056,8 +1935,8 @@ static void place_mouse(void)
 
 	bmp.x=arrow_width;
 	bmp.y=arrow_height;
-	bmp.skip=arrow_width*bmpixelsize;
-	bmp.data=mouse_buffer;	
+	bmp.skip=arrow_width*fb_pixelsize;
+	bmp.data=mouse_buffer;
 	{
 		struct graphics_device * current_graphics_device_backup;
 
@@ -2081,7 +1960,7 @@ static void show_mouse(void)
 	get_mouse_background(background_buffer);
 	background_x=mouse_x;
 	background_y=mouse_y;
-	memcpy(mouse_buffer,background_buffer,bmpixelsize*arrow_area);
+	memcpy(mouse_buffer,background_buffer,fb_pixelsize*arrow_area);
 	render_mouse_arrow();
 	place_mouse();
 }
@@ -2094,7 +1973,7 @@ static void put_and_clip_background_buffer_over_mouse_buffer(void)
 	int left=background_x-mouse_x;
 	int top=background_y-mouse_y;
 	int right,bottom;
-	int bmpixelsizeL=bmpixelsize;
+	int bmpixelsizeL=fb_pixelsize;
 	int number_of_bytes;
 	int byte_skip;
 
@@ -2134,7 +2013,7 @@ static inline void place_mouse_composite(void)
 	int mouse_bottom=mouse_top+arrow_height;
 	int background_right=background_left+arrow_width;
 	int background_bottom=background_top+arrow_height;
-	int skip=arrow_width*bmpixelsize;
+	int skip=arrow_width*fb_pixelsize;
 	int background_length,mouse_length;
 	unsigned char *mouse_ptr=mouse_buffer,*background_ptr=background_buffer;
 	int yend;
@@ -2148,7 +2027,7 @@ static inline void place_mouse_composite(void)
 	if (vga_colors>=256)
 		vga_waitretrace();
 	*/
-	
+
 	if (mouse_bottom>ysize) mouse_bottom=ysize;
 	if (background_bottom>ysize) background_bottom=ysize;
 
@@ -2164,16 +2043,16 @@ static inline void place_mouse_composite(void)
 			:arrow_width;
 		for (;background_top<mouse_top;background_top++){
 			mouse_drawscansegment(background_ptr,background_left
-				,background_top,background_length*bmpixelsize);
+				,background_top,background_length*fb_pixelsize);
 			background_ptr+=skip;
 		}
-			
+
 	}else if (background_top>mouse_top){
 		/* Draw the mouse */
 		mouse_length=mouse_right>xsize
 			?xsize-mouse_left:arrow_width;
 		for (;mouse_top<background_top;mouse_top++){
-			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,mouse_length*bmpixelsize);
+			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,mouse_length*fb_pixelsize);
 			mouse_ptr+=skip;
 		}
 	}
@@ -2185,23 +2064,23 @@ static inline void place_mouse_composite(void)
 		mouse_length=mouse_right>xsize?xsize-mouse_left:arrow_width;
 		for (;mouse_top<yend;mouse_top++){
 			mouse_drawscansegment(background_ptr,background_left,mouse_top
-				,(mouse_left-background_left)*bmpixelsize);
-			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,mouse_length*bmpixelsize);
+				,(mouse_left-background_left)*fb_pixelsize);
+			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,mouse_length*fb_pixelsize);
 			mouse_ptr+=skip;
 			background_ptr+=skip;
 		}
-			
+
 	}else{
 		int l1, l2, l3;
-		
+
 		/* Draw mouse, background */
 		mouse_length=mouse_right>xsize?xsize-mouse_left:arrow_width;
 		background_length=background_right-mouse_right;
 		if (background_length+mouse_right>xsize)
 			background_length=xsize-mouse_right;
-		l1=mouse_length*bmpixelsize;
-		l2=(mouse_right-background_left)*bmpixelsize;
-		l3=background_length*bmpixelsize;
+		l1=mouse_length*fb_pixelsize;
+		l2=(mouse_right-background_left)*fb_pixelsize;
+		l3=background_length*fb_pixelsize;
 		for (;mouse_top<yend;mouse_top++){
 			mouse_drawscansegment(mouse_ptr,mouse_left,mouse_top,l1);
 			if (background_length>0)
@@ -2220,7 +2099,7 @@ static inline void place_mouse_composite(void)
 			:arrow_width;
 		for (;background_bottom<mouse_bottom;background_bottom++){
 			mouse_drawscansegment(mouse_ptr,mouse_left,background_bottom
-				,mouse_length*bmpixelsize);
+				,mouse_length*fb_pixelsize);
 			mouse_ptr+=skip;
 		}
 	}else{
@@ -2229,7 +2108,7 @@ static inline void place_mouse_composite(void)
 			:arrow_width;
 		for (;mouse_bottom<background_bottom;mouse_bottom++){
 			mouse_drawscansegment(background_ptr,background_left,mouse_bottom
-				,background_length*bmpixelsize);
+				,background_length*fb_pixelsize);
 			background_ptr+=skip;
 		}
 	}
@@ -2244,18 +2123,18 @@ static inline void redraw_mouse_sophisticated(void)
 
 	get_mouse_background(mouse_buffer);
 	put_and_clip_background_buffer_over_mouse_buffer();
-	memcpy(new_background_buffer,mouse_buffer,bmpixelsize*arrow_area);
+	memcpy(new_background_buffer,mouse_buffer,fb_pixelsize*arrow_area);
 	new_background_x=mouse_x;
 	new_background_y=mouse_y;
 	render_mouse_arrow();
 	place_mouse_composite();
-	memcpy(background_buffer,new_background_buffer,bmpixelsize*arrow_area);
+	memcpy(background_buffer,new_background_buffer,fb_pixelsize*arrow_area);
 	background_x=new_background_x;
 	background_y=new_background_y;
 }
 
-static void redraw_mouse(void){
-	
+static void redraw_mouse(void)
+{
 	if (flags) return; /* We are not drawing */
 	if (mouse_x!=background_x||mouse_y!=background_y){
 		if (RECTANGLES_INTERSECT(
@@ -2268,12 +2147,12 @@ static void redraw_mouse(void){
 			/* Do a normal hide/show */
 			get_mouse_background(mouse_buffer);
 			memcpy(new_background_buffer,
-				mouse_buffer,arrow_area*bmpixelsize);
+				mouse_buffer,arrow_area*fb_pixelsize);
 			render_mouse_arrow();
 			hide_mouse();
 			place_mouse();
 			memcpy(background_buffer,new_background_buffer
-				,arrow_area*bmpixelsize);
+				,arrow_area*fb_pixelsize);
 			background_x=mouse_x;
 			background_y=mouse_y;
 		}
@@ -2312,18 +2191,16 @@ static void setup_mode(int mode)
 	}else palette_depth=6;
 	i=vga_getmodeinfo(mode);
 	vga_bytes=i->bytesperpixel;
-	bmpixelsize=vga_bytes?vga_bytes:1;
+	fb_pixelsize=vga_bytes?vga_bytes:1;
 	vga_misordered=!!(i->flags&RGB_MISORDERED);
 	mode_x=!!(i->flags&IS_MODEX);
 	vga_linear=!!(i->flags&IS_LINEAR);
 	/*
-	if (!vga_linear && i->flags&CAPABLE_LINEAR && 0<=vga_setlinearaddressing()) vga_linear=1; 
+	if (!vga_linear && i->flags&CAPABLE_LINEAR && 0<=vga_setlinearaddressing()) vga_linear=1;
 	*/
 	my_graph_mem=vga_getgraphmem();
 	svga_driver.x = xsize=i->width;
 	svga_driver.y = ysize=i->height;
-	aspect_native=(196608*xsize+(ysize<<1))/(ysize<<2);
-	aspect=aspect_native*bfu_aspect+0.5;
 	vga_colors=i->colors;
 	if (xsize==320&&ysize==200&&vga_colors==256) vga_linear=1; /* The mode
 		does not need to page :-) */
@@ -2356,7 +2233,7 @@ static void setup_mode(int mode)
 		break;
 	}
 	svga_driver.depth|=sig<<3;
-	svga_driver.depth|=bmpixelsize;
+	svga_driver.depth|=fb_pixelsize;
 
 	/* setup_functions uses depth. */
 	setup_functions();
@@ -2364,11 +2241,10 @@ static void setup_mode(int mode)
 }
 
 #ifndef __SPAD__
-static void vtswitch_handler(void * nothing)
+static void vtswitch_handler(void *nothing)
 {
 	int oktowrite;
 
-	nothing=nothing;
 	vga_unlockvc();
 	vga_lockvc();
 	oktowrite=vga_oktowrite();
@@ -2410,7 +2286,7 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 	if (!param || !*param) goto not_found;
 	svga_driver_param=stracpy(param);
 	for (j=0;(size_t)j<sizeof(modes)/sizeof(*modes);j++)
-		if (!strcasecmp(modes[j].name,param)) goto found;
+		if (!strcasecmp(cast_const_char modes[j].name,cast_const_char param)) goto found;
 	j = 1;
 	not_found:
 	{
@@ -2418,24 +2294,23 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 		int l = 0;
 		int f = 0;
 		if (j) {
-			add_to_str(&m, &l, "Video mode ");
+			add_to_str(&m, &l, cast_uchar "Video mode ");
 			add_to_str(&m, &l, param);
 			add_to_str(&m, &l,
-				j == 1 ? " not supported by svgalib" :
-				j == 2 ? " not supported by your video card" :
-				" could not be set");
-			add_to_str(&m, &l, ".\n");
-		} else add_to_str(&m, &l, "There is no default video mode.\n");
+				j == 1 ? cast_uchar " not supported by svgalib" :
+				j == 2 ? cast_uchar " not supported by your video card" :
+				cast_uchar " could not be set");
+			add_to_str(&m, &l, cast_uchar ".\n");
+		} else add_to_str(&m, &l, cast_uchar "There is no default video mode.\n");
 		for (j=0;(size_t)j<sizeof(modes)/sizeof(*modes);j++) if (vga_hasmode(modes[j].number)) {
-			if (f) add_to_str(&m, &l, ", ");
-			else f = 1, add_to_str(&m, &l, "The following modes are supported:\n");
-			add_to_str(&m, &l, modes[j].name);
+			if (f) add_to_str(&m, &l, cast_uchar ", ");
+			else f = 1, add_to_str(&m, &l, cast_uchar "The following modes are supported:\n");
+			add_to_str(&m, &l, cast_uchar modes[j].name);
 		}
-		if (f) add_to_str(&m, &l, "\nUse -mode switch to set video mode.\n");
-		else add_to_str(&m, &l, "There are no supported video modes. Links can't run on svgalib.\n");
+		if (f) add_to_str(&m, &l, cast_uchar "\nUse -mode switch to set video mode.\n");
+		else add_to_str(&m, &l, cast_uchar "There are no supported video modes. Links can't run on svgalib.\n");
 		if(svga_driver_param)mem_free(svga_driver_param),svga_driver_param=NULL;
 		return m;
-		
 	}
 	found:
 	if (!vga_hasmode(modes[j].number)) {
@@ -2445,7 +2320,7 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 	if (init_virtual_devices(&svga_driver, NUMBER_OF_DEVICES))
 	{
 		if(svga_driver_param)mem_free(svga_driver_param),svga_driver_param=NULL;
-		return stracpy("Allocation of virtual devices failed.\n");
+		return stracpy(cast_uchar "Allocation of virtual devices failed.\n");
 	}
 	if ((vga_getmousetype()&MOUSE_TYPE_MASK)==MOUSE_NONE)
 		{
@@ -2460,7 +2335,10 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 	svgalib_timer_id=install_timer(100,vtswitch_handler,NULL);
 	if (vga_runinbackground_version()>=1) vga_runinbackground(1);
 #endif
+	vga_setmode_retry:
 	if (vga_setmode(modes[j].number) < 0) {
+		if (out_of_memory(0, NULL, 0))
+			goto vga_setmode_retry;
 #ifndef __SPAD__
 		kill_timer(svgalib_timer_id);
 #endif
@@ -2471,13 +2349,13 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 	}
 	vga_mode=modes[j].number;
 	setup_mode(modes[j].number);
-	handle_svgalib_keyboard((void (*)(void *, unsigned char *, int))svgalib_key_in);
+	svgalib_kbd = handle_svgalib_keyboard(svgalib_key_in);
 
 	if (mouse_works){
-		if ((unsigned)arrow_area > (unsigned)MAXINT / bmpixelsize) overalloc();
-		mouse_buffer=mem_alloc(bmpixelsize*arrow_area);
-		background_buffer=mem_alloc(bmpixelsize*arrow_area);
-		new_background_buffer=mem_alloc(bmpixelsize*arrow_area);
+		if ((unsigned)arrow_area > (unsigned)MAXINT / fb_pixelsize) overalloc();
+		mouse_buffer=mem_alloc(fb_pixelsize*arrow_area);
+		background_buffer=mem_alloc(fb_pixelsize*arrow_area);
+		new_background_buffer=mem_alloc(fb_pixelsize*arrow_area);
 		mouse_black=svga_driver.get_color(0);
 		mouse_white=svga_driver.get_color(0xffffff);
 		mouse_graphics_device=svga_driver.init_device();
@@ -2486,14 +2364,15 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 		background_x=mouse_x=xsize>>1;
 		background_y=mouse_y=ysize>>1;
 		show_mouse();
-		mouse_seteventhandler(mouse_event_handler);
+		mouse_seteventhandler((void *)mouse_event_handler);
 	}else{
 		global_mouse_hidden=1;
 		/* To ensure hide_mouse and show_mouse will do nothing */
 	}
-	signal(SIGPIPE, SIG_IGN);
-	signal(SIGTSTP, SIG_IGN);
-	install_signal_handler(SIGINT, (void (*)(void *))svga_ctrl_c, ditrm, 0);
+	ignore_signals();
+	errno = 0;
+	while (signal(SIGTSTP, SIG_IGN) == SIG_ERR && errno == EINTR) errno = 0;
+	install_signal_handler(SIGINT, (void (*)(void *))svga_ctrl_c, svgalib_kbd, 0);
 	return NULL;
 }
 
@@ -2505,13 +2384,13 @@ static unsigned char *svga_init_driver(unsigned char *param, unsigned char *disp
 static int svga_get_filled_bitmap(struct bitmap *dest, long color)
 {
 	int n;
-	
+
 	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y) overalloc();
-	if ((unsigned)dest->x * (unsigned)dest->y > MAXINT / bmpixelsize) overalloc();
-	n=dest->x*dest->y*bmpixelsize;
+	if ((unsigned)dest->x * (unsigned)dest->y > MAXINT / fb_pixelsize) overalloc();
+	n=dest->x*dest->y*fb_pixelsize;
 	dest->data=mem_alloc(n);
-	pixel_set(dest->data,n,do_not_optimize_here(&color));
-	dest->skip=dest->x*bmpixelsize;
+	pixel_set(dest->data,n,&color);
+	dest->skip=dest->x*fb_pixelsize;
 	dest->flags=0;
 	return 0;
 }
@@ -2524,9 +2403,9 @@ static int svga_get_filled_bitmap(struct bitmap *dest, long color)
 static int svga_get_empty_bitmap(struct bitmap *dest)
 {
 	if (dest->x && (unsigned)dest->x * (unsigned)dest->y / (unsigned)dest->x != (unsigned)dest->y) overalloc();
-	if ((unsigned)dest->x * (unsigned)dest->y > (unsigned)MAXINT / bmpixelsize) overalloc();
-	dest->data=mem_alloc(dest->x*dest->y*bmpixelsize);
-	dest->skip=dest->x*bmpixelsize;
+	if ((unsigned)dest->x * (unsigned)dest->y > (unsigned)MAXINT / fb_pixelsize) overalloc();
+	dest->data=mem_alloc(dest->x*dest->y*fb_pixelsize);
+	dest->skip=dest->x*fb_pixelsize;
 	dest->flags=0;
 	return 0;
 }
@@ -2541,16 +2420,17 @@ static int vga_block(struct graphics_device *dev)
 			backup_virtual_device=current_virtual_device;
 			current_virtual_device=NULL;
 		}
-		svgalib_block_itrm(ditrm);
+		svgalib_block_itrm(svgalib_kbd);
 		if (mouse_works){
 			hide_mouse();
 			/* mouse_close(); This is not necessary as it is
 				handled by vga_setmode(TEXT). */
 		}
+		vga_setmode_retry:
 		if (vga_setmode(TEXT) < 0) {
-			error("ERROR: vga_setmode failed");
-			fatal_tty_exit();
-			exit(RET_FATAL);
+			if (out_of_memory(0, NULL, 0))
+				goto vga_setmode_retry;
+			fatal_exit("ERROR: vga_setmode failed");
 		}
 	}
 	flags|=2;
@@ -2568,17 +2448,18 @@ static int vga_unblock(struct graphics_device *dev)
 	flags&=~2;
 	if (!flags) current_virtual_device=backup_virtual_device;
 	vga_setmousesupport(1);
+	vga_setmode_retry:
 	if (vga_setmode(vga_mode) < 0) {
-		error("ERROR: vga_setmode failed");
-		fatal_tty_exit();
-		exit(RET_FATAL);
+		if (out_of_memory(0, NULL, 0))
+			goto vga_setmode_retry;
+		fatal_exit("ERROR: vga_setmode failed");
 	}
 	setup_mode(vga_mode);
 	if (mouse_works){
 		show_mouse();
-		mouse_seteventhandler(mouse_event_handler);
+		mouse_seteventhandler((void *)mouse_event_handler);
 	}
-	svgalib_unblock_itrm(ditrm);
+	svgalib_unblock_itrm(svgalib_kbd);
 	if (current_virtual_device) current_virtual_device->redraw_handler(current_virtual_device
 			,&current_virtual_device->size);
 	return 0;
@@ -2586,7 +2467,7 @@ static int vga_unblock(struct graphics_device *dev)
 
 static void *svga_prepare_strip(struct bitmap *bmp, int top, int lines)
 {
-	return ((char *)bmp->data)+bmp->skip*top;
+	return ((unsigned char *)bmp->data)+bmp->skip*top;
 }
 
 
@@ -2595,11 +2476,7 @@ static void svga_commit_strip(struct bitmap *bmp, int top, int lines)
 	return;
 }
 
-/* This is a nasty hack */
-#undef select
-
-int vga_select(int  n,  fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
-			      struct timeval *timeout)
+int vga_select(int n, fd_set *readfds, fd_set *writefds, fd_set *exceptfds, struct timeval *timeout)
 {
 	int retval,i;
 
@@ -2641,12 +2518,17 @@ int vga_select(int  n,  fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
 }
 
 struct graphics_driver svga_driver={
-	"svgalib",
+	cast_uchar "svgalib",
 	svga_init_driver,
 	init_virtual_device,
 	shutdown_virtual_device,
 	svga_shutdown_driver,
+	NULL,
+	NULL,
 	svga_get_driver_param,
+	NULL,
+	NULL,
+	NULL,
 	svga_get_empty_bitmap,
 	/*svga_get_filled_bitmap,*/
 	svga_register_bitmap,
@@ -2654,21 +2536,23 @@ struct graphics_driver svga_driver={
 	svga_commit_strip,
 	svga_unregister_bitmap,
 	NULL, /* svga_draw_bitmap */
-	svga_draw_bitmaps,
+	/*svga_draw_bitmaps,*/
 	NULL, /* get_color */
 	NULL, /* fill_area */
 	NULL, /* draw_hline */
 	NULL, /* draw_vline */
 	NULL, /* hscroll */
 	NULL, /* vscroll */
-	svga_set_clip_area,
+	generic_set_clip_area,
 	vga_block, /* block */
 	vga_unblock, /* unblock */
 	NULL, /* set_title */
 	NULL, /* exec */
+	NULL, /* set_clipboard_text */
+	NULL, /* get_clipboard_text */
 	0,				/* depth */
 	0, 0,				/* size */
-	0,				/* flags */
+	GD_NO_LIBEVENT,			/* flags */
 	0,				/* codepage */
 	NULL,				/* shell */
 };

@@ -5,8 +5,6 @@
 
 #include "links.h"
 
-#define format format_
-
 struct f_data *init_formatted(struct document_options *opt)
 {
 	struct f_data *scr;
@@ -15,8 +13,10 @@ struct f_data *init_formatted(struct document_options *opt)
 	scr->data = DUMMY;
 	scr->nlinks = 0;
 	scr->links = DUMMY;
+#ifdef JS
 	scr->nlink_events = 0;
 	scr->link_events = DUMMY;
+#endif
 	init_list(scr->forms);
 	init_list(scr->tags);
 	init_list(scr->nodes);
@@ -69,19 +69,19 @@ void free_frameset_desc(struct frameset_desc *fd)
 struct frameset_desc *copy_frameset_desc(struct frameset_desc *fd)
 {
 	int i;
-	struct frameset_desc *new;
+	struct frameset_desc *neww;
 	if ((unsigned)fd->n > MAXINT / sizeof(struct frame_desc)) overalloc();
-	new = mem_alloc(sizeof(struct frameset_desc) + fd->n * sizeof(struct frame_desc));
-	memcpy(new, fd, sizeof(struct frameset_desc) + fd->n * sizeof(struct frame_desc));
+	neww = mem_alloc(sizeof(struct frameset_desc) + fd->n * sizeof(struct frame_desc));
+	memcpy(neww, fd, sizeof(struct frameset_desc) + fd->n * sizeof(struct frame_desc));
 #ifdef JS
-	if (new->onload_code) new->onload_code = stracpy(new->onload_code);
+	if (neww->onload_code) neww->onload_code = stracpy(neww->onload_code);
 #endif
-	for (i = 0; i < new->n; i++) {
-		if (new->f[i].subframe) new->f[i].subframe = copy_frameset_desc(new->f[i].subframe);
-		if (new->f[i].name) new->f[i].name = stracpy(new->f[i].name);
-		if (new->f[i].url) new->f[i].url = stracpy(new->f[i].url);
+	for (i = 0; i < neww->n; i++) {
+		if (neww->f[i].subframe) neww->f[i].subframe = copy_frameset_desc(neww->f[i].subframe);
+		if (neww->f[i].name) neww->f[i].name = stracpy(neww->f[i].name);
+		if (neww->f[i].url) neww->f[i].url = stracpy(neww->f[i].url);
 	}
-	return new;
+	return neww;
 }
 
 void free_additional_files(struct additional_files **a)
@@ -110,7 +110,7 @@ static void clear_formatted(struct f_data *scr)
 	release_object(&scr->rq);
 	free_additional_files(&scr->af);
 	if (scr->title) mem_free(scr->title);
-	if (/*!scr->frame_desc_link &&*/ scr->frame_desc) {
+	if (scr->frame_desc) {
 		free_frameset_desc(scr->frame_desc);
 	}
 	for (n = 0; n < scr->nlinks; n++) {
@@ -123,10 +123,12 @@ static void clear_formatted(struct f_data *scr)
 		free_js_event_spec(l->js_event);
 	}
 	mem_free(scr->links);
+#ifdef JS
 	for (n = 0; n < scr->nlink_events; n++) {
 		free_js_event_spec(scr->link_events[n]);
 	}
 	mem_free(scr->link_events);
+#endif
 	if (!F) for (y = 0; y < scr->y; y++) mem_free(scr->data[y].d);
 	mem_free(scr->data);
 	if (scr->lines1) mem_free(scr->lines1);
@@ -138,7 +140,14 @@ static void clear_formatted(struct f_data *scr)
 	free_list(scr->forms);
 	free_list(scr->tags);
 	free_list(scr->nodes);
-	if (scr->search) mem_free(scr->search);
+	if (scr->search_chr) {
+		mem_free(scr->search_chr);
+		mem_freed_large(scr->nsearch_chr * sizeof(char_t));
+	}
+	if (scr->search_pos) {
+		mem_free(scr->search_pos);
+		mem_freed_large(scr->nsearch_pos * sizeof(struct search));
+	}
 	if (scr->slines1) mem_free(scr->slines1);
 	if (scr->slines2) mem_free(scr->slines2);
 #ifdef G
@@ -149,9 +158,10 @@ static void clear_formatted(struct f_data *scr)
 	if (scr->search_lengths) mem_free(scr->search_lengths);
 #endif
 	if (scr->refresh) mem_free(scr->refresh);
-	jsint_destroy_document_description(scr);
+#ifdef JS
 	if (scr->script_href_base) mem_free(scr->script_href_base);
 	free_js_event_spec(scr->js_event);
+#endif
 }
 
 void destroy_formatted(struct f_data *scr)
@@ -161,7 +171,6 @@ void destroy_formatted(struct f_data *scr)
 		return;
 	}
 	clear_formatted(scr);
-	/*del_from_list(scr);*/
 	mem_free(scr);
 }
 
@@ -173,39 +182,7 @@ static inline int color_distance(struct rgb *c1, struct rgb *c2)
 		2 * (c1->b - c2->b) * (c1->b - c2->b);
 }
 
-struct rgb palette[] = {
-/*	{0x00, 0x00, 0x00, 0},
-	{0x80, 0x00, 0x00, 0},
-	{0x00, 0x80, 0x00, 0},
-	{0x80, 0x80, 0x00, 0},
-	{0x00, 0x00, 0x80, 0},
-	{0x80, 0x00, 0x80, 0},
-	{0x00, 0x80, 0x80, 0},
-	{0xC0, 0xC0, 0xC0, 0},
-	{0x80, 0x80, 0x80, 0},
-	{0xff, 0x00, 0x00, 0},
-	{0x00, 0xff, 0x00, 0},
-	{0xff, 0xff, 0x00, 0},
-	{0x00, 0x00, 0xff, 0},
-	{0xff, 0x00, 0xff, 0},
-	{0x00, 0xff, 0xff, 0},
-	{0xff, 0xff, 0xff, 0},*/
-	/*{0x00, 0x00, 0x00, 0},
-	{0xaa, 0x00, 0x00, 0},
-	{0x00, 0xaa, 0x00, 0},
-	{0xaa, 0x55, 0x00, 0},
-	{0x00, 0x00, 0xaa, 0},
-	{0xaa, 0x00, 0xaa, 0},
-	{0x00, 0xaa, 0xaa, 0},
-	{0xaa, 0xaa, 0xaa, 0},
-	{0x55, 0x55, 0x55, 0},
-	{0xff, 0x55, 0x55, 0},
-	{0x55, 0xff, 0x55, 0},
-	{0xff, 0xff, 0x55, 0},
-	{0x55, 0x55, 0xff, 0},
-	{0xff, 0x55, 0xff, 0},
-	{0x55, 0xff, 0xff, 0},
-	{0xff, 0xff, 0xff, 0},*/
+struct rgb palette_16_colors[16] = {
 	{0x00, 0x00, 0x00, 0},
 	{0x80, 0x00, 0x00, 0},
 	{0x00, 0x80, 0x00, 0},
@@ -222,22 +199,7 @@ struct rgb palette[] = {
 	{0xff, 0x55, 0xff, 0},
 	{0x55, 0xff, 0xff, 0},
 	{0xff, 0xff, 0xff, 0},
-	{-1, -1, -1, 0}
 };
-
-/*struct rgb rgbcache = {0, 0, 0};
-int rgbcache_c = 0;
-
-static inline int find_nearest_color(struct rgb *r, int l)
-{
-	int dist, dst, min, i;
-	if (r->r == rgbcache.r && r->g == rgbcache.g && r->b == rgbcache.b) return rgbcache_c;
-	dist = 0xffffff;
-	min = 0;
-	for (i = 0; i < l; i++) if ((dst = color_distance(r, &palette[i])) < dist)
-		dist = dst, min = i;
-	return min;
-}*/
 
 struct rgb_cache_entry {
 	int color;
@@ -249,19 +211,21 @@ struct rgb_cache_entry {
 
 #define HASH_RGB(r, l) ((((r)->r << 3) + ((r)->g << 2) + (r)->b + (l)) & (RGB_HASH_SIZE - 1))
 
-static inline int find_nearest_color(struct rgb *r, int l)
+int find_nearest_color(struct rgb *r, int l)
 {
 	int dist, dst, min, i;
 	static struct rgb_cache_entry rgb_cache[RGB_HASH_SIZE];
 	static int cache_init = 0;
 	int h;
+	if ((size_t)l > sizeof(palette_16_colors) / sizeof(*palette_16_colors))
+		internal("invalid length %d", l);
 	if (!cache_init) goto initialize;
 	back:
 	h = HASH_RGB(r, l);
 	if (rgb_cache[h].color != -1 && rgb_cache[h].l == l && rgb_cache[h].rgb.r == r->r && rgb_cache[h].rgb.g == r->g && rgb_cache[h].rgb.b == r->b) return rgb_cache[h].color;
 	dist = 0xffffff;
 	min = 0;
-	for (i = 0; i < l; i++) if ((dst = color_distance(r, &palette[i])) < dist)
+	for (i = 0; i < l; i++) if ((dst = color_distance(r, &palette_16_colors[i])) < dist)
 		dist = dst, min = i;
 	rgb_cache[h].color = min;
 	rgb_cache[h].l = l;
@@ -276,7 +240,7 @@ static inline int find_nearest_color(struct rgb *r, int l)
 	goto back;
 }
 
-static inline int fg_color(int fg, int bg)
+int fg_color(int fg, int bg)
 {
 	int l = bg < fg ? bg : fg;
 	int h = bg < fg ? fg : bg;
@@ -288,55 +252,63 @@ static inline int fg_color(int fg, int bg)
 	return fg;
 }
 
-#define XALIGN(x) (((x)+0x7f)&~0x7f)
-
-int nowrap = 0;
+static int nowrap = 0;
 
 static void xpand_lines(struct part *p, int y)
 {
-	/*if (y >= p->y) p->y = y + 1;*/
 	if (!p->data) return;
-	if (XALIGN((unsigned)y + (unsigned)p->yp) > MAXINT) overalloc();
-	y += p->yp;
-	if (y >= p->data->y) {
+	if (y < 0) return;
+	y = safe_add(y, safe_add(p->yp, 1));
+	if (y > p->data->y) {
 		int i;
-		if (XALIGN(y + 1) > XALIGN(p->data->y)) {
-			if (XALIGN((unsigned)y + 1) > MAXINT / sizeof(struct line)) overalloc();
-			p->data->data = mem_realloc(p->data->data, XALIGN(y+1)*sizeof(struct line));
+		if ((y ^ p->data->y) > p->data->y) {
+			unsigned s;
+			for (s = 1; s < (unsigned)y; s = s * 2 + 1) {
+				if (s >= MAXINT) overalloc();
+			}
+			p->data->data = mem_realloc(p->data->data, s * sizeof(struct line));
 		}
-		for (i = p->data->y; i <= y; i++) {
+		/*
+#define YALIGN(y) (((y)+0x3ff)&~0x3ff)
+		if (YALIGN(y + 1) > YALIGN(p->data->y)) {
+			if (YALIGN((unsigned)y + 1) > MAXINT / sizeof(struct line)) overalloc();
+			p->data->data = mem_realloc(p->data->data, YALIGN(y+1)*sizeof(struct line));
+		}*/
+		for (i = p->data->y; i < y; i++) {
 			p->data->data[i].l = 0;
-			p->data->data[i].c = p->bgcolor;
+			p->data->data[i].allocated = 0;
 			p->data->data[i].d = DUMMY;
 		}
-		p->data->y = i;
+		p->data->y = y;
 	}
 }
 
 static void xpand_line(struct part *p, int y, int x)
 {
+	struct line *ln;
 	if (!p->data) return;
-	if (XALIGN((unsigned)x + (unsigned)p->xp) > MAXINT) overalloc();
-	x += p->xp;
-	y += p->yp;
+	x = safe_add(x, p->xp);
+	y = safe_add(y, p->yp);
 #ifdef DEBUG
 	if (y >= p->data->y) {
 		internal("line does not exist");
 		return;
 	}
 #endif
-	if (x >= p->data->data[y].l) {
+	ln = &p->data->data[y];
+	if (x >= ln->l) {
 		int i;
-		if (XALIGN(x+1) > XALIGN(p->data->data[y].l)) {
-			if (XALIGN((unsigned)x + 1) > MAXINT / sizeof(chr)) overalloc();
-			p->data->data[y].d = mem_realloc(p->data->data[y].d, XALIGN(x+1)*sizeof(chr));
+		if (x >= ln->allocated) {
+			if (x >= 0x4000) ln->allocated = safe_add(x, x);
+			else ln->allocated = safe_add(x, 0x10) & ~0xf;
+			if ((unsigned)ln->allocated > MAXINT / sizeof(chr)) overalloc();
+			ln->d = mem_realloc(ln->d, ln->allocated*sizeof(chr));
 		}
-		for (i = p->data->data[y].l; i <= x; i++) {
-			p->data->data[y].d[i].at = p->data->data[y].c << 3;
-			p->data->data[y].d[i].ch = ' ';
+		for (i = ln->l; i <= x; i++) {
+			ln->d[i].at = p->attribute;
+			ln->d[i].ch = ' ';
 		}
-		p->data->data[y].c = p->bgcolor;
-		p->data->data[y].l = i;
+		ln->l = i;
 	}
 }
 
@@ -355,13 +327,13 @@ static inline void xpand_spaces(struct part *p, int l)
 	if ((unsigned)l >= (unsigned)p->spl) r_xpand_spaces(p, l);
 }
 
-#define POS(x, y) (p->data->data[p->yp + (y)].d[p->xp + (x)])
-#define LEN(y) (p->data->data[p->yp + (y)].l - p->xp < 0 ? 0 : p->data->data[p->yp + (y)].l - p->xp)
-#define SLEN(y, x) p->data->data[p->yp + (y)].l = p->xp + x;
-#define X(x) (p->xp + (x))
-#define Y(y) (p->yp + (y))
+#define POS(x, y) (p->data->data[safe_add(p->yp, (y))].d[safe_add(p->xp, (x))])
+#define LEN(y) (p->data->data[safe_add(p->yp, (y))].l - p->xp < 0 ? 0 : p->data->data[p->yp + (y)].l - p->xp)
+#define SLEN(y, x) p->data->data[safe_add(p->yp, (y))].l = safe_add(p->xp, x)
+#define X(x) safe_add(p->xp, (x))
+#define Y(y) safe_add(p->yp, (y))
 
-static inline void set_hchar(struct part *p, int x, int y, unsigned ch, unsigned at)
+static inline void set_hchar(struct part *p, int x, int y, unsigned ch, unsigned char at)
 {
 	chr *cc;
 	xpand_lines(p, y);
@@ -371,11 +343,11 @@ static inline void set_hchar(struct part *p, int x, int y, unsigned ch, unsigned
 	cc->at = at;
 }
 
-static inline void set_hchars(struct part *p, int x, int y, int xl, unsigned ch, unsigned at)
+static inline void set_hchars(struct part *p, int x, int y, int xl, unsigned ch, unsigned char at)
 {
 	chr *cc;
 	xpand_lines(p, y);
-	xpand_line(p, y, x+xl-1);
+	xpand_line(p, y, safe_add(x,xl)-1);
 	cc = &POS(x, y);
 	for (; xl; xl--) {
 		cc->ch = ch;
@@ -384,12 +356,12 @@ static inline void set_hchars(struct part *p, int x, int y, int xl, unsigned ch,
 	}
 }
 
-void xset_hchar(struct part *p, int x, int y, unsigned ch, unsigned at)
+void xset_hchar(struct part *p, int x, int y, unsigned ch, unsigned char at)
 {
 	set_hchar(p, x, y, ch, at);
 }
 
-void xset_hchars(struct part *p, int x, int y, int xl, unsigned ch, unsigned at)
+void xset_hchars(struct part *p, int x, int y, int xl, unsigned ch, unsigned char at)
 {
 	set_hchars(p, x, y, xl, ch, at);
 }
@@ -404,16 +376,18 @@ void xxpand_line(struct part *p, int y, int x)
 	xpand_line(p, y, x);
 }
 
-static inline void set_hline(struct part *p, int x, int y, int xl, unsigned char *d, unsigned at)
+static inline void set_hline(struct part *p, int x, int y, int xl, unsigned char *d, unsigned char at)
 {
 	chr *cc;
+	int xp;
 	xpand_lines(p, y);
-	xpand_line(p, y, x+xl-1);
-	xpand_spaces(p, x+xl-1);
+	xpand_line(p, y, safe_add(x,xl)-1);
+	xp = par_format.align != AL_NO;
+	if (xp) xpand_spaces(p, safe_add(x,xl)-1);
 	cc = NULL;
 	if (p->data) cc = &POS(x, y);
 	for (; xl; xl--, x++, d++) {
-		p->spaces[x] = *d == ' ';
+		if (xp) p->spaces[x] = *d == ' ';
 		if (p->data) {
 			cc->ch = *d;
 			cc->at = at;
@@ -422,16 +396,18 @@ static inline void set_hline(struct part *p, int x, int y, int xl, unsigned char
 	}
 }
 
-static inline void set_hline_uni(struct part *p, int x, int y, int xl, char_t *d, unsigned at)
+static inline void set_hline_uni(struct part *p, int x, int y, int xl, char_t *d, unsigned char at)
 {
 	chr *cc;
+	int xp;
 	xpand_lines(p, y);
-	xpand_line(p, y, x+xl-1);
-	xpand_spaces(p, x+xl-1);
+	xpand_line(p, y, safe_add(x,xl)-1);
+	xp = par_format.align != AL_NO;
+	if (xp) xpand_spaces(p, safe_add(x,xl)-1);
 	cc = NULL;
 	if (p->data) cc = &POS(x, y);
 	for (; xl; xl--, x++, d++) {
-		p->spaces[x] = *d == ' ';
+		if (xp) p->spaces[x] = *d == ' ';
 		if (p->data) {
 			cc->ch = *d;
 			cc->at = at;
@@ -440,9 +416,9 @@ static inline void set_hline_uni(struct part *p, int x, int y, int xl, char_t *d
 	}
 }
 
-int last_link_to_move;
-struct tag *last_tag_to_move;
-struct tag *last_tag_for_newline;
+static int last_link_to_move;
+static struct tag *last_tag_to_move;
+static struct tag *last_tag_for_newline;
 
 static inline void move_links(struct part *p, int xf, int yf, int xt, int yt)
 {
@@ -455,32 +431,33 @@ static inline void move_links(struct part *p, int xf, int yf, int xt, int yt)
 		int i;
 		struct link *link = &p->data->links[n];
 			/*printf("ml: %d %d %d %d",link->pos[0].x,link->pos[0].y,X(xf),Y(yf));fflush(stdout);sleep(1);*/
-		/*for (i = 0; i < link->n; i++) fprintf(stderr, "%d.%d -> %d.%d: %d.%d : %d %d\n", X(xf), Y(yf), X(xt), yt != -1 ? Y(yt) : -1, n, i, link->pos[i].x, link->pos[i].y);*/
-		for (i = 0; i < link->n; i++) if (link->pos[i].y >= Y(yf)) {
+		for (i = link->first_point_to_move; i < link->n; i++) if (link->pos[i].y >= Y(yf)) {
 			w = 1;
 			if (link->pos[i].y == Y(yf) && link->pos[i].x >= X(xf)) {
-				if (yt >= 0) link->pos[i].y = Y(yt), link->pos[i].x += -xf + xt;
+				if (yt >= 0) {
+					link->pos[i].y = Y(yt);
+					if (xt > xf)
+						link->pos[i].x = safe_add(link->pos[i].x, -xf + xt);
+					else
+						link->pos[i].x = link->pos[i].x -xf + xt;
+				}
 				else memmove(&link->pos[i], &link->pos[i+1], (link->n-i-1) * sizeof(struct point)), link->n--, i--;
 			}
+		} else {
+			link->first_point_to_move = safe_add(i, 1);
 		}
-		/*if (!link->n) {
-			if (link->where) mem_free(link->where);
-			if (link->target) mem_free(link->target);
-			if (link->where_img) mem_free(link->where_img);
-			if (link->img_alt) mem_free(link->img_alt);
-			if (link->pos) mem_free(link->pos);
-			memmove(link, link + 1, (p->data->nlinks - n - 1) * sizeof(struct link));
-			p->data->nlinks --;
-			n--;
-		}*/
-		if (!w /*&& n >= 0*/) last_link_to_move = n;
+		if (!w) last_link_to_move = n;
 	}
 	w = 0;
 	if (yt >= 0) for (t = last_tag_to_move->next; (void *)t != &p->data->tags; t = t->next) {
 		if (t->y == Y(yf)) {
 			w = 1;
 			if (t->x >= X(xf)) {
-				t->y = Y(yt), t->x += -xf + xt;
+				t->y = Y(yt);
+				if (xt > xf)
+					t->x = safe_add(t->x, -xf + xt);
+				else
+					t->x += -xf + xt;
 			}
 		}
 		if (!w) last_tag_to_move = t;
@@ -491,7 +468,7 @@ static inline void copy_chars(struct part *p, int x, int y, int xl, chr *d)
 {
 	if (xl <= 0) return;
 	xpand_lines(p, y);
-	xpand_line(p, y, x+xl-1);
+	xpand_line(p, y, safe_add(x,xl)-1);
 	for (; xl; xl--, x++, d++) POS(x, y) = *d;
 }
 
@@ -510,7 +487,7 @@ static inline void shift_chars(struct part *p, int y, int s)
 	if ((unsigned)l > MAXINT / sizeof(chr)) overalloc();
 	a = mem_alloc(l * sizeof(chr));
 	memcpy(a, &POS(0, y), l * sizeof(chr));
-	set_hchars(p, 0, y, s, ' ', p->data->data[y].c << 3);
+	set_hchars(p, 0, y, s, ' ', p->attribute);
 	copy_chars(p, s, y, l, a);
 	mem_free(a);
 	move_links(p, 0, y, s, y);
@@ -524,53 +501,48 @@ static inline void del_chars(struct part *p, int x, int y)
 
 #define rm(x) ((x).width - (x).rightmargin > 0 ? (x).width - (x).rightmargin : 0)
 
-void line_break(struct part *);
+static void line_break(void *);
 
 static int split_line(struct part *p)
 {
 	int i;
-	/*if (!p->data) goto r;*/
-	/*printf("split: %d,%d   , %d,%d,%d\n",p->cx,p->cy,par_format.rightmargin,par_format.leftmargin,p->cx);*/
-	for (i = rm(par_format); i >= par_format.leftmargin; i--)
+	if (rm(par_format) >= p->z_spaces) {
+		for (i = rm(par_format); i >= par_format.leftmargin; i--)
+			if (i < p->spl && p->spaces[i]) goto split;
+	}
+	i = rm(par_format) + 1;
+	if (i < p->z_spaces) i = p->z_spaces;
+	if (i < par_format.leftmargin) i = par_format.leftmargin;
+	for (; i < p->cx ; i++)
 		if (i < p->spl && p->spaces[i]) goto split;
-	/*for (i = p->cx - 1; i > rm(par_format) && i > par_format.leftmargin; i--)*/
-	for (i = par_format.leftmargin; i < p->cx ; i++)
-		if (i < p->spl && p->spaces[i]) goto split;
-	/*for (i = rm(par_format); i >= par_format.leftmargin; i--)
-		if ((POS(i, p->cy) & 0xff) == ' ') goto split;
-	for (i = p->cx - 1; i > rm(par_format) && i > par_format.leftmargin; i--)
-		if ((POS(i, p->cy) & 0xff) == ' ') goto split;*/
-	if (p->cx + par_format.rightmargin > p->x) p->x = p->cx + par_format.rightmargin;
-	/*if (p->y < p->cy + 1) p->y = p->cy + 1;
-	p->cy++; p->cx = -1;
-	memset(p->spaces, 0, p->spl);
-	if (p->data) xpand_lines(p, p->cy + 1);*/
-	/*line_break(p);*/
+	p->z_spaces = i;
+	if (p->cx >= 0 && safe_add(p->cx, par_format.rightmargin) > p->x) p->x = p->cx + par_format.rightmargin;
 	return 0;
 	split:
-	if (i + par_format.rightmargin > p->x) p->x = i + par_format.rightmargin;
+	if (safe_add(i, par_format.rightmargin) > p->x) p->x = i + par_format.rightmargin;
 	if (p->data) {
 #ifdef DEBUG
-		if (POS(i, p->cy).ch != ' ') internal("bad split: %c", (char)POS(i, p->cy).ch);
+		if (POS(i, p->cy).ch != ' ') internal("bad split: %c", (unsigned char)POS(i, p->cy).ch);
 #endif
-		move_chars(p, i+1, p->cy, par_format.leftmargin, p->cy+1);
+		move_chars(p, safe_add(i,1), p->cy, par_format.leftmargin, safe_add(p->cy,1));
 		del_chars(p, i, p->cy);
 	}
-	memmove(p->spaces, p->spaces + i + 1, p->spl - i - 1);
+	memmove(p->spaces, p->spaces + safe_add(i, 1), p->spl - i - 1);
 	memset(p->spaces + p->spl - i - 1, 0, i + 1);
 	memmove(p->spaces + par_format.leftmargin, p->spaces, p->spl - par_format.leftmargin);
-	p->cy++; p->cx -= i - par_format.leftmargin + 1;
-	/*return 1 + (p->cx == par_format.leftmargin);*/
+	p->z_spaces = 0;
+	p->cy = safe_add(p->cy, 1);
+	p->cx -= i - par_format.leftmargin + 1;
 	if (p->cx == par_format.leftmargin) p->cx = -1;
-	if (p->y < p->cy + (p->cx != -1)) p->y = p->cy + (p->cx != -1);
+	if (p->y < safe_add(p->cy, (p->cx != -1))) p->y = p->cy + (p->cx != -1);
 	return 1 + (p->cx == -1);
 }
 
-void align_line(struct part *p, int y)
+static void align_line(struct part *p, int y)
 {
 	int na;
 	if (!p->data) return;
-	if (!LEN(y) || par_format.align == AL_LEFT || par_format.align == AL_NO || par_format.align == AL_BLOCK /* !!! fixme! */) return;
+	if (!LEN(y) || par_format.align == AL_LEFT || par_format.align == AL_NO || par_format.align == AL_NO_BREAKABLE || par_format.align == AL_BLOCK /* !!! fixme! */) return;
 	na = rm(par_format) - LEN(y);
 	if (par_format.align == AL_CENTER) na /= 2;
 	if (na > 0) shift_chars(p, y, na);
@@ -599,11 +571,11 @@ void html_tag(struct f_data *f, unsigned char *t, int x, int y)
 	if (!f) return;
 	tt = init_str();
 	ll = 0;
-	add_conv_str(&tt, &ll, t, strlen(t), -2);
-	tag = mem_alloc(sizeof(struct tag) + strlen(tt) + 1);
+	add_conv_str(&tt, &ll, t, (int)strlen(cast_const_char t), -2);
+	tag = mem_alloc(sizeof(struct tag) + strlen(cast_const_char tt) + 1);
 	tag->x = x;
 	tag->y = y;
-	strcpy(tag->name, tt);
+	strcpy(cast_char tag->name, cast_const_char tt);
 	add_to_list(f->tags, tag);
 	if ((void *)last_tag_for_newline == &f->tags) last_tag_for_newline = tag;
 	mem_free(tt);
@@ -615,79 +587,14 @@ unsigned char *last_image = NULL;
 struct form_control *last_form = NULL;
 struct js_event_spec *last_js_event = NULL;
 
-int nobreak;
+static int nobreak;
 
 struct conv_table *convert_table;
 
-void put_chars(struct part *, unsigned char *, int);
-
-#define CH_BUF	256
-
-static int put_chars_conv(struct part *p, unsigned char *c, int l)
+static void put_chars(void *p_, unsigned char *c, int l)
 {
-	static char buffer[CH_BUF];
-	int bp = 0;
-	int pp = 0;
-	int total = 0;
-	if (format.attr & AT_GRAPHICS) {
-		put_chars(p, c, l);
-		return l;
-	}
-	if (!l) put_chars(p, NULL, 0);
-	while (pp < l) {
-		unsigned char *e;
-		if (c[pp] < 128 && c[pp] != '&') {
-			putc:
-			buffer[bp++] = c[pp++];
-			if (bp < CH_BUF) continue;
-			goto flush;
-		}
-		if (c[pp] != '&') {
-			struct conv_table *t;
-			int i;
-			if (!convert_table) goto putc;
-			t = convert_table;
-			i = pp;
-			decode:
-			if (!t[c[i]].t) {
-				e = t[c[i]].u.str;
-			} else {
-				t = t[c[i++]].u.tbl;
-				if (i >= l) goto putc;
-				goto decode;
-			}
-			pp = i + 1;
-		} else {
-			int i = pp + 1;
-			if (d_opt->plain & 1) goto putc;
-			while (i < l && c[i] != ';' && c[i] != '&' && c[i] > ' ') i++;
-			if (!(e = get_entity_string(&c[pp + 1], i - pp - 1, d_opt->cp))) goto putc;
-			pp = i + (i < l && c[i] == ';');
-		}
-		if (!e[0]) continue;
-		if (!e[1]) {
-			buffer[bp++] = e[0];
-			if (bp < CH_BUF) continue;
-			flush:
-			e = "";
-			goto flush1;
-		}
-		while (*e) {
-			buffer[bp++] = *(e++);
-			if (bp < CH_BUF) continue;
-			flush1:
-			put_chars(p, buffer, bp);
-			total += bp;
-			bp = 0;
-		}
-	}
-	if (bp) put_chars(p, buffer, bp);
-	total += bp;
-	return total;
-}
+	struct part *p = p_;
 
-void put_chars(struct part *p, unsigned char *c, int l)
-{
 	static struct text_attrib_beginning ta_cache = { -1, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0, 0 };
 	static int bg_cache;
 	static int fg_cache;
@@ -700,18 +607,20 @@ void put_chars(struct part *p, unsigned char *c, int l)
 	int ll;
 
 	if (l < 0) overalloc();
+
 	/*printf("%d-", p->cx);for (i=0; i<l; i++) printf("%c", c[i]); printf("-\n");sleep(1);*/
-	while (p->cx <= par_format.leftmargin && l && *c == ' ' && par_format.align != AL_NO) c++, l--;
+	while (p->cx <= par_format.leftmargin && l && *c == ' ' && par_format.align != AL_NO && par_format.align != AL_NO_BREAKABLE) c++, l--;
 	if (!l) return;
 	if (p->cx < par_format.leftmargin) p->cx = par_format.leftmargin;
 	if (c[0] != ' ' || (c[1] && c[1] != ' ')) {
 		last_tag_for_newline = (void *)&p->data->tags;
 	}
 #ifdef ENABLE_UTF8
-	if (is_cp_special(d_opt->cp)) {
+	if (d_opt->cp == utf8_table && !(format_.attr & AT_GRAPHICS)) {
 		int pl;
 		unsigned char *cc;
 		if (p->utf8_part_len) {
+			unsigned char new_part[7];
 			unsigned char *q;
 			next_utf_byte:
 			if ((*c & 0xc0) != 0x80)
@@ -729,23 +638,30 @@ void put_chars(struct part *p, unsigned char *c, int l)
 			}
 			pl = p->utf8_part_len;
 			p->utf8_part_len = 0;
-			put_chars(p, p->utf8_part, pl);
+			strcpy(cast_char new_part, cast_const_char p->utf8_part);
+			put_chars(p, new_part, pl);
 		}
 		bad_utf:
 		p->utf8_part_len = 0;
+		if (!l) return;
 		uni_c = mem_alloc(l * sizeof(char_t));
 		ll = 0;
 		cc = c;
 		next_utf_char:
 		pl = utf8chrlen(*cc);
-		if (cc - c + pl > l) {
-			memcpy(p->utf8_part, cc, p->utf8_part_len = l - (cc - c));
+		if (safe_add((int)(cc - c), pl) > l) {
+			memcpy(p->utf8_part, cc, p->utf8_part_len = l - (int)(cc - c));
 			goto utf_done;
 		} else {
-			if (!pl) cc++;
-			else {
-				GET_UTF_8(cc, uni_c[ll]);
-				ll++;
+			if (!pl) {
+				cc++;
+			} else {
+				unsigned un;
+				GET_UTF_8(cc, un);
+				if (un != 0xad) {
+					uni_c[ll] = un;
+					ll = safe_add(ll, 1);
+				}
 			}
 			if (cc < c + l) goto next_utf_char;
 		}
@@ -759,21 +675,21 @@ void put_chars(struct part *p, unsigned char *c, int l)
 	{
 		ll = l;
 	}
-	if (last_link || last_image || last_form || format.link || format.image 
-	|| format.form || format.js_event || last_js_event
+	if (last_link || last_image || last_form || format_.link || format_.image
+	|| format_.form || format_.js_event || last_js_event
 	) goto process_link;
 	no_l:
 	/*printf("%d %d\n",p->cx, p->cy);*/
-	if (memcmp(&ta_cache, &format, sizeof(struct text_attrib_beginning))) goto format_change;
+	if (memcmp(&ta_cache, &format_, sizeof(struct text_attrib_beginning))) goto format_change;
 	bg = bg_cache, fg = fg_cache;
 	end_format_change:
-	if (p->y < p->cy + 1) p->y = p->cy + 1;
-	if (nowrap && p->cx + ll > rm(par_format)) {
+	if (p->y < safe_add(p->cy, 1)) p->y = p->cy + 1;
+	if (nowrap && safe_add(p->cx, ll) > rm(par_format)) {
 		mem_free(uni_c);
 		return;
 	}
 #ifdef ENABLE_UTF8
-	if (is_cp_special(d_opt->cp)) {
+	if (d_opt->cp == utf8_table && !(format_.attr & AT_GRAPHICS)) {
 		set_hline_uni(p, p->cx, p->cy, ll, uni_c, ((fg&0x08)<<3)|(bg<<3)|(fg&0x07));
 	} else
 #endif
@@ -785,26 +701,21 @@ void put_chars(struct part *p, unsigned char *c, int l)
 	if (par_format.align != AL_NO)
 		while (p->cx > rm(par_format) && p->cx > par_format.leftmargin) {
 			int x;
-			/*if (p->cx > p->x) {
-				p->x = p->cx + par_format.rightmargin;
-				if (c[l - 1] == ' ') p->x--;
-			}*/
 			if (!(x = split_line(p))) break;
-			/*if (LEN(p->cy-1) > p->x) p->x = LEN(p->cy-1);*/
 			align_line(p, p->cy - 1);
 			nobreak = x - 1;
 		}
-	if ((p->xa += ll) - (c[l-1] == ' ' && par_format.align != AL_NO) + par_format.leftmargin + par_format.rightmargin > p->xmax) p->xmax = p->xa - (c[l-1] == ' ' && par_format.align != AL_NO) + par_format.leftmargin + par_format.rightmargin;
+	if (safe_add((p->xa = safe_add(p->xa, ll)) - (c[l-1] == ' ' && par_format.align != AL_NO && par_format.align != AL_NO_BREAKABLE), safe_add(par_format.leftmargin, par_format.rightmargin)) > p->xmax) p->xmax = p->xa - (c[l-1] == ' ' && par_format.align != AL_NO && par_format.align != AL_NO_BREAKABLE) + par_format.leftmargin + par_format.rightmargin;
 	mem_free(uni_c);
 	return;
 
 	/* !!! WARNING: THE FOLLOWING CODE IS SHADOWED IN HTML_GR.C */
-	
+
 	process_link:
-	if ((last_link /*|| last_target*/ || last_image || last_form) &&
-	    !xstrcmp(format.link, last_link) && !xstrcmp(format.target, last_target) &&
-	    !xstrcmp(format.image, last_image) && format.form == last_form
-	    && ((!format.js_event && !last_js_event) || !compare_js_event_spec(format.js_event, last_js_event))
+	if ((last_link || last_image || last_form) &&
+	    !xstrcmp(format_.link, last_link) && !xstrcmp(format_.target, last_target) &&
+	    !xstrcmp(format_.image, last_image) && format_.form == last_form
+	    && ((!format_.js_event && !last_js_event) || !compare_js_event_spec(format_.js_event, last_js_event))
 	    ) {
 		if (!p->data) goto x;
 		link = &p->data->links[p->data->nlinks - 1];
@@ -822,46 +733,46 @@ void put_chars(struct part *p, unsigned char *c, int l)
 		last_link = last_target = last_image = NULL;
 		last_form = NULL;
 		last_js_event = NULL;
-		if (!(format.link || format.image || format.form || format.js_event)) goto no_l;
+		if (!(format_.link || format_.image || format_.form || format_.js_event)) goto no_l;
 		if (d_opt->num_links || d_opt->braille) {
 			unsigned char s[64];
-			unsigned char *fl = format.link, *ft = format.target, *fi = format.image;
-			struct form_control *ff = format.form;
-			struct js_event_spec *js = format.js_event;
-			format.link = format.target = format.image = NULL;
-			format.form = NULL;
-			format.js_event = NULL;
+			unsigned char *fl = format_.link, *ft = format_.target, *fi = format_.image;
+			struct form_control *ff = format_.form;
+			struct js_event_spec *js = format_.js_event;
+			format_.link = format_.target = format_.image = NULL;
+			format_.form = NULL;
+			format_.js_event = NULL;
 			if (d_opt->num_links) {
 				s[0] = '[';
 				snzprint(s + 1, 62, p->link_num);
-				strcat(s, "]");
+				strcat(cast_char s, "]");
 			} else {
 				if (ff && (ff->type == FC_TEXT || ff->type == FC_PASSWORD || ff->type == FC_FILE || ff->type == FC_TEXTAREA)) {
-					strcpy(s, ">");
+					strcpy(cast_char s, ">");
 				} else if (ff && (ff->type == FC_CHECKBOX || ff->type == FC_RADIO || ff->type == FC_SELECT)) {
-					strcpy(s, "");
+					strcpy(cast_char s, "");
 				} else {
-					strcpy(s, "~");
+					strcpy(cast_char s, "~");
 				}
 			}
-			put_chars(p, s, strlen(s));
+			put_chars(p, s, (int)strlen(cast_const_char s));
 			if (ff && ff->type == FC_TEXTAREA) line_break(p);
 			if (p->cx < par_format.leftmargin) p->cx = par_format.leftmargin;
-			format.link = fl, format.target = ft, format.image = fi;
-			format.form = ff;
-			format.js_event = js;
+			format_.link = fl, format_.target = ft, format_.image = fi;
+			format_.form = ff;
+			format_.js_event = js;
 		}
 		p->link_num++;
-		last_link = stracpy(format.link);
-		last_target = stracpy(format.target);
-		last_image = stracpy(format.image);
-		last_form = format.form;
-		copy_js_event_spec(&last_js_event, format.js_event);
+		last_link = stracpy(format_.link);
+		last_target = stracpy(format_.target);
+		last_image = stracpy(format_.image);
+		last_form = format_.form;
+		copy_js_event_spec(&last_js_event, format_.js_event);
 		if (!p->data) goto no_l;
 		if (!(link = new_link(p->data))) goto no_l;
 		link->num = p->link_num - 1;
 		link->pos = DUMMY;
-		copy_js_event_spec(&link->js_event, format.js_event);
+		copy_js_event_spec(&link->js_event, format_.js_event);
 		if (!last_form) {
 			link->type = L_LINK;
 			link->where = stracpy(last_link);
@@ -873,15 +784,15 @@ void put_chars(struct part *p, unsigned char *c, int l)
 		}
 		link->where_img = stracpy(last_image);
 		if (link->type != L_FIELD && link->type != L_AREA) {
-			bg = find_nearest_color(&format.clink, 8);
-			fg = find_nearest_color(&format.bg, 8);
+			bg = find_nearest_color(&format_.clink, 8);
+			fg = find_nearest_color(&format_.bg, 8);
 			fg = fg_color(fg, bg);
 		} else {
-			fg = find_nearest_color(&format.fg, 8);
-			bg = find_nearest_color(&format.bg, 8);
+			fg = find_nearest_color(&format_.fg, 8);
+			bg = find_nearest_color(&format_.bg, 8);
 			fg = fg_color(fg, bg);
 		}
-		link->sel_color = ((fg & 8) << 3) | (fg & 7) | (bg << 3);
+		link->sel_color = get_attribute(fg, bg);
 		link->n = 0;
 		set_link:
 		if ((unsigned)link->n + (unsigned)ll > MAXINT / sizeof(struct point)) overalloc();
@@ -894,44 +805,44 @@ void put_chars(struct part *p, unsigned char *c, int l)
 	goto no_l;
 
 		format_change:
-		bg = find_nearest_color(&format.bg, 8);
-		fg = find_nearest_color(&format.fg, 16);
+		bg = find_nearest_color(&format_.bg, 8);
+		fg = find_nearest_color(&format_.fg, 16);
 		fg = fg_color(fg, bg);
-		if (format.attr & AT_ITALIC) fg = fg ^ 0x01;
-		if (format.attr & AT_UNDERLINE) fg = (fg ^ 0x04) | 0x08;
-		if (format.attr & AT_BOLD) fg = fg | 0x08;
+		if (format_.attr & AT_ITALIC) fg = fg ^ 0x01;
+		if (format_.attr & AT_UNDERLINE) fg = (fg ^ 0x04) | 0x08;
+		if (format_.attr & AT_BOLD) fg = fg | 0x08;
 		fg = fg_color(fg, bg);
-		if (format.attr & AT_GRAPHICS) bg = bg | 0x10;
-		memcpy(&ta_cache, &format, sizeof(struct text_attrib_beginning));
+		if (format_.attr & AT_GRAPHICS) bg = bg | 0x10;
+		memcpy(&ta_cache, &format_, sizeof(struct text_attrib_beginning));
 		fg_cache = fg; bg_cache = bg;
 		goto end_format_change;
 }
 
-void line_break(struct part *p)
+static void line_break(void *p_)
 {
+	struct part *p = p_;
 	struct tag *t;
 	/*printf("-break-\n");*/
-	if (p->cx + par_format.rightmargin > p->x) p->x = p->cx + par_format.rightmargin;
+	if (p->cx >= 0 && safe_add(p->cx, par_format.rightmargin) > p->x) p->x = p->cx + par_format.rightmargin;
 	if (nobreak) {
-		/*if (p->y < p->cy) p->y = p->cy;*/
 		nobreak = 0;
 		p->cx = -1;
 		p->xa = 0;
 		return;
 	}
 	if (!p->data) goto e;
-	/*move_links(p, p->cx, p->cy, 0, p->cy + 1);*/
-	xpand_lines(p, p->cy + 1);
+	xpand_lines(p, safe_add(p->cy, 1));
 	if (p->cx > par_format.leftmargin && LEN(p->cy) > p->cx - 1 && POS(p->cx-1, p->cy).ch == ' ') del_chars(p, p->cx-1, p->cy), p->cx--;
-	/*if (LEN(p->cy) > p->x) p->x = LEN(p->cy);*/
 	if (p->cx > 0) align_line(p, p->cy);
 	if (p->data) for (t = last_tag_for_newline; t && (void *)t != &p->data->tags; t = t->prev) {
 		t->x = X(0);
 		t->y = Y(p->cy + 1);
 	}
 	e:
-	p->cy++; p->cx = -1; p->xa = 0; /*if (p->y < p->cy) p->y = p->cy;*/
+	p->cy++; p->cx = -1; p->xa = 0;
+	if (p->spl > d_opt->xw) p->spl = d_opt->xw;
 	memset(p->spaces, 0, p->spl);
+	p->z_spaces = 0;
 }
 
 int g_ctrl_num;
@@ -940,29 +851,22 @@ int g_ctrl_num;
 static void html_form_control(struct part *p, struct form_control *fc)
 {
 	if (!p->data) {
-		/*destroy_fc(fc);
-		mem_free(fc);*/
 		add_to_list(p->uf, fc);
 		return;
 	}
-	fc->g_ctrl_num = g_ctrl_num++;
+	fc->g_ctrl_num = g_ctrl_num;
+	g_ctrl_num = safe_add(g_ctrl_num, 1);
 	if (fc->type == FC_TEXT || fc->type == FC_PASSWORD || fc->type == FC_TEXTAREA) {
-		unsigned char *dv = convert_string(convert_table, fc->default_value, strlen(fc->default_value), d_opt);
+		unsigned char *dv = convert_string(convert_table, fc->default_value, (int)strlen(cast_const_char fc->default_value), d_opt);
 		if (dv) {
 			mem_free(fc->default_value);
 			fc->default_value = dv;
 		}
-		/*
-		for (i = 0; i < fc->nvalues; i++) if ((dv = convert_string(convert_table, fc->values[i], strlen(fc->values[i]), d_opt))) {
-			mem_free(fc->values[i]);
-			fc->values[i] = dv;
-		}
-		*/
 	}
 	if (fc->type == FC_TEXTAREA) {
 		unsigned char *p;
 		for (p = fc->default_value; p[0]; p++) if (p[0] == '\r') {
-			if (p[1] == '\n') memmove(p, p + 1, strlen(p)), p--;
+			if (p[1] == '\n') memmove(p, p + 1, strlen(cast_const_char p)), p--;
 			else p[0] = '\n';
 		}
 	}
@@ -1012,7 +916,8 @@ void create_frame(struct frame_param *fp)
 
 void process_script(struct f_data *f, unsigned char *t)
 {
-	if (t && !f->script_href_base) f->script_href_base = stracpy(format.href_base);
+#ifdef JS
+	if (t && !f->script_href_base) f->script_href_base = stracpy(format_.href_base);
 	if (!d_opt->js_enable) return;
 	if (t) {
 		unsigned char *u;
@@ -1023,11 +928,14 @@ void process_script(struct f_data *f, unsigned char *t)
 		}
 	}
 	f->are_there_scripts = 1;
+#endif
 }
 
 void set_base(struct f_data *f, unsigned char *t)
 {
-	if (!f->script_href_base) f->script_href_base = stracpy(format.href_base);
+#ifdef JS
+	if (!f->script_href_base) f->script_href_base = stracpy(format_.href_base);
+#endif
 }
 
 void html_process_refresh(struct f_data *f, unsigned char *url, int time)
@@ -1039,8 +947,9 @@ void html_process_refresh(struct f_data *f, unsigned char *url, int time)
 	f->refresh_seconds = time;
 }
 
-static void *html_special(struct part *p, int c, ...)
+static void *html_special(void *p_, int c, ...)
 {
+	struct part *p = p_;
 	va_list l;
 	unsigned char *t;
 	struct form_control *fc;
@@ -1052,7 +961,7 @@ static void *html_special(struct part *p, int c, ...)
 		case SP_TAG:
 			t = va_arg(l, unsigned char *);
 			va_end(l);
-			html_tag(p->data, t, X(p->cx), Y(p->cy));
+			html_tag(p->data, t, X(p->cx >= 0 ? p->cx : 0), Y(p->cy));
 			break;
 		case SP_CONTROL:
 			fc = va_arg(l, struct form_control *);
@@ -1098,45 +1007,14 @@ static void *html_special(struct part *p, int c, ...)
 	return NULL;
 }
 
-static void do_format(char *start, char *end, struct part *part, unsigned char *head)
+static void do_format(unsigned char *start, unsigned char *end, struct part *part, unsigned char *head)
 {
 	pr(
-	parse_html(start, end, (int (*)(void *, unsigned char *, int)) put_chars_conv, (void (*)(void *)) line_break, (void *(*)(void *, int, ...)) html_special, part, head);
-	/*if ((part->y -= line_breax) < 0) part->y = 0;*/
+	parse_html(start, end, (void (*)(void *, unsigned char *, int))put_chars, line_break, (void *(*)(void *, int, ...))html_special, part, head);
 	) {};
 }
 
 int margin;
-
-struct table_cache_entry {
-	struct table_cache_entry *next;
-	struct table_cache_entry *prev;
-	struct table_cache_entry *hash_next;
-	unsigned char *start;
-	unsigned char *end;
-	int align;
-	int m;
-	int width;
-	int xs;
-	int link_num;
-	struct part p;
-};
-
-struct list_head table_cache = { &table_cache, &table_cache };
-
-#define TC_HASH_SIZE	4096
-
-struct table_cache_entry *table_cache_hash[TC_HASH_SIZE];
-
-void free_table_cache()
-{
-	struct table_cache_entry *tce;
-	foreach(tce, table_cache) {
-		int hash = ((int)(unsigned long)tce->start + tce->xs) & (TC_HASH_SIZE - 1);
-		table_cache_hash[hash] = NULL;
-	}
-	free_list(table_cache);
-}
 
 struct part *format_html_part(unsigned char *start, unsigned char *end, int align, int m, int width, struct f_data *data, int xs, int ys, unsigned char *head, int link_num)
 {
@@ -1144,21 +1022,18 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	struct html_element *e;
 	int llm = last_link_to_move;
 	struct tag *ltm = last_tag_to_move;
-	/*struct tag *ltn = last_tag_for_newline;*/
 	int lm = margin;
 	int ef = empty_format;
 	struct form_control *fc;
-	struct table_cache_entry *tce;
+
+	if (par_format.implicit_pre_wrap) {
+		if (width > d_opt->xw)
+			width = d_opt->xw;
+	}
+
 	if (!data) {
-		tce = table_cache_hash[((int)(unsigned long)start + xs) & (TC_HASH_SIZE - 1)];
-		while (tce) {
-			if (tce->start == start && tce->end == end && tce->align == align && tce->m == m && tce->width == width && tce->xs == xs && tce->link_num == link_num) {
-				p = mem_alloc(sizeof(struct part));
-				memcpy(p, &tce->p, sizeof(struct part));
-				return p;
-			}
-			tce = tce->hash_next;
-		}
+		p = find_table_cache_entry(start, end, align, m, width, xs, link_num);
+		if (p) return p;
 	}
 	if (ys < 0) {
 		internal("format_html_part: ys == %d", ys);
@@ -1169,9 +1044,8 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 		n = mem_alloc(sizeof(struct node));
 		n->x = xs;
 		n->y = ys;
-		n->xw = !table_level ? MAXINT : width;
+		n->xw = !table_level ? MAXINT - 1 : width;
 		add_to_list(data->nodes, n);
-		/*sdbg(data);*/
 	}
 	last_link_to_move = data ? data->nlinks : 0;
 	last_tag_to_move = data ? (void *)&data->tags : NULL;
@@ -1185,14 +1059,15 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	last_link = last_image = last_target = NULL;
 	last_form = NULL;
 	last_js_event = NULL;
-	nobreak = 1;
+	nobreak = align != AL_NO && align != AL_NO_BREAKABLE;
 	p = mem_calloc(sizeof(struct part));
 	/*p->x = p->y = 0;*/
 	p->data = data;
 	p->xp = xs; p->yp = ys;
 	/*p->xmax = p->xa = 0;*/
-	p->bgcolor = find_nearest_color(&par_format.bgcolor, 8);
+	p->attribute = get_attribute(find_nearest_color(&format_.fg, 16), find_nearest_color(&par_format.bgcolor, 8));
 	p->spaces = DUMMY;
+	/*p->z_spaces = 0;*/
 	/*p->spl = 0;*/
 	p->link_num = link_num;
 	init_list(p->uf);
@@ -1207,10 +1082,16 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	par_format.list_level = 0;
 	par_format.list_number = 0;
 	par_format.dd_margin = 0;
+	if (align == AL_NO || align == AL_NO_BREAKABLE)
+		format_.attr |= AT_FIXED;
 	p->cx = -1;
 	p->cy = 0;
 	do_format(start, end, p, head);
 	if (p->xmax < p->x) p->xmax = p->x;
+	if (align == AL_NO || align == AL_NO_BREAKABLE) {
+		if (p->cy > p->y)
+			p->y = p->cy;
+	}
 	nobreak = 0;
 	line_breax = 1;
 	if (last_link) mem_free(last_link);
@@ -1235,7 +1116,6 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	free_list(p->uf);
 	last_link_to_move = llm;
 	last_tag_to_move = ltm;
-	/*last_tag_for_newline = ltn;*/
 	margin = lm;
 	empty_format = ef;
 	last_link = last_image = last_target = NULL;
@@ -1243,20 +1123,7 @@ struct part *format_html_part(unsigned char *start, unsigned char *end, int alig
 	last_js_event = NULL;
 
 	if (table_level > 1 && !data) {
-		int hash;
-		tce = mem_alloc(sizeof(struct table_cache_entry));
-		tce->start = start;
-		tce->end = end;
-		tce->align = align;
-		tce->m = m;
-		tce->width = width;
-		tce->xs = xs;
-		tce->link_num = link_num;
-		memcpy(&tce->p, p, sizeof(struct part));
-		add_to_list(table_cache, tce);
-		hash = ((int)(unsigned long)start + xs) & (TC_HASH_SIZE - 1);
-		tce->hash_next = table_cache_hash[hash];
-		table_cache_hash[hash] = tce;
+		add_table_cache_entry(start, end, align, m, width, xs, link_num, p);
 	}
 	return p;
 }
@@ -1266,7 +1133,7 @@ static void release_part(struct part *p)
 	mem_free(p);
 }
 
-static void push_base_format(unsigned char *url, struct document_options *opt, int frame)
+static void push_base_format(unsigned char *url, struct document_options *opt, int frame, int implicit_pre_wrap)
 {
 	struct html_element *e;
 	if (html_stack.next != &html_stack) {
@@ -1275,17 +1142,16 @@ static void push_base_format(unsigned char *url, struct document_options *opt, i
 	}
 	e = mem_calloc(sizeof(struct html_element));
 	add_to_list(html_stack, e);
-	format.attr = opt->plain & 1 ? AT_FIXED : 0;
-	format.fontsize = 3;
-	format.link = format.target = format.image = format.select = NULL;
-	format.form = NULL;
-	memcpy(&format.fg, &opt->default_fg, sizeof(struct rgb));
-	memcpy(&format.bg, &opt->default_bg, sizeof(struct rgb));
-	memcpy(&format.clink, &opt->default_link, sizeof(struct rgb));
-	memcpy(&format.vlink, &opt->default_vlink, sizeof(struct rgb));
-	format.href_base = stracpy(url);
-	format.target_base = stracpy(opt->framename);
-	par_format.align = opt->plain & 1 ? AL_NO : AL_LEFT;
+	format_.attr = opt->plain & 1 ? AT_FIXED : 0;
+	format_.fontsize = 3;
+	format_.link = format_.target = format_.image = format_.select = NULL;
+	format_.form = NULL;
+	memcpy(&format_.fg, &opt->default_fg, sizeof(struct rgb));
+	memcpy(&format_.bg, &opt->default_bg, sizeof(struct rgb));
+	memcpy(&format_.clink, &opt->default_link, sizeof(struct rgb));
+	format_.href_base = stracpy(url);
+	format_.target_base = stracpy(opt->framename);
+	par_format.align = !(opt->plain & 1) ? AL_LEFT : !implicit_pre_wrap ? AL_NO : AL_NO_BREAKABLE;
 	par_format.leftmargin = opt->plain & 1 ? 0 : opt->margin;
 	par_format.rightmargin = opt->plain & 1 ? 0 : opt->margin;
 	if (frame && par_format.leftmargin) par_format.leftmargin = 1;
@@ -1295,6 +1161,7 @@ static void push_base_format(unsigned char *url, struct document_options *opt, i
 	par_format.dd_margin = opt->margin;
 	par_format.flags = 0;
 	memcpy(&par_format.bgcolor, &opt->default_bg, sizeof(struct rgb));
+	par_format.implicit_pre_wrap = implicit_pre_wrap;
 	html_top.invisible = 0;
 	html_top.name = NULL; html_top.namelen = 0; html_top.options = NULL;
 	html_top.linebreak = 1;
@@ -1306,18 +1173,18 @@ struct conv_table *get_convert_table(unsigned char *head, int to, int def, int *
 	int from = -1;
 	unsigned char *a, *b;
 	unsigned char *p = head;
-	while (from == -1 && p && (a = parse_http_header(p, "Content-Type", &p))) {
-		if ((b = parse_header_param(a, "charset", 0))) {
+	while (from == -1 && p && (a = parse_http_header(p, cast_uchar "Content-Type", &p))) {
+		if ((b = parse_header_param(a, cast_uchar "charset", 0))) {
 			from = get_cp_index(b);
 			mem_free(b);
 		}
 		mem_free(a);
 	}
-	if (from == -1 && head && (a = parse_http_header(head, "Content-Charset", NULL))) {
+	if (from == -1 && head && (a = parse_http_header(head, cast_uchar "Content-Charset", NULL))) {
 		from = get_cp_index(a);
 		mem_free(a);
 	}
-	if (from == -1 && head && (a = parse_http_header(head, "Charset", NULL))) {
+	if (from == -1 && head && (a = parse_http_header(head, cast_uchar "Charset", NULL))) {
 		from = get_cp_index(a);
 		mem_free(a);
 	}
@@ -1343,22 +1210,31 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 	int hdl;
 	int i;
 	unsigned char *bg = NULL, *bgcolor = NULL;
+	int implicit_pre_wrap;
+	int bg_col, fg_col;
 	current_f_data = screen;
-	memset(table_cache_hash, 0, sizeof(table_cache_hash));
 	d_opt = &screen->opt;
 	screen->use_tag = ce->count;
 	startf = start;
 	eofff = end;
 	head = init_str(), hdl = 0;
 	if (ce->head) add_to_str(&head, &hdl, ce->head);
-	scan_http_equiv(start, end, &head, &hdl, &t, d_opt->plain ? NULL : &bg, d_opt->plain ? NULL : &bgcolor, &screen->js_event);
+	scan_http_equiv(start, end, &head, &hdl, &t, d_opt->plain ? NULL : &bg, d_opt->plain || d_opt->col < 2 ? NULL : &bgcolor, &implicit_pre_wrap,
+#ifdef JS
+		&screen->js_event
+#else
+		NULL
+#endif
+		);
+	if (d_opt->break_long_lines) implicit_pre_wrap = 1;
+	if (d_opt->plain) *t = 0;
 	convert_table = get_convert_table(head, screen->opt.cp, screen->opt.assume_cp, &screen->cp, &screen->ass, screen->opt.hard_assume);
 	screen->opt.real_cp = screen->cp;
 	i = d_opt->plain; d_opt->plain = 0;
-	screen->title = convert_string(convert_table, t, strlen(t), d_opt);
+	screen->title = convert_string(convert_table, t, (int)strlen(cast_const_char t), d_opt);
 	d_opt->plain = i;
 	mem_free(t);
-	push_base_format(url, &screen->opt, frame);
+	push_base_format(url, &screen->opt, frame, implicit_pre_wrap);
 	table_level = 0;
 	g_ctrl_num = 0;
 	last_form_tag = NULL;
@@ -1377,27 +1253,8 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 			screen->y = rp->root->yw;
 			if (screen->x > w) w = screen->x;
 			if (screen->y > h) h = screen->y;
-			g_x_extend_area(rp->root, w, h);
+			g_x_extend_area(rp->root, w, h, AL_LEFT);
 			screen->root = (struct g_object *)rp->root, rp->root = NULL;
-			screen->hsb = 0, screen->vsb = 0;
-			screen->hsbsize = 0, screen->vsbsize = 0;
-			if (screen->opt.scrolling == SCROLLING_YES) {
-				screen->hsb = 1, screen->vsb = 1;
-			} else if (screen->opt.scrolling == SCROLLING_AUTO) {
-				x:
-				if (!screen->hsb && screen->x > screen->opt.xw - screen->vsb * G_SCROLL_BAR_WIDTH) {
-					screen->hsb = 1;
-					goto x;
-				}
-				if (!screen->vsb && screen->y > screen->opt.yw - screen->hsb * G_SCROLL_BAR_WIDTH) {
-					screen->vsb = 1;
-					goto x;
-				}
-			}
-			if (screen->hsb) screen->hsbsize = screen->opt.xw - screen->vsb * G_SCROLL_BAR_WIDTH;
-			if (screen->vsb) screen->vsbsize = screen->opt.yw - screen->hsb * G_SCROLL_BAR_WIDTH;
-			if (screen->hsb < 0) screen->hsb = 0;
-			if (screen->vsb < 0) screen->vsb = 0;
 			g_release_part(rp);
 			mem_free(rp);
 			get_parents(screen, screen->root);
@@ -1419,12 +1276,15 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 	if (form.target) mem_free(form.target), form.target = NULL;
 	if (form.form_name) mem_free(form.form_name), form.form_name = NULL;
 	if (form.onsubmit) mem_free(form.onsubmit), form.onsubmit = NULL;
+	bg_col = find_nearest_color(&format_.bg, 8);
+	fg_col = find_nearest_color(&format_.fg, 16);
+	fg_col = fg_color(fg_col, bg_col);
+	screen->bg = get_attribute(fg_col, bg_col);
 	kill_html_stack_item(html_stack.next);
 	if (html_stack.next != &html_stack) {
 		internal("html stack not empty after operation");
 		init_list(html_stack);
 	}
-	screen->bg = 007; /* !!! FIXME */
 	sort_links(screen);
 	current_f_data = NULL;
 	d_opt = &dd_opt;
@@ -1432,8 +1292,10 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 
 int compare_opt(struct document_options *o1, struct document_options *o2)
 {
+#ifdef G
 	double kdo_si_hraje_nezlobi____a_nebo_to_je_PerM=o1->bfu_aspect-o2->bfu_aspect;
-	
+#endif
+
 	if (o1->xw == o2->xw &&
 	    o1->yw == o2->yw &&
 	    o1->xp == o2->xp &&
@@ -1446,6 +1308,7 @@ int compare_opt(struct document_options *o1, struct document_options *o2)
 	    o1->braille == o2->braille &&
 	    o1->tables == o2->tables &&
 	    o1->frames == o2->frames &&
+	    o1->break_long_lines == o2->break_long_lines &&
 	    o1->images == o2->images &&
 	    o1->image_names == o2->image_names &&
 	    o1->margin == o2->margin &&
@@ -1458,14 +1321,14 @@ int compare_opt(struct document_options *o1, struct document_options *o2)
 	    o1->display_images == o2->display_images &&
 	    o1->image_scale == o2->image_scale &&
 	    o1->porn_enable == o2->porn_enable &&
-	    o1->aspect_on == o2->aspect_on &&
 	    !memcmp(&o1->default_fg, &o2->default_fg, sizeof(struct rgb)) &&
 	    !memcmp(&o1->default_bg, &o2->default_bg, sizeof(struct rgb)) &&
 	    !memcmp(&o1->default_link, &o2->default_link, sizeof(struct rgb)) &&
-	    !memcmp(&o1->default_vlink, &o2->default_vlink, sizeof(struct rgb)) &&
-	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM<=0.0001 &&
-	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM>=-0.0001 &&
-	    ((o1->framename && o2->framename && !strcasecmp(o1->framename, o2->framename)) || (!o1->framename && !o2->framename))) return 0;
+#ifdef G
+	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM<=0.000001 &&
+	    kdo_si_hraje_nezlobi____a_nebo_to_je_PerM>=-0.000001 &&
+#endif
+	    ((o1->framename && o2->framename && !strcasecmp(cast_const_char o1->framename, cast_const_char o2->framename)) || (!o1->framename && !o2->framename))) return 0;
 	return 1;
 }
 
@@ -1475,46 +1338,51 @@ void copy_opt(struct document_options *o1, struct document_options *o2)
 	o1->framename = stracpy(o2->framename);
 }
 
-static void add_srch_chr(struct f_data *f, unsigned c, int x, int y, int nn)
+struct link *get_link_at_location(struct f_data *f, int x, int y)
 {
-	int n = f->nsearch;
-	if (c == ' ' && (!n || f->search[n - 1].c == ' ')) return;
-	f->search[n].c = c;
-	f->search[n].x = x;
-	f->search[n].y = y;
-	f->search[n].n = nn;
-	f->nsearch++;
+	struct link *l1, *l2, *l;
+	if (y < 0 || y >= f->y) return NULL;
+	l1 = f->lines1[y];
+	l2 = f->lines2[y];
+	if (!l1 || !l2) return NULL;
+	for (l = l1; l <= l2; l++) {
+		int i;
+		for (i = 0; i < l->n; i++) if (l->pos[i].x == x && l->pos[i].y == y) return l;
+	}
+	return NULL;
 }
 
-/*void sdbg(struct f_data *f)
-{
-	struct node *n;
-	foreachback(n, f->nodes) {
-		int xm = n->x + n->xw, ym = n->y + n->yw;
-		printf("%d %d - %d %d\n", n->x, n->y, xm, ym);
-		fflush(stdout);
-	}
-	debug("!");
-}*/
-
-static void sort_srch(struct f_data *f)
+static int sort_srch(struct f_data *f)
 {
 	int i;
 	int *min, *max;
 	if ((unsigned)f->y > MAXINT / sizeof(struct search *)) overalloc();
 	if ((unsigned)f->y > MAXINT / sizeof(int)) overalloc();
-	f->slines1 = mem_calloc(f->y * sizeof(struct search *));
-	f->slines2 = mem_calloc(f->y * sizeof(struct search *));
-	min = mem_alloc(f->y * sizeof(int));
-	max = mem_alloc(f->y * sizeof(int));
+	f->slines1 = mem_alloc_mayfail(f->y * sizeof(int));
+	f->slines2 = mem_alloc_mayfail(f->y * sizeof(int));
+	min = mem_alloc_mayfail(f->y * sizeof(int));
+	max = mem_alloc_mayfail(f->y * sizeof(int));
+	if (!f->slines1 || !f->slines2 || !min || !max) {
+		if (f->slines1) mem_free(f->slines1), f->slines1 = NULL;
+		if (f->slines2) mem_free(f->slines2), f->slines2 = NULL;
+		if (min) mem_free(min);
+		if (max) mem_free(max);
+		return -1;
+	}
+	for (i = 0; i < f->y; i++)
+		f->slines1[i] = f->slines2[i] = -1;
 	for (i = 0; i < f->y; i++) min[i] = MAXINT, max[i] = 0;
-	for (i = 0; i < f->nsearch; i++) {
-		struct search *s = &f->search[i];
-		if (s->x < min[s->y]) min[s->y] = s->x, f->slines1[s->y] = s;
-		if (s->x + s->n > max[s->y]) max[s->y] = s->x + s->n, f->slines2[s->y] = s;
+	for (i = 0; i < f->nsearch_pos; i++) {
+		struct search *s = &f->search_pos[i];
+		int xe;
+		if (s->x < min[s->y]) min[s->y] = s->x, f->slines1[s->y] = s->idx;
+		if (s->n == 1) xe = safe_add(s->x, s->co);
+		else xe = safe_add(s->x, s->n);
+		if (xe > max[s->y]) max[s->y] = xe, f->slines2[s->y] = s->idx + s->co - 1;
 	}
 	mem_free(min);
 	mem_free(max);
+	return 0;
 }
 
 static inline int is_spc(chr *cc)
@@ -1522,14 +1390,71 @@ static inline int is_spc(chr *cc)
 	return cc->ch <= ' ' || cc->at & ATTR_FRAME;
 }
 
+static int n_chr, n_pos;
+static char_t srch_last_chr;
+static int srch_last_x, srch_last_y;
+static int srch_cont;
+
+static void get_srch_reset(void)
+{
+	n_chr = n_pos = 0;
+	srch_last_chr = ' ';
+	srch_last_x = srch_last_y = -1;
+	srch_cont = 0;
+}
+
+static int add_srch_chr(struct f_data *f, unsigned c, int x, int y, int nn)
+{
+	if (c == ' ' && srch_last_chr == ' ') return 0;
+	if (c == '_') {
+		struct link *l = get_link_at_location(f, x, y);
+		if (l && (l->type == L_SELECT || l->type == L_FIELD || l->type == L_AREA))
+			return 0;
+	}
+	srch_last_chr = c;
+	if (f->search_chr) f->search_chr[n_chr] = c;
+	if (n_chr == MAXINT) return -1;
+	n_chr++;
+	if (srch_cont < 0xffff && x == srch_last_x + 1 && y == srch_last_y && nn == 1) {
+		srch_cont++;
+		if (f->search_pos)
+			f->search_pos[n_pos - 1].co = (unsigned short)srch_cont;
+	} else {
+		if (f->search_pos) {
+			f->search_pos[n_pos].idx = n_chr - 1;
+			f->search_pos[n_pos].x = x;
+			f->search_pos[n_pos].y = y;
+			f->search_pos[n_pos].n = (unsigned short)nn;
+			if (f->search_pos[n_pos].n != nn)
+				f->search_pos[n_pos].n = (unsigned short)~0U;
+			f->search_pos[n_pos].co = 1;
+		}
+		srch_cont = 1;
+		if (n_pos == MAXINT) return -1;
+		n_pos++;
+	}
+	if (nn == 1) {
+		srch_last_x = x;
+		srch_last_y = y;
+	} else {
+		srch_last_x = -1;
+		srch_last_y = -1;
+	}
+	return 0;
+}
+
 static int get_srch(struct f_data *f)
 {
 	struct node *n;
-	int cnt = 0;
-	int cc = !f->search;
+	get_srch_reset();
+#define add_srch(c_, x_, y_, n_)		\
+do {						\
+	if (add_srch_chr(f, c_, x_, y_, n_))	\
+		return -1;			\
+} while (0)
 	foreachback(n, f->nodes) {
 		int x, y;
-		int xm = n->x + n->xw, ym = n->y + n->yw;
+		int xm = safe_add(n->x, n->xw), ym = safe_add(n->y, n->yw);
 		/*printf("%d %d - %d %d\n", n->x, n->y, xm, ym);
 		fflush(stdout);*/
 		for (y = n->y; y < ym && y < f->y; y++) {
@@ -1540,43 +1465,55 @@ static int get_srch(struct f_data *f)
 				if (c == ' ' && ns) continue;
 				c = charset_upcase(c, f->opt.cp);
 				if (ns) {
-					if (!cc) add_srch_chr(f, c, x, y, 1);
-					else cnt++;
+					add_srch(c, x, y, 1);
 					ns = 0;
 					continue;
 				}
-				if (c != ' ')  if (!cc) add_srch_chr(f, c, x, y, 1);
-					       else cnt++;
-				else {
+				if (c != ' ') {
+					add_srch(c, x, y, 1);
+				} else {
 					int xx;
-					for (xx = x + 1; xx < xm && xx < f->data[y].l; xx++) if (!is_spc(&f->data[y].d[xx])) goto ja_uz_z_toho_programovani_asi_zcvoknu;
+					for (xx = safe_add(x, 1); xx < xm && xx < f->data[y].l; xx++) if (!is_spc(&f->data[y].d[xx])) goto ja_uz_z_toho_programovani_asi_zcvoknu;
 					xx = x;
 					ja_uz_z_toho_programovani_asi_zcvoknu:
-					if (!cc) add_srch_chr(f, ' ', x, y, xx - x);
-					else cnt++;
+				/* uz jsem zcvoknul, trpim poruchou osobnosti */
+					add_srch(' ', x, y, xx - x);
 					if (xx == x) goto uz_jsem_zcvoknul__jsem_psychopat__trpim_poruchou_osobnosti;
 					x = xx - 1;
 				}
 			}
 			uz_jsem_zcvoknul__jsem_psychopat__trpim_poruchou_osobnosti:
-			if (!cc) add_srch_chr(f, ' ', x, y, 0);
-			else cnt++;
+			add_srch(' ', x, y, 0);
 		}
 	}
-	return cnt;
-	
+#undef add_srch
+	return 0;
 }
 
-void get_search_data(struct f_data *f)
+int get_search_data(struct f_data *f)
 {
-	int n;
-	if (f->search) return;
-	n = get_srch(f);
-	f->nsearch = 0;
-	if ((unsigned)n > MAXINT / sizeof(struct search)) overalloc();
-	f->search = mem_alloc(n * sizeof(struct search));
-	get_srch(f);
-	while (f->nsearch && f->search[f->nsearch - 1].c == ' ') f->nsearch--;
-	/*debug("!");*/
-	sort_srch(f);
+	if (f->search_pos) return 0;
+	if (get_srch(f)) return -1;
+	if ((unsigned)n_chr > MAXINT / sizeof(char_t) || (unsigned)n_pos > MAXINT / sizeof(struct search)) return -1;
+	f->search_chr = mem_alloc_mayfail(n_chr * sizeof(char_t));
+	if (!f->search_chr) return -1;
+	f->search_pos = mem_alloc_mayfail(n_pos * sizeof(struct search));
+	if (!f->search_pos) {
+		mem_free(f->search_chr);
+		f->search_chr = NULL;
+		return -1;
+	}
+	if (get_srch(f)) internal("get_search_data: get_srch should not fail second time");
+	while (n_chr && f->search_chr[n_chr - 1] == ' ') n_chr--;
+	f->nsearch_chr = n_chr;
+	f->nsearch_pos = n_pos;
+	if (sort_srch(f)) {
+		mem_free(f->search_pos);
+		f->search_pos = NULL;
+		mem_free(f->search_chr);
+		f->search_chr = NULL;
+		f->nsearch_chr = f->nsearch_pos = 0;
+		return -1;
+	}
+	return 0;
 }

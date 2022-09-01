@@ -12,10 +12,11 @@
 /* DEBUG LEVEL:
  *		 0=vsechno vypnuty
  *		 1=leaky
- *		 2=leaky, ruda zona, alloc, realloc a free patterny
+ *		 2=leaky, ruda zona
+ *		 3=leaky, ruda zona, alloc, realloc a free patterny
  *		-1=tajny level ;-)
  */
-/* nastavuje se v configure --enable-debuglevel=-1,0,1,2
+/* nastavuje se v configure --enable-debuglevel=-1,0,1,2,3
 #define DEBUGLEVEL			2
 */
 
@@ -30,21 +31,28 @@
 #define LEAK_DEBUG
 #endif
 
-#define LINKS_MANUAL_URL		(!strcmp(language_name(current_language),"Czech") || !strcmp(language_name(current_language),"Slovak")?\
+#define LINKS_MANUAL_URL		(!strcmp(cast_const_char language_name(get_current_language()),"Czech") || !strcmp(cast_const_char language_name(get_current_language()),"Slovak")?\
 					"http://links.twibright.com/user.html":\
 					"http://links.twibright.com/user_en.html")
-#define LINKS_HOMEPAGE_URL		(!strcmp(language_name(current_language),"Czech") || !strcmp(language_name(current_language),"Slovak")?\
+#define LINKS_HOMEPAGE_URL		(!strcmp(cast_const_char language_name(get_current_language()),"Czech") || !strcmp(cast_const_char language_name(get_current_language()),"Slovak")?\
 					"http://links.twibright.com/index_cz.php":\
 					"http://links.twibright.com/")
-#define LINKS_CALIBRATION_URL		(!strcmp(language_name(current_language),"Czech") || !strcmp(language_name(current_language),"Slovak")?\
+#define LINKS_CALIBRATION_URL		(!strcmp(cast_const_char language_name(get_current_language()),"Czech") || !strcmp(cast_const_char language_name(get_current_language()),"Slovak")?\
 					"http://links.twibright.com/kalibrace.html":\
 					"http://links.twibright.com/calibration.html")
 
 #define LINKS_SOCK_NAME			"socket"
 #define LINKS_PORT			23755
+#define LINKS_G_PORT_START		32768
+#define LINKS_G_PORT_LEN		16384
 #define MAX_BIND_TRIES			3
+#define AF_UNIX_SOCKET_TIMEOUT		2
 
 #define FG_POLL_TIME			500
+
+#define HEAPMIN_FACTOR			100
+#define HEAPMIN_INTERVAL		10000
+#define MALLOC_TRIM_INTERVAL		300000
 
 #define DNS_TIMEOUT			3600000UL
 
@@ -53,8 +61,8 @@
 #define MAX_KEEPALIVE_CONNECTIONS	30
 #define KEEPALIVE_CHECK_TIME		20000
 
-#define MAX_REDIRECTS			10
-#define MAX_CACHED_REDIRECTS		5
+#define MAX_REDIRECTS			15
+#define MAX_CACHED_REDIRECTS		10
 
 #define DOWNLOAD_NAME_TRIES		10000
 
@@ -66,7 +74,7 @@
 
 #define COL(x)				(x)
 
-#define COLOR_MENU			(term && !term->spec->braille ? COL(070) : COL(007))
+#define COLOR_MENU_TEXT			(term && !term->spec->braille ? COL(070) : COL(007))
 #define COLOR_MENU_FRAME		(term && !term->spec->braille ? COL(070) : COL(007))
 #define COLOR_MENU_SELECTED		(term && !term->spec->braille ? COL(007) : COL(007))
 #define COLOR_MENU_HOTKEY		(term && !term->spec->braille ? COL(007) : COL(0107))
@@ -97,9 +105,7 @@
 #define DIALOG_FRAME			2
 
 #define COLOR_TITLE			COL(007)
-#define COLOR_TITLE_BG			COL(007)
 #define COLOR_STATUS			COL(070)
-#define COLOR_STATUS_BG			COL(007)
 
 #define G_BFU_DEFAULT_FONT		"century-medium-roman-serif-vari"
 #define G_BFU_DEFAULT_FONT_SIZE		16
@@ -119,7 +125,7 @@
 #define G_DIALOG_HLINE_SPACE		3
 #define G_DIALOG_VLINE_SPACE		4
 #define G_DIALOG_LEFT_INNER_BORDER	16
-#define G_DIALOG_TOP_INNER_BORDER	(G_BFU_FONT_SIZE < 24 ? 8 : G_BFU_FONT_SIZE - 16)
+#define G_DIALOG_TOP_INNER_BORDER	(G_BFU_FONT_SIZE < 20 ? 8 : G_BFU_FONT_SIZE - 12)
 
 #define G_DIALOG_BUTTON_SPACE		16
 #define G_DIALOG_CHECKBOX_SPACE		8
@@ -137,6 +143,9 @@
 
 #define G_DIALOG_BUTTON_L		"[ "
 #define G_DIALOG_BUTTON_R		" ]"
+
+#define G_LEFT_ARROW			" \342\206\220 "
+#define MENU_SUBMENU			(!F ? cast_uchar ">" : cast_uchar "\342\206\222")
 
 #define G_SCROLL_BAR_WIDTH		12
 #define G_SCROLL_BAR_MIN_SIZE		20
@@ -162,7 +171,7 @@
 #define DISPLAY_TIME_MIN		200
 #define DISPLAY_TIME_MAX_FIRST		1000
 #define DISPLAY_TIME			15
-#define IMG_DISPLAY_TIME		4
+#define IMG_DISPLAY_TIME		7
 
 #define STAT_UPDATE_MIN			100
 #define STAT_UPDATE_MAX			1000
@@ -176,14 +185,19 @@
 #define HTML_FRAME_CHAR_HEIGHT		16
 #define HTML_TABLE_2ND_PASS
 #define HTML_DEFAULT_INPUT_SIZE		20
+#define HTML_MINIMAL_TEXTAREA_WIDTH	6
 #define HTML_DEFAULT_TEXTAREA_WIDTH	40
 #define HTML_DEFAULT_TEXTAREA_HEIGHT	7
 
 #define MAX_INPUT_URL_LEN		4096
 
+#ifdef DOS
+#define SPD_DISP_TIME			1000
+#else
 #define SPD_DISP_TIME			200
-#define CURRENT_SPD_SEC			50
-#define CURRENT_SPD_AFTER		100
+#endif
+#define CURRENT_SPD_SEC			(10000 / SPD_DISP_TIME)
+#define CURRENT_SPD_AFTER		(20000 / SPD_DISP_TIME)
 
 #define RESOURCE_INFO_REFRESH		100
 

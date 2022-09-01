@@ -8,9 +8,9 @@
 #ifdef FS_UNIX_RIGHTS
 static void setrwx(int m, unsigned char *p)
 {
-	if(m & S_IRUSR) p[0] = 'r';
-	if(m & S_IWUSR) p[1] = 'w';
-	if(m & S_IXUSR) p[2] = 'x';
+	if (m & S_IRUSR) p[0] = 'r';
+	if (m & S_IWUSR) p[1] = 'w';
+	if (m & S_IXUSR) p[2] = 'x';
 }
 
 static void setst(int m, unsigned char *p)
@@ -40,7 +40,7 @@ static void stat_mode(unsigned char **p, int *l, struct stat *stp)
 {
 	unsigned char c = '?';
 	if (stp) {
-		if (0) ;
+		if (0) {}
 #ifdef S_ISBLK
 		else if (S_ISBLK(stp->st_mode)) c = 'b';
 #endif
@@ -84,19 +84,21 @@ static void stat_links(unsigned char **p, int *l, struct stat *stp)
 {
 #ifdef FS_UNIX_HARDLINKS
 	unsigned char lnk[64];
-	if (!stp) add_to_str(p, l, "    ");
+	if (!stp) add_to_str(p, l, cast_uchar "    ");
 	else {
-		sprintf(lnk, "%3d ", (int)stp->st_nlink);
+		sprintf(cast_char lnk, "%3ld ", (unsigned long)stp->st_nlink);
 		add_to_str(p, l, lnk);
 	}
 #endif
 }
 
-int last_uid = -1;
-char last_user[64];
+#ifdef FS_UNIX_USERS
+static int last_uid = -1;
+static unsigned char last_user[64];
 
-int last_gid = -1;
-char last_group[64];
+static int last_gid = -1;
+static unsigned char last_group[64];
+#endif
 
 static void stat_user(unsigned char **p, int *l, struct stat *stp, int g)
 {
@@ -107,7 +109,7 @@ static void stat_user(unsigned char **p, int *l, struct stat *stp, int g)
 	unsigned char *pp;
 	int i;
 	if (!stp) {
-		add_to_str(p, l, "         ");
+		add_to_str(p, l, cast_uchar "         ");
 		return;
 	}
 	id = !g ? stp->st_uid : stp->st_gid;
@@ -115,55 +117,65 @@ static void stat_user(unsigned char **p, int *l, struct stat *stp, int g)
 	if (!g && id == last_uid && last_uid != -1) goto a;
 	if (g && id == last_gid && last_gid != -1) goto a;
 	if (!g) {
-		if (!(pwd = getpwuid(id)) || !pwd->pw_name) sprintf(pp, "%d", id);
-		else sprintf(pp, "%.8s", pwd->pw_name);
+		ENULLLOOP(pwd, getpwuid(id));
+		if (!pwd || !pwd->pw_name) sprintf(cast_char pp, "%d", id);
+		else sprintf(cast_char pp, "%.8s", pwd->pw_name);
 		last_uid = id;
 	} else {
-		if (!(grp = getgrgid(id)) || !grp->gr_name) sprintf(pp, "%d", id);
-		else sprintf(pp, "%.8s", grp->gr_name);
+		ENULLLOOP(grp, getgrgid(id));
+		if (!grp || !grp->gr_name) sprintf(cast_char pp, "%d", id);
+		else sprintf(cast_char pp, "%.8s", grp->gr_name);
 		last_gid = id;
 	}
 	a:
 	add_to_str(p, l, pp);
-	for (i = strlen(pp); i < 8; i++) add_chr_to_str(p, l, ' ');
+	for (i = (int)strlen(cast_const_char pp); i < 8; i++) add_chr_to_str(p, l, ' ');
 	add_chr_to_str(p, l, ' ');
 #endif
 }
 
 static void stat_size(unsigned char **p, int *l, struct stat *stp)
 {
-	unsigned char size[64];
-	if (!stp) z: add_to_str(p, l, "         ");
-	else {
-		if ((long)(unsigned long)stp->st_size == stp->st_size) {
-			sprintf(size, "%8lu ", (unsigned long)stp->st_size);
-			add_to_str(p, l, size);
-		} else goto z;
+	unsigned char num[64];
+	const int digits = 8;
+	int i;
+	if (!stp) {
+		num[0] = 0;
+	} else {
+		snzprint(num, sizeof num, stp->st_size);
 	}
+	for (i = (int)strlen(cast_const_char num); i < digits; i++)
+		add_chr_to_str(p, l, ' ');
+	add_to_str(p, l, num);
+	add_chr_to_str(p, l, ' ');
 }
 
 static void stat_date(unsigned char **p, int *l, struct stat *stp)
 {
-	time_t current_time = time(NULL);
+	time_t current_time;
 	time_t when;
 	struct tm *when_local;
 	unsigned char *fmt;
 	unsigned char str[13];
+	static unsigned char fmt1[] = "%b %e  %Y";
+	static unsigned char fmt2[] = "%b %e %H:%M";
 	int wr;
+	EINTRLOOPX(current_time, time(NULL), (time_t)-1);
 	if (!stp) {
-		add_to_str(p, l, "             ");
-		return;
+		wr = 0;
+		goto set_empty;
 	}
 	when = stp->st_mtime;
 	when_local = localtime(&when);
-	if (current_time > when + 6L * 30L * 24L * 60L * 60L || 
-	    current_time < when - 60L * 60L) fmt = "%b %e  %Y";
-	else fmt = "%b %e %H:%M";
+	if ((ulonglong)current_time > (ulonglong)when + 6L * 30L * 24L * 60L * 60L ||
+	    (ulonglong)current_time < (ulonglong)when - 60L * 60L) fmt = fmt1;
+	else fmt = fmt2;
 #ifdef HAVE_STRFTIME
-	wr = strftime(str, 13, fmt, when_local);
+	wr = (int)strftime(cast_char str, 13, cast_const_char fmt, when_local);
 #else
 	wr = 0;
 #endif
+	set_empty:
 	while (wr < 12) str[wr++] = ' ';
 	str[12] = 0;
 	add_to_str(p, l, str);
@@ -175,11 +187,12 @@ static unsigned char *get_filename(unsigned char *url)
 	unsigned char *p, *m;
 	int ml;
 #ifdef DOS_FS
-	if (url[7] == '/' && strchr(url + 8, ':')) url++;
+	if (url[7] == '/' && strchr(cast_const_char(url + 8), ':')) url++;
 #endif
-	for (p = url + 7; *p && *p != POST_CHAR; p++) ;
+	for (p = url + 7; *p && *p != POST_CHAR; p++)
+		;
 	m = init_str(), ml = 0;
-	add_conv_str(&m, &ml, url + 7, p - url - 7, -2);
+	add_conv_str(&m, &ml, url + 7, (int)(p - url - 7), -2);
 	return m;
 }
 
@@ -188,25 +201,24 @@ struct dirs {
 	unsigned char *f;
 };
 
-int comp_de(struct dirs *, struct dirs *); /* prototype */
-
-int comp_de(struct dirs *d1, struct dirs *d2)
+LIBC_CALLBACK static int comp_de(struct dirs *d1, struct dirs *d2)
 {
 	if (d1->f[0] == '.' && d1->f[1] == '.' && !d1->f[2]) return -1;
 	if (d2->f[0] == '.' && d2->f[1] == '.' && !d2->f[2]) return 1;
 	if (d1->s[0] == 'd' && d2->s[0] != 'd') return -1;
 	if (d1->s[0] != 'd' && d2->s[0] == 'd') return 1;
-	return strcmp(d1->f, d2->f);
+	return strcmp(cast_const_char d1->f, cast_const_char d2->f);
 }
 
 void file_func(struct connection *c)
 {
 	struct cache_entry *e;
-	unsigned char *file, *name, *head;
+	unsigned char *file, *name, *head = NULL; /* against warning */
 	int fl;
 	DIR *d;
 	int h, r;
 	struct stat stt;
+	int rs;
 	if (anonymous) {
 		setcstate(c, S_BAD_URL);
 		abort_connection(c);
@@ -215,77 +227,99 @@ void file_func(struct connection *c)
 	if (!(name = get_filename(c->url))) {
 		setcstate(c, S_OUT_OF_MEM); abort_connection(c); return;
 	}
-	if (stat(name, &stt)) {
+	EINTRLOOP(rs, stat(cast_const_char name, &stt));
+	if (rs) {
 		mem_free(name);
-		setcstate(c, -errno); abort_connection(c); return;
+		setcstate(c, get_error_from_errno(errno)); abort_connection(c); return;
 	}
 	if (!S_ISDIR(stt.st_mode) && !S_ISREG(stt.st_mode)) {
 		mem_free(name);
 		setcstate(c, S_FILE_TYPE); abort_connection(c); return;
 	}
-	if ((h = open(name, O_RDONLY | O_NOCTTY)) == -1) {
+	h = c_open(name, O_RDONLY | O_NOCTTY);
+	if (h == -1) {
 		int er = errno;
-		if ((d = opendir(name))) goto dir;
+		d = c_opendir(name);
+		if (d) goto dir;
 		mem_free(name);
-		setcstate(c, -er); abort_connection(c); return;
+		setcstate(c, get_error_from_errno(er));
+		abort_connection(c);
+		return;
 	}
-	set_bin(h);
 	if (S_ISDIR(stt.st_mode)) {
 		struct dirs *dir;
 		int dirl;
 		int i;
+		int er;
 		struct dirent *de;
-		d = opendir(name);
-		close(h);
+		d = c_opendir(name);
+		er = errno;
+		EINTRLOOP(rs, close(h));
 		if (!d) {
 			mem_free(name);
-			setcstate(c, -errno); abort_connection(c); return;
+			setcstate(c, get_error_from_errno(er)); abort_connection(c); return;
 		}
 		dir:
 		dir = DUMMY, dirl = 0;
-		if (name[0] && !dir_sep(name[strlen(name) - 1])) {
-			if (get_cache_entry(c->url, &e)) {
-				mem_free(name);
-				closedir(d);
-				setcstate(c, S_OUT_OF_MEM); abort_connection(c); return;
+		if (name[0] && !dir_sep(name[strlen(cast_const_char name) - 1])) {
+			if (!c->cache) {
+				if (get_cache_entry(c->url, &c->cache)) {
+					mem_free(name);
+					closedir(d);
+					setcstate(c, S_OUT_OF_MEM); abort_connection(c); return;
+				}
+				c->cache->refcount--;
 			}
-			c->cache = e;
+			e = c->cache;
 			if (e->redirect) mem_free(e->redirect);
 			e->redirect = stracpy(c->url);
 			e->redirect_get = 1;
-			add_to_strn(&e->redirect, "/");
+			add_to_strn(&e->redirect, cast_uchar "/");
 			mem_free(name);
 			closedir(d);
 			goto end;
 		}
+#ifdef FS_UNIX_USERS
 		last_uid = -1;
 		last_gid = -1;
+#endif
 		file = init_str();
 		fl = 0;
-		add_to_str(&file, &fl, "<html><head><title>");
-		add_conv_str(&file, &fl, name, strlen(name), -1);
-		add_to_str(&file, &fl, "</title></head><body><h2>Directory ");
-		add_conv_str(&file, &fl, name, strlen(name), -1);
-		add_to_str(&file, &fl, "</h2><pre>");
-		while ((de = readdir(d))) {
+		add_to_str(&file, &fl, cast_uchar "<html><head><title>");
+		add_conv_str(&file, &fl, name, (int)strlen(cast_const_char name), -1);
+		add_to_str(&file, &fl, cast_uchar "</title></head><body><h2>Directory ");
+		add_conv_str(&file, &fl, name, (int)strlen(cast_const_char name), -1);
+		add_to_str(&file, &fl, cast_uchar "</h2>\n<pre>");
+		while (1) {
 			struct stat stt, *stp;
 			unsigned char **p;
 			int l;
 			unsigned char *n;
-			if (!strcmp(de->d_name, ".")) continue;
+			ENULLLOOP(de, (void *)readdir(d));
+			if (!de) break;
+			if (!strcmp(cast_const_char de->d_name, ".")) continue;
+			if (!strcmp(cast_const_char de->d_name, "..")) {
+				unsigned char *n = name;
+#if defined(DOS_FS) || defined(SPAD)
+				unsigned char *nn = cast_uchar strchr(cast_const_char n, ':');
+				if (nn) n = nn + 1;
+#endif
+				if (strspn(cast_const_char n, dir_sep('\\') ? "/\\" : "/") == strlen(cast_const_char n))
+					continue;
+			}
 			if ((unsigned)dirl > MAXINT / sizeof(struct dirs) - 1) overalloc();
 			dir = mem_realloc(dir, (dirl + 1) * sizeof(struct dirs));
-			dir[dirl].f = stracpy(de->d_name);
+			dir[dirl].f = stracpy(cast_uchar de->d_name);
 			*(p = &dir[dirl++].s) = init_str();
 			l = 0;
 			n = stracpy(name);
-			add_to_strn(&n, de->d_name);
+			add_to_strn(&n, cast_uchar de->d_name);
 #ifdef FS_UNIX_SOFTLINKS
-			if (lstat(n, &stt))
+			EINTRLOOP(rs, lstat(cast_const_char n, &stt));
 #else
-			if (stat(n, &stt))
+			EINTRLOOP(rs, stat(cast_const_char n, &stt));
 #endif
-			     stp = NULL;
+			if (rs) stp = NULL;
 			else stp = &stt;
 			mem_free(n);
 			stat_mode(p, &l, stp);
@@ -311,7 +345,7 @@ void file_func(struct connection *c)
 					size += ALLOC_GR;
 					if ((unsigned)size > MAXINT) overalloc();
 					buf = mem_alloc(size);
-					r = readlink(n, buf, size);
+					EINTRLOOP(r, (int)readlink(cast_const_char n, cast_char buf, size));
 				} while (r == size);
 				if (r == -1) goto yyy;
 				buf[r] = 0;
@@ -323,66 +357,90 @@ void file_func(struct connection *c)
 				mem_free(n);
 			}
 #endif
-			/*add_to_str(&file, &fl, "   ");*/
+			/*add_to_str(&file, &fl, cast_uchar "   ");*/
 			add_to_str(&file, &fl, dir[i].s);
-			add_to_str(&file, &fl, "<a href=\"./");
-			add_conv_str(&file, &fl, dir[i].f, strlen(dir[i].f), 1);
-			if (dir[i].s[0] == 'd') add_to_str(&file, &fl, "/");
+			add_to_str(&file, &fl, cast_uchar "<a href=\"./");
+			add_conv_str(&file, &fl, dir[i].f, (int)strlen(cast_const_char dir[i].f), 1);
+			if (dir[i].s[0] == 'd') add_to_str(&file, &fl, cast_uchar "/");
 			else if (lnk) {
 				struct stat st;
 				unsigned char *n = stracpy(name);
 				add_to_strn(&n, dir[i].f);
-				if (!stat(n, &st)) if (S_ISDIR(st.st_mode)) add_to_str(&file, &fl, "/");
+				EINTRLOOP(rs, stat(cast_const_char n, &st));
+				if (!rs) if (S_ISDIR(st.st_mode)) add_to_str(&file, &fl, cast_uchar "/");
 				mem_free(n);
 			}
-			add_to_str(&file, &fl, "\">");
-			/*if (dir[i].s[0] == 'd') add_to_str(&file, &fl, "<font color=\"yellow\">");*/
-			add_conv_str(&file, &fl, dir[i].f, strlen(dir[i].f), 0);
-			/*if (dir[i].s[0] == 'd') add_to_str(&file, &fl, "</font>");*/
-			add_to_str(&file, &fl, "</a>");
+			add_to_str(&file, &fl, cast_uchar "\">");
+			/*if (dir[i].s[0] == 'd') add_to_str(&file, &fl, cast_uchar "<font color=\"yellow\">");*/
+			add_conv_str(&file, &fl, dir[i].f, (int)strlen(cast_const_char dir[i].f), 0);
+			/*if (dir[i].s[0] == 'd') add_to_str(&file, &fl, cast_uchar "</font>");*/
+			add_to_str(&file, &fl, cast_uchar "</a>");
 			if (lnk) {
-				add_to_str(&file, &fl, " -> ");
+				add_to_str(&file, &fl, cast_uchar " -> ");
 				add_to_str(&file, &fl, lnk);
 				mem_free(lnk);
 			}
-			add_to_str(&file, &fl, "\n");
+			add_to_str(&file, &fl, cast_uchar "\n");
 		}
 		mem_free(name);
 		for (i = 0; i < dirl; i++) mem_free(dir[i].s), mem_free(dir[i].f);
 		mem_free(dir);
-		add_to_str(&file, &fl, "</pre></body></html>\n");
-		head = stracpy("\r\nContent-Type: text/html\r\n");
+		add_to_str(&file, &fl, cast_uchar "</pre></body></html>\n");
+		head = stracpy(cast_uchar "\r\nContent-Type: text/html\r\n");
 	} else {
 		mem_free(name);
-		/* + !stt.st_size is there because of bug in Linux. Read returns
-		   -EACCES when reading 0 bytes to invalid address */
-		if (stt.st_size > MAXINT) {
-			close(h);
+		if (
+#ifndef __WATCOMC__
+		    stt.st_size < 0 ||
+#endif
+		    stt.st_size > MAXINT) {
+			EINTRLOOP(rs, close(h));
 			setcstate(c, S_LARGE_FILE); abort_connection(c);
 			return;
 		}
-		file = mem_alloc(stt.st_size + !stt.st_size);
-		if ((r = read(h, file, stt.st_size)) != stt.st_size) {
-			mem_free(file); close(h);
-			setcstate(c, r == -1 ? -errno : S_FILE_ERROR);
+		/* + !stt.st_size is there because of bug in Linux. Read returns
+		   -EACCES when reading 0 bytes to invalid address */
+		file = mem_alloc_mayfail((size_t)stt.st_size + !stt.st_size);
+		if (!file) {
+			EINTRLOOP(rs, close(h));
+			setcstate(c, S_OUT_OF_MEM);
 			abort_connection(c); return;
 		}
-		close(h);
-		fl = stt.st_size;
-		head = stracpy("");
+		if ((r = hard_read(h, file, (int)stt.st_size))
+#ifdef OPENVMS
+			< 0
+#else
+			!= stt.st_size
+#endif
+			) {
+			mem_free(file);
+			EINTRLOOP(rs, close(h));
+			setcstate(c, r == -1 ? get_error_from_errno(errno) : S_FILE_ERROR);
+			abort_connection(c); return;
+		}
+		fl = r;
+		EINTRLOOP(rs, close(h));
+		head = stracpy(cast_uchar "");
 	}
-	if (get_cache_entry(c->url, &e)) {
-		mem_free(file);
-		setcstate(c, S_OUT_OF_MEM); abort_connection(c); return;
+	if (!c->cache) {
+		if (get_cache_entry(c->url, &c->cache)) {
+			mem_free(file);
+			mem_free(head);
+			setcstate(c, S_OUT_OF_MEM); abort_connection(c); return;
+		}
+		c->cache->refcount--;
 	}
+	e = c->cache;
 	if (e->head) mem_free(e->head);
 	e->head = head;
-	c->cache = e;
-	add_fragment(e, 0, file, fl);
+	if ((r = add_fragment(e, 0, file, fl)) < 0) {
+		mem_free(file);
+		setcstate(c, r); abort_connection(c); return;
+	}
 	truncate_entry(e, fl, 1);
 	mem_free(file);
 	end:
 	c->cache->incomplete = 0;
-	setcstate(c, S_OK);
+	setcstate(c, S__OK);
 	abort_connection(c);
 }

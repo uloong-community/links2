@@ -31,8 +31,8 @@ void lru_insert(struct lru *cache, void *entry, struct lru_entry ** row,
 	}
 	*row=new_entry;
 	cache->top=new_entry;
-cache->bytes+=bytes_consumed;
-	cache->items++;		
+	cache->bytes+=bytes_consumed;
+	cache->items++;
 }
 
 /* Returns bottom (or NULL if the cache is empty) but doesn't
@@ -50,12 +50,12 @@ void * lru_get_bottom(struct lru *cache)
 void lru_destroy_bottom(struct lru* cache)
 {
 	struct lru_entry *it=cache->bottom;
-	
+
 	cache->bytes-=cache->bottom->bytes_consumed;
 	cache->items--;
 	cache->bottom=it->above;
 	if (cache->bottom) cache->bottom->below=NULL; else cache->top=NULL;
-	
+
 	if (it->next){
 		it->next->previous=it->previous;
 	}
@@ -66,10 +66,10 @@ void lru_destroy_bottom(struct lru* cache)
 /* Returns a value of "data"
  * template is what we search for.
  */
-void *lru_lookup(struct lru *cache, void *template, struct lru_entry *ptr)
+void *lru_lookup(struct lru *cache, void *templat, struct lru_entry *ptr)
 {
 	while (ptr){
-		if (!cache->compare_function(ptr->data,template)){
+		if (!cache->compare_function(ptr->data,templat)){
 			/* Found */
 			if (ptr->above){
 				if (ptr->below){
@@ -90,15 +90,13 @@ void *lru_lookup(struct lru *cache, void *template, struct lru_entry *ptr)
 	return NULL;
 }
 
-void lru_init (struct lru *cache, int
-(*compare_function)(void *entry, void *template), int max_bytes)
+void lru_init (struct lru *cache, int (*compare_function)(void *entry, void *templat))
 {
 	cache->compare_function=compare_function;
 	cache->top=NULL;
 	cache->bottom=NULL;
 	cache->bytes=0;
 	cache->items=0;
-	cache->max_bytes=max_bytes;
 }
 
 #endif

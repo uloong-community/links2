@@ -4,13 +4,13 @@
  */
 
 /* Takovej mensi problemek se scrollovanim:
- * 
+ *
  * Mikulas a Xy zpusobili, ze scrollovani a prekreslovani je asynchronni. To znamena, ze
  * je v tom peknej bordylek. Kdyz BFU scrollne s oknem, tak se zavola funkce scroll. Ta
  * posle Xum XCopyArea (prekopiruje prislusny kus okna) a vygeneruje eventu
  * (GraphicsExpose) na postizenou (odkrytou) oblast. Funkce XCopyArea pripadne vygeneruje
  * dalsi GraphicsExpose eventu na postizenou oblast, ktera se muze objevit, kdyz je
- * linksove okno prekryto jinym oknem. 
+ * linksove okno prekryto jinym oknem.
  *
  * Funkce scroll skonci. V event handleru se nekdy v budoucnosti (treba za tyden)
  * zpracuji eventy od Xu, mezi nimi i GraphicsExpose - tedy prekreslovani postizenych
@@ -34,13 +34,13 @@
  * fronty. Ve funkci na zpracovani Xovych eventu se zpracuji eventy z teto fronty. Na
  * zacatku scrollovaci funkce se projedou vsechny eventy ve zvlastni fronte a updatuji se
  * jim souradnice podle prislusneho scrollu.
- * 
+ *
  * Na to jsem ja vymyslel uzasnou vymluvu: co kdyz 1. scroll vyrobi nejake postizene
  * oblasti a 2. scroll bude mit jinou clipovaci oblast, ktera bude tu postizenou oblast
  * zasahovat z casti. Tak to se bude jako ta postizena oblast stipat na casti a ty casti
  * se posunou podle toho, jestli jsou zasazene tim 2. scrollem? Tim jsem ho utrel, jak
- * zpoceny celo. 
- * 
+ * zpoceny celo.
+ *
  * Takze se to nakonec udela tak, ze ze scrollu vratim hromadu rectanglu, ktere se maji
  * prekreslit, a Mikulas si s tim udela, co bude chtit. Podobne jako ve svgalib, kde se
  * vrati 1 a Mikulas si prislusnou odkrytou oblast prekresli sam. Doufam jen, ze to je
@@ -54,8 +54,8 @@
  * pomoci malloc.
  */
 
-/* Pozor: po kazdem XSync se musi dat
- * register_bottom_half(x_process_events, NULL);
+/* Pozor: po kazdem XSync nebo XFlush se musi dat
+ * X_SCHEDULE_PROCESS_EVENTS
  * jinak to bude cekat na filedescriptoru, i kdyz to ma eventy uz ve fronte.
  *	-- mikulas
  */
@@ -69,36 +69,39 @@
 /* #define SC_DEBUG */
 
 #if defined(X_DEBUG) || defined(SC_DEBUG)
-	#define MESSAGE(a) fprintf(stderr,"%s",a);
-#endif
-
-#ifdef TEXT
-#undef TEXT
+#define MESSAGE(a) fprintf(stderr,"%s",a);
 #endif
 
 #include "links.h"
 
 /* Mikulas je PRASE: definuje makro "format" a navrch to jeste nechce vopravit */
-#ifdef format   
-	#undef format
+#ifdef format
+#undef format
 #endif
 
-#include <stdlib.h>
-#include <stdio.h>
+#if defined(HAVE_XOPENIM) && defined(HAVE_XCLOSEIM) && defined(HAVE_XCREATEIC) && defined(HAVE_XDESTROYIC) && (defined(HAVE_XWCLOOKUPSTRING) || defined(HAVE_XUTF8LOOKUPSTRING))
+#define X_INPUT_METHOD
+#endif
 
 #include <X11/Xlib.h>
 #include <X11/X.h>
 #include <X11/Xutil.h>
-#include <X11/Xlocale.h>
 #include <X11/Xatom.h>
+#if defined(HAVE_X11_XLOCALE_H) && defined(HAVE_XSETLOCALE)
+#include <X11/Xlocale.h>
+#else
+#ifdef HAVE_SETLOCALE
+#undef HAVE_SETLOCALE
+#endif
+#endif
 
 
 #ifndef XK_MISCELLANY
-	#define XK_MISCELLANY
+#define XK_MISCELLANY
 #endif
 
 #ifndef XK_LATIN1
-	#define XK_LATIN1
+#define XK_LATIN1
 #endif
 #include <X11/keysymdef.h>
 
@@ -109,6 +112,7 @@
 #define X_BORDER_WIDTH 4
 #define X_HASH_TABLE_SIZE 64
 
+#define X_MAX_CLIPBOARD_SIZE	(15*1024*1024)
 
 #define XPIXMAPP(a) ((struct x_pixmapa*)(a))
 
@@ -120,10 +124,11 @@ static long (*x_get_color_function)(int);
 static void selection_request(XEvent *event);
 
 static int x_fd;    /* x socket */
-static Display *x_display;   /* display */
+static Display *x_display = NULL;   /* display */
+static unsigned char *x_display_string = NULL;
 static int x_screen;   /* screen */
 static int x_display_height,x_display_width;   /* screen dimensions */
-static int x_black_pixel,x_white_pixel;  /* white and black pixel */
+static unsigned long x_black_pixel;  /* black pixel */
 static int x_depth,x_bitmap_bpp;   /* bits per pixel and bytes per pixel */
 static int x_bitmap_scanline_pad; /* bitmap scanline_padding in bytes */
 static int x_colors;  /* colors in the palette (undefined when there's no palette) */
@@ -133,11 +138,16 @@ static int x_bitmap_bit_order;
 
 
 static Window x_root_window, fake_window;
-static GC x_normal_gc,x_copy_gc,x_drawbitmap_gc,x_scroll_gc;
+static int fake_window_initialized = 0;
+static GC x_normal_gc = 0, x_copy_gc = 0, x_drawbitmap_gc = 0, x_scroll_gc = 0;
 static Colormap x_colormap;
-static Atom x_delete_window_atom, x_wm_protocols_atom, x_sel_atom, x_targets_atom;
+static Atom x_delete_window_atom, x_wm_protocols_atom, x_sel_atom, x_targets_atom, x_utf8_string_atom;
 static Visual* x_default_visual;
-static Pixmap x_icon;
+static Pixmap x_icon = 0;
+
+#ifdef X_INPUT_METHOD
+static XIM xim = NULL;
+#endif
 
 extern struct graphics_driver x_driver;
 
@@ -166,9 +176,20 @@ static struct
 }
 x_hash_table[X_HASH_TABLE_SIZE];
 
-/* string in clipboard is in x_input_encoding */
+/* string in clipboard is in UTF-8 */
 static unsigned char * x_my_clipboard=NULL;
 
+struct window_info {
+#ifdef X_INPUT_METHOD
+	XIC xic;
+#endif
+	Window window;
+};
+
+static inline struct window_info *get_window_info(struct graphics_device *gd)
+{
+	return gd->driver_data;
+}
 
 /*----------------------------------------------------------------------*/
 
@@ -177,17 +198,23 @@ static unsigned char * x_my_clipboard=NULL;
  * provede. Takze jakmile se vrati rizeni do select smycky, tak se provede flush.
  */
 
-static int flush_in_progress=0;
-
-
-
 static void x_wait_for_event(void)
 {
-	fd_set rfds;
+	can_read_timeout(x_fd, -1);
+}
 
-	FD_ZERO(&rfds);
-	FD_SET(x_fd, &rfds);
-	select(x_fd+1, &rfds, NULL, NULL, NULL);
+static void x_process_events(void *data);
+
+static unsigned char flush_in_progress=0;
+static unsigned char process_events_in_progress=0;
+
+static inline void X_SCHEDULE_PROCESS_EVENTS(void)
+{
+	if (!process_events_in_progress)
+	{
+		register_bottom_half(x_process_events,NULL);
+		process_events_in_progress = 1;
+	}
 }
 
 static void x_do_flush(void *ignore)
@@ -196,22 +223,27 @@ static void x_do_flush(void *ignore)
 	 * tipne Xy, tak se nic nedeje, maximalne se zavola XFlush na blbej
 	 * display, ale Xy se nepodelaj */
 
-	ignore=ignore;
-	XFlush(x_display);
 	flush_in_progress=0;
+	XFlush(x_display);
+	X_SCHEDULE_PROCESS_EVENTS();
 }
-
 
 static inline void X_FLUSH(void)
 {
+#ifdef INTERIX
+	/*
+	 * Interix has some bug, it locks up in _XWaitForWritable.
+	 * As a workaround, do synchronous flushes.
+	 */
+	x_do_flush(NULL);
+#else
 	if (!flush_in_progress)
 	{
 		register_bottom_half(x_do_flush,NULL);
 		flush_in_progress=1;
 	}
+#endif
 }
-
-static void x_process_events(void *data);
 
 static int (*old_error_handler)(Display *, XErrorEvent *) = NULL;
 static int failure_happened;
@@ -232,8 +264,8 @@ static void x_prepare_for_failure(void)
 
 static int x_test_for_failure(void)
 {
-	XSync(x_display, 0);
-	register_bottom_half(x_process_events, NULL);
+	XSync(x_display,False);
+	X_SCHEDULE_PROCESS_EVENTS();
 	XSetErrorHandler(old_error_handler);
 	old_error_handler = NULL;
 	return failure_happened;
@@ -250,77 +282,66 @@ static void x_clip_number(int *n,int l,int h)
 static unsigned char * x_set_palette(void)
 {
 	XColor color;
-	int a,r,g,b;
-	int tbl0[4]={0,21845,43690,65535};
-	int tbl1[8]={0,9362,18724,28086,37449,46811,56173,65535};
+	unsigned a;
+	unsigned limit = 1U << (x_depth <= 24 ? x_depth : 24);
 
 	x_colormap=XCreateColormap(x_display,x_root_window,x_default_visual,AllocAll);
 	XInstallColormap(x_display,x_colormap);
 
-	switch(x_depth)
-	{
-		case 4:
-		for (a=0;a<16;a++)
-		{
-			color.red=(a&8)?65535:0;
-			color.green=tbl0[(a>>1)&3];
-			color.blue=(a&1)?65535:0;
-			color.pixel=a;
-			color.flags=DoRed|DoGreen|DoBlue;
-			XStoreColor(x_display,x_colormap,&color);
-		}
-		break;
-
-		case 8:
-		for (a=0;a<256;a++)
-		{
-			color.red=tbl1[(a>>5)&7];
-			color.green=tbl1[(a>>2)&7];
-			color.blue=tbl0[a&3];
-			color.pixel=a;
-			color.flags=DoRed|DoGreen|DoBlue;
-			XStoreColor(x_display,x_colormap,&color);
-		}
-		break;
-
-		case 15:
-                for (a=0;a<32768;a++){
-                       	color.red=((a>>10)&31)*(65535/31);
-                        color.green=((a>>5)&31)*(65535/31);
-       	                color.blue=(a&31)*(65535/31);
-			color.pixel=a;
-			color.flags=DoRed|DoGreen|DoBlue;
-			XStoreColor(x_display,x_colormap,&color);
-                }
-		break;
-		case 16:
-                for (a=0;a<65536;a++){
-                       	color.red=((a>>11)&31)*(65535/31);
-                        color.green=((a>>5)&63)*(65535/63);
-       	                color.blue=(a&31)*(65535/31);
-			color.pixel=a;
-			color.flags=DoRed|DoGreen|DoBlue;
-			XStoreColor(x_display,x_colormap,&color);
-                }
-		break;
-
-		case 24:
-		for (r=0;r<256;r++)
-			for (g=0;g<256;g++)
-				for (b=0;b<256;b++)
-				{
-                       			color.red=r<<8;
-		                        color.green=g<<8;
-       			                color.blue=b<<8;
-					color.pixel=(r<<16)+(g<<8)+(b);
-					color.flags=DoRed|DoGreen|DoBlue;
-					XStoreColor(x_display,x_colormap,&color);
-	       		         }
-			
-		break;
+	for (a = 0; a < limit; a++) {
+		unsigned rgb[3];
+		q_palette(limit, a, 65535, rgb);
+		color.red = rgb[0];
+		color.green = rgb[1];
+		color.blue = rgb[2];
+		color.pixel = a;
+		color.flags = DoRed | DoGreen | DoBlue;
+		XStoreColor(x_display, x_colormap, &color);
 	}
-	
+
 	X_FLUSH();
+	return NULL;
+}
+
+static unsigned char static_color_table[256];
+static int use_static_color_table;
+
+static unsigned char *x_query_palette(void)
+{
+	int i, j;
+	XColor color[256];
+	unsigned char valid[256];
+	int some_valid = 0;
+	memset(color, 0, sizeof color);
+	memset(valid, 0, sizeof valid);
+	for (i = 0; i < 1 << x_depth; i++) {
+		color[i].pixel = i;
+		x_prepare_for_failure();
+		XQueryColor(x_display,XDefaultColormap(x_display,x_screen), &color[i]);
+		if (!x_test_for_failure()) {
+			valid[i] = 1;
+			some_valid = 1;
+		}
+	}
+	if (!some_valid)
+		return stracpy(cast_uchar "Could not query static colormap\n");
+	for (i = 0; i < 1 << x_depth; i++) {
+		double best_distance = 0;
+		int best = -1;
+		unsigned rgb[3];
+		q_palette(1U << x_depth, i, 65535, rgb);
+		for (j = 0; j < 1 << x_depth; j++) {
+			double distance;
+			if (!valid[j]) continue;
+			distance = rgb_distance(rgb[0], rgb[1], rgb[2], color[j].red, color[j].green, color[j].blue);
+			if (best == -1 || distance < best_distance) {
+				best = j;
+				best_distance = distance;
+			}
+		}
+		static_color_table[i] = (unsigned char)best;
+	}
+	use_static_color_table = 1;
 	return NULL;
 }
 
@@ -335,17 +356,43 @@ static inline int trans_key(unsigned char * str, int table)
 
 /* translates X keys to links representation */
 /* return value: 1=valid key, 0=nothing */
-static int x_translate_key(XKeyEvent *e,int *key,int *flag)
+static int x_translate_key(struct graphics_device *gd, XKeyEvent *e,int *key,int *flag)
 {
-	KeySym ks;
+	KeySym ks = 0;
 	static XComposeStatus comp = { NULL, 0 };
-	static char str[16];
-	int table=x_input_encoding<0?drv->codepage:x_input_encoding;
+	static unsigned char str[16];
+#define str_size	((int)(sizeof(str) - 1))
+	int table = x_input_encoding < 0 ? g_kbd_codepage(&x_driver) : x_input_encoding;
 	int len;
 
-	len=XLookupString(e,str,15,&ks,&comp);
-	str[len>15?15:len]=0;
-	if (!len) str[0]=ks, str[1]=0;
+#ifdef X_INPUT_METHOD
+	if (get_window_info(gd)->xic) {
+		Status status;
+#ifndef HAVE_XUTF8LOOKUPSTRING
+		{
+			wchar_t wc;
+			len = XwcLookupString(get_window_info(gd)->xic, e, &wc, 1, &ks, &status);
+			if (len == 1) {
+				strcpy(cast_char str, cast_const_char encode_utf_8(wc));
+				len = strlen(cast_const_char str);
+			} else
+				len = 0;
+		}
+#else
+		{
+			len = Xutf8LookupString(get_window_info(gd)->xic, e, cast_char str, str_size, &ks, &status);
+		}
+#endif
+		table = utf8_table;
+		/*fprintf(stderr, "len: %d, ks %ld, status %d\n", len, ks, status);*/
+	} else
+#endif
+
+	{
+		len = XLookupString(e,cast_char str,str_size,&ks,&comp);
+	}
+	str[len>str_size?str_size:len]=0;
+	if (!len) str[0]=(unsigned char)ks, str[1]=0;
 	*flag=0;
 	*key=0;
 
@@ -359,77 +406,121 @@ static int x_translate_key(XKeyEvent *e,int *key,int *flag)
 
 	/* ctrl-c */
 	if (((*flag)&KBD_CTRL)&&(ks==XK_c||ks==XK_C)){*key=KBD_CTRL_C;*flag=0;return 1;}
-	
-	switch (ks)
-	{
-		case NoSymbol:		return 0;
-		case XK_Return:		*key=KBD_ENTER;break;
-		case XK_BackSpace:	*key=KBD_BS;break;
-		case XK_KP_Tab:
-		case XK_Tab:		*key=KBD_TAB;break;
-		case XK_Escape:		*key=KBD_ESC;break;
-		case XK_KP_Left:
-		case XK_Left:		*key=KBD_LEFT;break;
-		case XK_KP_Right:
-		case XK_Right:		*key=KBD_RIGHT;break;
-		case XK_KP_Up:
-		case XK_Up:		*key=KBD_UP;break;
-		case XK_KP_Down:
-		case XK_Down:		*key=KBD_DOWN;break;
-		case XK_KP_Insert:
-		case XK_Insert:		*key=KBD_INS;break;
-		case XK_KP_Delete:
-		case XK_Delete:		*key=KBD_DEL;break;
-		case XK_KP_Home:
-		case XK_Home:		*key=KBD_HOME;break;
-		case XK_KP_End:
-		case XK_End:		*key=KBD_END;break;
-		case XK_KP_Page_Up:
-		case XK_Page_Up:	*key=KBD_PAGE_UP;break;
-		case XK_KP_Page_Down:
-		case XK_Page_Down:	*key=KBD_PAGE_DOWN;break;
-		case XK_KP_F1:
-		case XK_F1:		*key=KBD_F1;break;
-		case XK_KP_F2:
-		case XK_F2:		*key=KBD_F2;break;
-		case XK_KP_F3:
-		case XK_F3:		*key=KBD_F3;break;
-		case XK_KP_F4:
-		case XK_F4:		*key=KBD_F4;break;
-		case XK_F5:		*key=KBD_F5;break;
-		case XK_F6:		*key=KBD_F6;break;
-		case XK_F7:		*key=KBD_F7;break;
-		case XK_F8:		*key=KBD_F8;break;
-		case XK_F9:		*key=KBD_F9;break;
-		case XK_F10:		*key=KBD_F10;break;
-		case XK_F11:		*key=KBD_F11;break;
-		case XK_F12:		*key=KBD_F12;break;
-		case XK_KP_Subtract:	*key='-';break;
-		case XK_KP_Decimal:	*key='.';break;
-		case XK_KP_Divide:	*key='/';break;
-		case XK_KP_Space:	*key=' ';break;
-		case XK_KP_Enter:	*key=KBD_ENTER;break;
-		case XK_KP_Equal:	*key='=';break;
-		case XK_KP_Multiply:	*key='*';break;
-		case XK_KP_Add:		*key='+';break;
-		case XK_KP_0:		*key='0';break;
-		case XK_KP_1:		*key='1';break;
-		case XK_KP_2:		*key='2';break;
-		case XK_KP_3:		*key='3';break;
-		case XK_KP_4:		*key='4';break;
-		case XK_KP_5:		*key='5';break;
-		case XK_KP_6:		*key='6';break;
-		case XK_KP_7:		*key='7';break;
-		case XK_KP_8:		*key='8';break;
-		case XK_KP_9:		*key='9';break;
 
-		default:		
-					if (ks&0x8000)return 0;
-					*key=((*flag)&KBD_CTRL)?(int)ks&255:trans_key(str,table);
-					break;
-					/*
-		default:		*key=((*flag)&KBD_CTRL)?(int)ks&255:trans_key(str,table);(*flag)&=~KBD_SHIFT;break;
-		*/
+	if (ks == NoSymbol) { return 0;
+	} else if (ks == XK_Return) { *key=KBD_ENTER;
+	} else if (ks == XK_BackSpace) { *key=KBD_BS;
+	} else if (ks == XK_Tab
+#ifdef XK_KP_Tab
+		|| ks == XK_KP_Tab
+#endif
+		) { *key=KBD_TAB;
+	} else if (ks == XK_Escape) {
+		*key=KBD_ESC;
+	} else if (ks == XK_Left
+#ifdef XK_KP_Left
+		|| ks == XK_KP_Left
+#endif
+		) { *key=KBD_LEFT;
+	} else if (ks == XK_Right
+#ifdef XK_KP_Right
+		|| ks == XK_KP_Right
+#endif
+		) { *key=KBD_RIGHT;
+	} else if (ks == XK_Up
+#ifdef XK_KP_Up
+		|| ks == XK_KP_Up
+#endif
+		) { *key=KBD_UP;
+	} else if (ks == XK_Down
+#ifdef XK_KP_Down
+		|| ks == XK_KP_Down
+#endif
+		) { *key=KBD_DOWN;
+	} else if (ks == XK_Insert
+#ifdef XK_KP_Insert
+		|| ks == XK_KP_Insert
+#endif
+		) { *key=KBD_INS;
+	} else if (ks == XK_Delete
+#ifdef XK_KP_Delete
+		|| ks == XK_KP_Delete
+#endif
+		) { *key=KBD_DEL;
+	} else if (ks == XK_Home
+#ifdef XK_KP_Home
+		|| ks == XK_KP_Home
+#endif
+		) { *key=KBD_HOME;
+	} else if (ks == XK_End
+#ifdef XK_KP_End
+		|| ks == XK_KP_End
+#endif
+		) { *key=KBD_END;
+	} else if (0
+#ifdef XK_KP_Page_Up
+		|| ks == XK_KP_Page_Up
+#endif
+#ifdef XK_Page_Up
+		|| ks == XK_Page_Up
+#endif
+		) { *key=KBD_PAGE_UP;
+	} else if (0
+#ifdef XK_KP_Page_Down
+		|| ks == XK_KP_Page_Down
+#endif
+#ifdef XK_Page_Down
+		|| ks == XK_Page_Down
+#endif
+		) { *key=KBD_PAGE_DOWN;
+	} else if (ks == XK_F1
+#ifdef XK_KP_F1
+		|| ks == XK_KP_F1
+#endif
+		) { *key=KBD_F1;
+	} else if (ks == XK_F2
+#ifdef XK_KP_F2
+		|| ks == XK_KP_F2
+#endif
+		) { *key=KBD_F2;
+	} else if (ks == XK_F3
+#ifdef XK_KP_F3
+		|| ks == XK_KP_F3
+#endif
+		) { *key=KBD_F3;
+	} else if (ks == XK_F4
+#ifdef XK_KP_F4
+		|| ks == XK_KP_F4
+#endif
+		) { *key=KBD_F4;
+	} else if (ks == XK_F5) { *key=KBD_F5;
+	} else if (ks == XK_F6) { *key=KBD_F6;
+	} else if (ks == XK_F7) { *key=KBD_F7;
+	} else if (ks == XK_F8) { *key=KBD_F8;
+	} else if (ks == XK_F9) { *key=KBD_F9;
+	} else if (ks == XK_F10) { *key=KBD_F10;
+	} else if (ks == XK_F11) { *key=KBD_F11;
+	} else if (ks == XK_F12) { *key=KBD_F12;
+	} else if (ks == XK_KP_Subtract) { *key='-';
+	} else if (ks == XK_KP_Decimal) { *key='.';
+	} else if (ks == XK_KP_Divide) { *key='/';
+	} else if (ks == XK_KP_Space) { *key=' ';
+	} else if (ks == XK_KP_Enter) { *key=KBD_ENTER;
+	} else if (ks == XK_KP_Equal) { *key='=';
+	} else if (ks == XK_KP_Multiply) { *key='*';
+	} else if (ks == XK_KP_Add) { *key='+';
+	} else if (ks == XK_KP_0) { *key='0';
+	} else if (ks == XK_KP_1) { *key='1';
+	} else if (ks == XK_KP_2) { *key='2';
+	} else if (ks == XK_KP_3) { *key='3';
+	} else if (ks == XK_KP_4) { *key='4';
+	} else if (ks == XK_KP_5) { *key='5';
+	} else if (ks == XK_KP_6) { *key='6';
+	} else if (ks == XK_KP_7) { *key='7';
+	} else if (ks == XK_KP_8) { *key='8';
+	} else if (ks == XK_KP_9) { *key='9';
+	} else if (ks & 0x8000) { return 0;
+	} else { *key=((*flag)&KBD_CTRL)?(int)ks&255:trans_key(str,table);
 	}
 	return 1;
 }
@@ -445,10 +536,14 @@ static void x_hash_table_init(void)
 	}
 }
 
+static void x_clear_clipboard(void);
 
 static void x_free_hash_table(void)
 {
 	int a,b;
+
+	unregister_bottom_half(x_process_events,NULL);
+	unregister_bottom_half(x_do_flush,NULL);
 
 	for (a=0;a<X_HASH_TABLE_SIZE;a++)
 	{
@@ -457,23 +552,41 @@ static void x_free_hash_table(void)
 		if (x_hash_table[a].pointer)
 			mem_free(x_hash_table[a].pointer);
 	}
+
+	x_clear_clipboard();
+
+	if (x_display) {
+		if (x_icon) XFreePixmap(x_display, x_icon), x_icon = 0;
+		if (fake_window_initialized) XDestroyWindow(x_display,fake_window), fake_window_initialized = 0;
+		if (x_normal_gc) XFreeGC(x_display,x_normal_gc), x_normal_gc = 0;
+		if (x_copy_gc) XFreeGC(x_display,x_copy_gc), x_copy_gc = 0;
+		if (x_drawbitmap_gc) XFreeGC(x_display,x_drawbitmap_gc), x_drawbitmap_gc = 0;
+		if (x_scroll_gc) XFreeGC(x_display,x_scroll_gc), x_scroll_gc = 0;
+#ifdef X_INPUT_METHOD
+		if (xim) XCloseIM(xim), xim = NULL;
+#endif
+		XCloseDisplay(x_display), x_display = NULL;
+	}
+
+	if (x_driver_param) mem_free(x_driver_param), x_driver_param = NULL;
+	if (x_display_string) mem_free(x_display_string), x_display_string = NULL;
 }
 
 
 
 /* returns graphics device structure which belonging to the window */
-static struct graphics_device * x_find_gd(Window *win)
+static struct graphics_device *x_find_gd(Window *win)
 {
 	int a,b;
 
-	a=(*win)&(X_HASH_TABLE_SIZE-1);
+	a=(int)(*win)&(X_HASH_TABLE_SIZE-1);
 	if (!x_hash_table[a].count)return 0;
 	for (b=0;b<x_hash_table[a].count;b++)
 	{
-		if ((*(Window*)((x_hash_table[a].pointer[b])->driver_data))==(*win))
-		return x_hash_table[a].pointer[b];
+		if (get_window_info(x_hash_table[a].pointer[b])->window == *win)
+			return x_hash_table[a].pointer[b];
 	}
-	return 0;
+	return NULL;
 }
 
 static void x_update_driver_param(int w, int h)
@@ -481,23 +594,23 @@ static void x_update_driver_param(int w, int h)
 	int l=0;
 
 	if (n_wins!=1)return;
-	
+
 	x_default_window_width=w;
 	x_default_window_height=h;
-	
+
 	if (x_driver_param)mem_free(x_driver_param);
 	x_driver_param=init_str();
 	add_num_to_str(&x_driver_param,&l,x_default_window_width);
-	add_to_str(&x_driver_param,&l,"x");
+	add_to_str(&x_driver_param,&l,cast_uchar "x");
 	add_num_to_str(&x_driver_param,&l,x_default_window_height);
 }
 
 
 
 /* adds graphics device to hash table */
-static int x_add_to_table(struct graphics_device* gd)
+static void x_add_to_table(struct graphics_device* gd)
 {
-	int a=(*((Window*)(gd->driver_data)))&(X_HASH_TABLE_SIZE-1);
+	int a=(int)get_window_info(gd)->window & (X_HASH_TABLE_SIZE-1);
 	int c=x_hash_table[a].count;
 
 	if (!c) {
@@ -509,18 +622,17 @@ static int x_add_to_table(struct graphics_device* gd)
 
 	x_hash_table[a].pointer[c]=gd;
 	x_hash_table[a].count++;
-	return 0;
 }
 
 
 /* removes graphics device from table */
 static void x_remove_from_table(Window *win)
 {
-	int a=(*win)&(X_HASH_TABLE_SIZE-1);
+	int a=(int)(*win)&(X_HASH_TABLE_SIZE-1);
 	int b;
 
 	for (b=0;b<x_hash_table[a].count;b++)
-		if ((*(Window*)((x_hash_table[a].pointer[b])->driver_data))==(*win))
+		if (get_window_info(x_hash_table[a].pointer[b])->window == *win)
 		{
 			memmove(x_hash_table[a].pointer+b,x_hash_table[a].pointer+b+1,(x_hash_table[a].count-b-1)*sizeof(struct graphics_device *));
 			x_hash_table[a].count--;
@@ -531,11 +643,10 @@ static void x_remove_from_table(Window *win)
 
 static void x_clear_clipboard(void)
 {
-    if(x_my_clipboard)
-    {
-        mem_free(x_my_clipboard);
-        x_my_clipboard=NULL;
-    }
+	if (x_my_clipboard) {
+		mem_free(x_my_clipboard);
+		x_my_clipboard = NULL;
+	}
 }
 
 
@@ -546,6 +657,12 @@ static void x_process_events(void *data)
 	struct graphics_device *gd;
 	int last_was_mouse;
 	int replay_event = 0;
+
+#ifdef OPENVMS
+	clear_events(x_fd, 0);
+#endif
+
+	process_events_in_progress = 0;
 
 #ifdef SC_DEBUG
 	MESSAGE("x_process_event\n");
@@ -585,7 +702,7 @@ static void x_process_events(void *data)
 			{
 				a=B_MIDDLE;
 				b=B_DRAG;
-#ifdef X_DEBUG	
+#ifdef X_DEBUG
 				MESSAGE("middle button/drag\n");
 #endif
 			}
@@ -620,7 +737,7 @@ static void x_process_events(void *data)
 				gd->redraw_handler(gd,&r);
 			}
 			break;
-			
+
 			case Expose:   /* redraw part of the window */
 			{
 				struct rect r;
@@ -656,8 +773,9 @@ static void x_process_events(void *data)
 			gd->size.x2=event.xconfigure.width;
 			gd->size.y2=event.xconfigure.height;
 			x_update_driver_param(event.xconfigure.width, event.xconfigure.height);
-			while (XCheckWindowEvent(x_display,*((Window *)(gd->driver_data)),ExposureMask,&event)==True) ;
-			if (XCheckWindowEvent(x_display,*((Window *)(gd->driver_data)),StructureNotifyMask,&event)==True) {
+			while (XCheckWindowEvent(x_display,get_window_info(gd)->window,ExposureMask,&event)==True)
+				;
+			if (XCheckWindowEvent(x_display,get_window_info(gd)->window,StructureNotifyMask,&event)==True) {
 				if (event.type==ConfigureNotify) goto configure_notify_again;
 				replay_event=1;
 			}
@@ -675,20 +793,24 @@ static void x_process_events(void *data)
 					MESSAGE(txt);
 				}
 #endif
+#ifdef X_INPUT_METHOD
+				if (XFilterEvent(&event, None))
+					break;
+#endif
 				gd=x_find_gd(&(event.xkey.window));
 				if (!gd)break;
-				if (x_translate_key((XKeyEvent*)(&event),&k,&f))
+				if (x_translate_key(gd, (XKeyEvent*)(&event),&k,&f))
 					gd->keyboard_handler(gd,k,f);
 			}
 			break;
-	
+
 			case ClientMessage:
 			if (
 				event.xclient.format!=32||
 				event.xclient.message_type!=x_wm_protocols_atom||
 				(Atom)event.xclient.data.l[0]!=x_delete_window_atom
 			)break;
-			
+
 			/* This event is destroy window event from window manager */
 
 			case DestroyNotify:
@@ -727,6 +849,14 @@ static void x_process_events(void *data)
 
 					case 2:
 					a=B_MIDDLE;
+					break;
+
+					case 8:
+					a=B_FOURTH;
+					break;
+
+					case 9:
+					a=B_FIFTH;
 					break;
 
 					default:
@@ -784,6 +914,14 @@ static void x_process_events(void *data)
 					a=B_WHEELRIGHT;
 					break;
 
+					case 8:
+					a=B_FOURTH;
+					break;
+
+					case 9:
+					a=B_FIFTH;
+					break;
+
 					default:
 					goto p_xx;
 				}
@@ -813,22 +951,22 @@ static void x_process_events(void *data)
 			/* read clipboard */
 			case SelectionNotify:
 #ifdef X_DEBUG
-                        MESSAGE("xselectionnotify\n");
+			MESSAGE("xselectionnotify\n");
 #endif
 			/* handled in x_get_clipboard_text */
 			break;
 
 /* This long code must be here in order to implement copying of stuff into the clipboard */
-                        case SelectionRequest:
-                        {
-			    selection_request(&event);
-                        }
-                        break;
-               		
+			case SelectionRequest:
+			{
+				selection_request(&event);
+			}
+			break;
+
 			case MapNotify:
 			XFlush (x_display);
 			break;
-  
+
 			default:
 #ifdef X_DEBUG
 			{
@@ -841,7 +979,7 @@ static void x_process_events(void *data)
 		}
 	}
 
-	if (last_was_mouse)  /* lthat was end of mouse move block --- call mouse handler */
+	if (last_was_mouse)  /* that was end of mouse move block --- call mouse handler */
 	{
 		int a,b;
 
@@ -872,7 +1010,7 @@ static void x_process_events(void *data)
 		{
 			a=B_MIDDLE;
 			b=B_DRAG;
-#ifdef X_DEBUG	
+#ifdef X_DEBUG
 			MESSAGE("middle button/drag\n");
 #endif
 		}
@@ -901,6 +1039,14 @@ static unsigned char * x_get_driver_param(void)
 	return x_driver_param;
 }
 
+static unsigned char *x_get_af_unix_name(void)
+{
+	return x_display_string;
+}
+
+#ifdef X_INPUT_METHOD
+static XIC x_open_xic(Window w);
+#endif
 
 /* initiate connection with X server */
 static unsigned char * x_init_driver(unsigned char *param, unsigned char *display)
@@ -910,10 +1056,12 @@ static unsigned char * x_init_driver(unsigned char *param, unsigned char *displa
 	XVisualInfo vinfo;
 	int misordered=-1;
 
+	x_hash_table_init();
+
 	n_wins=0;
 
 #if defined(HAVE_SETLOCALE) && defined(LC_CTYPE)
-	setlocale(LC_CTYPE,"");
+	setlocale(LC_CTYPE, "");
 #endif
 #ifdef X_DEBUG
 	{
@@ -923,16 +1071,14 @@ static unsigned char * x_init_driver(unsigned char *param, unsigned char *displa
 	}
 #endif
 	x_input_encoding=-1;
-#if defined(HAVE_NL_LANGINFO) && defined(HAVE_LANGINFO_H) && defined(CODESET)
+#if defined(HAVE_NL_LANGINFO) && defined(HAVE_LANGINFO_H) && defined(CODESET) && !defined(WIN) && !defined(INTERIX)
 	{
 		unsigned char *cp;
-		cp=nl_langinfo(CODESET);
+		cp = cast_uchar nl_langinfo(CODESET);
 		x_input_encoding=get_cp_index(cp);
 	}
 #endif
-	if (x_input_encoding<0)x_driver.flags|=GD_NEED_CODEPAGE;
-
-	if (!display||!(*display))display=0;
+	if (!display||!(*display))display=NULL;
 
 /*
 	X documentation says on XOpenDisplay(display_name) :
@@ -946,29 +1092,28 @@ static unsigned char * x_init_driver(unsigned char *param, unsigned char *displa
 	But OS/2 has problems when display_name is NULL ...
 
 */
-	if (!display)display=getenv("DISPLAY");
-#ifndef __linux__
+	if (!display) display = cast_uchar getenv("DISPLAY");
+#if !defined(__linux__) && !defined(OPENVMS)
 	/* on Linux, do not assume XWINDOW present if $DISPLAY is not set
 	   --- rather open links on svgalib or framebuffer console */
-	if (!display)display=":0.0";	/* needed for MacOS X */
+	if (!display) display = cast_uchar ":0.0";	/* needed for MacOS X */
 #endif
+	x_display_string = stracpy(display ? display : cast_uchar "");
 
-	x_display=XOpenDisplay(display);
+	x_display = XOpenDisplay(cast_char display);
 	if (!x_display)
 	{
 		unsigned char *err=init_str();
 		int l=0;
 
-		add_to_str(&err,&l,"Can't open display \"");
+		add_to_str(&err,&l,cast_uchar "Can't open display \"");
 		add_to_str(&err,&l,display?display:(unsigned char *)"(null)");
-		add_to_str(&err,&l,"\"\n");
+		add_to_str(&err,&l,cast_uchar "\"\n");
+		x_free_hash_table();
 		return err;
 	}
 
-	x_hash_table_init();
-
 	x_bitmap_bit_order=BitmapBitOrder(x_display);
-	x_fd=XConnectionNumber(x_display);
 	x_screen=DefaultScreen(x_display);
 	x_display_height=DisplayHeight(x_display,x_screen);
 	x_display_width=DisplayWidth(x_display,x_screen);
@@ -979,56 +1124,64 @@ static unsigned char * x_init_driver(unsigned char *param, unsigned char *displa
 
 	x_driver_param=NULL;
 
-	if (param)
+	if (param && *param)
 	{
-		char *p, *e, *f;
-		int w,h;
-		
+		unsigned char *e;
+		unsigned long w,h;
+
 		x_driver_param=stracpy(param);
-		
-		for (p=x_driver_param;(*p)&&(*p)!='x'&&(*p)!='X';p++);
-		if (!(*p))goto done;
-		*p=0;
-		w=strtoul(x_driver_param,&e,10);
-		h=strtoul(p+1,&f,10);
-		if (!(*e)&&!(*f)&&w&&h){x_default_window_width=w;x_default_window_height=h;}
-		*p='x';
-		done:;
+
+		if (*x_driver_param < '0' || *x_driver_param > '9') {
+			invalid_param:
+			x_free_hash_table();
+			return stracpy(cast_uchar "Invalid parameter\n");
+		}
+		w=strtoul(cast_const_char x_driver_param,(char **)(void *)&e,10);
+		if (upcase(*e) != 'X') goto invalid_param;
+		e++;
+		if (*e < '0' || *e > '9') goto invalid_param;
+		h=strtoul(cast_const_char e,(char **)(void *)&e,10);
+		if (*e) goto invalid_param;
+		if (w && h && w <= MAXINT && h <= MAXINT) {
+			x_default_window_width=(int)w;
+			x_default_window_height=(int)h;
+		}
 	}
 
 	/* find best visual */
 	{
 #define DEPTHS 5
-#define CLASSES 2
+#define CLASSES 3
 		int depths[DEPTHS]={24, 16, 15, 8, 4};
-		int classes[CLASSES]={TrueColor, PseudoColor}; /* FIXME: dodelat DirectColor */
+		int classes[CLASSES]={TrueColor, PseudoColor, StaticColor}; /* FIXME: dodelat DirectColor */
 		int a,b;
-		
+
 		for (a=0;a<DEPTHS;a++)
 			for (b=0;b<CLASSES;b++)
 			{
 				if (XMatchVisualInfo(x_display, x_screen,depths[a],classes[b], &vinfo))
 				{
+					XPixmapFormatValues *pfm;
+					int n,i;
+
 					x_default_visual=vinfo.visual;
 					x_depth=vinfo.depth;
 
-					/* determine bytes per pixel */
-					{
-						XPixmapFormatValues *pfm;
-						int n,i;
-						
-						pfm=XListPixmapFormats(x_display,&n);
-						for (i=0;i<n;i++)
-							if (pfm[i].depth==x_depth)
-							{
-								x_bitmap_bpp=pfm[i].bits_per_pixel<8?1:((pfm[i].bits_per_pixel)>>3);
-								x_bitmap_scanline_pad=(pfm[i].scanline_pad)>>3;
-								XFree(pfm);
-								goto bytes_per_pixel_found;
-							}
-						if(n) XFree(pfm);
+					if (classes[b] == StaticColor && depths[a] > 8)
 						continue;
-					}
+
+					/* determine bytes per pixel */
+					pfm=XListPixmapFormats(x_display,&n);
+					for (i=0;i<n;i++)
+						if (pfm[i].depth==x_depth)
+						{
+							x_bitmap_bpp=pfm[i].bits_per_pixel<8?1:((pfm[i].bits_per_pixel)>>3);
+							x_bitmap_scanline_pad=(pfm[i].scanline_pad)>>3;
+							XFree(pfm);
+							goto bytes_per_pixel_found;
+						}
+					if(n) XFree(pfm);
+					continue;
 bytes_per_pixel_found:
 
 					/* test misordered flag */
@@ -1081,10 +1234,9 @@ bytes_per_pixel_found:
 					}
 				}
 			}
-			
+
 		x_free_hash_table();
-		if (x_driver_param) mem_free(x_driver_param);
-		return stracpy("No supported color depth found.\n");
+		return stracpy(cast_uchar "No supported color depth found.\n");
 visual_found:;
 	}
 
@@ -1094,6 +1246,7 @@ visual_found:;
 	x_driver.depth|=misordered;
 
 	/* check if depth is sane */
+	if (x_driver.depth == 707) x_driver.depth = 195;
 	switch (x_driver.depth)
 	{
 		case 33:
@@ -1114,15 +1267,14 @@ visual_found:;
 		{
 			unsigned char nevidim_te_ani_te_neslysim_ale_smrdis_jako_lejno[MAX_STR_LEN];
 
-			snprintf(nevidim_te_ani_te_neslysim_ale_smrdis_jako_lejno,MAX_STR_LEN,
+			snprintf(cast_char nevidim_te_ani_te_neslysim_ale_smrdis_jako_lejno,MAX_STR_LEN,
 			"Unsupported graphics mode: x_depth=%d, bits_per_pixel=%d, bytes_per_pixel=%d\n",x_driver.depth, x_depth, x_bitmap_bpp);
 			x_free_hash_table();
-			if (x_driver_param) mem_free(x_driver_param);
 			return stracpy(nevidim_te_ani_te_neslysim_ale_smrdis_jako_lejno);
 		}
-		
+
 	}
-	
+
 	x_get_color_function=get_color_fn(x_driver.depth);
 	if (!x_get_color_function) internal("Unknown bit depth: %d", x_driver.depth);
 
@@ -1133,31 +1285,35 @@ visual_found:;
 		MESSAGE(txt);
 	}
 #endif
-	
+
 	x_colors=1<<x_depth;
 	x_have_palette=0;
+	use_static_color_table = 0;
 	if (vinfo.class==DirectColor||vinfo.class==PseudoColor)
 	{
 		unsigned char *t;
 
 		x_have_palette=1;
-		if((t=x_set_palette())){x_free_hash_table(); if (x_driver_param) mem_free(x_driver_param); return t;}
+		if((t=x_set_palette())){x_free_hash_table(); return t;}
+	}
+	if (vinfo.class==StaticColor)
+	{
+		unsigned char *t;
+		if((t=x_query_palette())){x_free_hash_table(); return t;}
 	}
 
 	x_black_pixel=BlackPixel(x_display,x_screen);
-	x_white_pixel=WhitePixel(x_display,x_screen);
 
 	gcv.function=GXcopy;
 	gcv.graphics_exposures=True;  /* we want to receive GraphicsExpose events when uninitialized area is discovered during scroll */
 	gcv.fill_style=FillSolid;
 	gcv.background=x_black_pixel;
 
-	set_handlers(x_fd,x_process_events,0,0,0);
-
-	x_delete_window_atom=XInternAtom(x_display,"WM_DELETE_WINDOW", False);
-	x_wm_protocols_atom=XInternAtom(x_display,"WM_PROTOCOLS", False);
-	x_sel_atom= XInternAtom(x_display, "SEL_PROP", False);
-	x_targets_atom= XInternAtom(x_display, "TARGETS", False);
+	x_delete_window_atom = XInternAtom(x_display,"WM_DELETE_WINDOW", False);
+	x_wm_protocols_atom = XInternAtom(x_display,"WM_PROTOCOLS", False);
+	x_sel_atom = XInternAtom(x_display, "SEL_PROP", False);
+	x_targets_atom = XInternAtom(x_display, "TARGETS", False);
+	x_utf8_string_atom = XInternAtom(x_display, "UTF8_STRING", False);
 
 	if (x_have_palette) win_attr.colormap=x_colormap;
 	else win_attr.colormap=XCreateColormap(x_display, x_root_window, x_default_visual, AllocNone);
@@ -1165,7 +1321,7 @@ visual_found:;
 	win_attr.border_pixel=x_black_pixel;
 
 	fake_window=XCreateWindow(
-		x_display, 
+		x_display,
 		x_root_window,
 		0,
 		0,
@@ -1179,23 +1335,72 @@ visual_found:;
 		&win_attr
 	);
 
+	fake_window_initialized = 1;
+
 	x_normal_gc=XCreateGC(x_display,fake_window,GCFillStyle|GCBackground,&gcv);
-	if (!x_normal_gc) {x_free_hash_table(); if (x_driver_param) mem_free(x_driver_param); return stracpy("Cannot create graphic context.\n");}
-	
+	if (!x_normal_gc) {x_free_hash_table(); return stracpy(cast_uchar "Cannot create graphic context.\n");}
+
 	x_copy_gc=XCreateGC(x_display,fake_window,GCFunction,&gcv);
-	if (!x_copy_gc) {x_free_hash_table(); if (x_driver_param) mem_free(x_driver_param); return stracpy("Cannot create graphic context.\n");}
-	
+	if (!x_copy_gc) {x_free_hash_table(); return stracpy(cast_uchar "Cannot create graphic context.\n");}
+
 	x_drawbitmap_gc=XCreateGC(x_display,fake_window,GCFunction,&gcv);
-	if (!x_drawbitmap_gc) {x_free_hash_table(); if (x_driver_param) mem_free(x_driver_param); return stracpy("Cannot create graphic context.\n");}
-	
+	if (!x_drawbitmap_gc) {x_free_hash_table(); return stracpy(cast_uchar "Cannot create graphic context.\n");}
+
 	x_scroll_gc=XCreateGC(x_display,fake_window,GCGraphicsExposures|GCBackground,&gcv);
-	if (!x_scroll_gc) {x_free_hash_table(); if (x_driver_param) mem_free(x_driver_param); return stracpy("Cannot create graphic context.\n");}
+	if (!x_scroll_gc) {x_free_hash_table(); return stracpy(cast_uchar "Cannot create graphic context.\n");}
 
 	XSetLineAttributes(x_display,x_normal_gc,1,LineSolid,CapRound,JoinRound);
 
+#ifdef X_INPUT_METHOD
+	{
+#if defined(HAVE_SETLOCALE) && defined(LC_CTYPE)
+		/*
+		 * Unfortunatelly, dead keys are translated according to
+		 * current locale, even if we use Xutf8LookupString.
+		 * So, try to set locale to utf8 for the input method.
+		 */
+		unsigned char *l, *m, *d;
+		l = cast_uchar setlocale(LC_CTYPE, "");
+		if (l) {
+			m = stracpy(l);
+			d = cast_uchar strchr(cast_const_char m, '.');
+			if (d) *d = 0;
+			add_to_strn(&m, cast_uchar ".UTF-8");
+			l = cast_uchar setlocale(LC_CTYPE, cast_const_char m);
+			mem_free(m);
+		}
+		if (!l) {
+			l = cast_uchar setlocale(LC_CTYPE, "en_US.UTF-8");
+		}
+#endif
+		xim = XOpenIM(x_display, NULL, NULL, NULL);
+		if (xim) {
+			XIC xic = x_open_xic(fake_window);
+			if (xic) {
+				XDestroyIC(xic);
+			} else {
+				XCloseIM(xim), xim = NULL;
+			}
+		}
+#if defined(HAVE_SETLOCALE) && defined(LC_CTYPE)
+		setlocale(LC_CTYPE, "");
+#endif
+	}
+#endif
 
-	XSync(x_display,False);
-	register_bottom_half(x_process_events, NULL);
+	if (x_input_encoding<0
+#ifdef X_INPUT_METHOD
+		&& !xim
+#endif
+		) x_driver.flags|=GD_NEED_CODEPAGE;
+
+	x_fd=XConnectionNumber(x_display);
+#ifdef OPENVMS
+	x_fd=vms_x11_fd(x_fd);
+#endif
+	set_handlers(x_fd, x_process_events, NULL, NULL);
+	XSync(x_display, False);
+	X_SCHEDULE_PROCESS_EVENTS();
 	return NULL;
 }
 
@@ -1206,47 +1411,46 @@ static void x_shutdown_driver(void)
 #ifdef X_DEBUG
 	MESSAGE("x_shutdown_driver\n");
 #endif
-	XDestroyWindow(x_display,fake_window);
-	XFreeGC(x_display,x_normal_gc);
-	XFreeGC(x_display,x_copy_gc);
-	XFreeGC(x_display,x_drawbitmap_gc);
-	XFreeGC(x_display,x_scroll_gc);
-	XCloseDisplay(x_display);
+	set_handlers(x_fd, NULL, NULL, NULL);
 	x_free_hash_table();
-	if (x_driver_param)mem_free(x_driver_param);
-	x_clear_clipboard();
 }
 
+#ifdef X_INPUT_METHOD
+static XIC x_open_xic(Window w)
+{
+	return XCreateIC(xim, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, w, XNFocusWindow, w, NULL);
+}
+#endif
 
 /* create new window */
 static struct graphics_device* x_init_device(void)
 {
 	struct graphics_device *gd;
-	Window *win;
 	XWMHints wm_hints;
 	XClassHint class_hints;
 	XTextProperty windowName;
-	char *links_name="Links";
+	unsigned char *links_name=cast_uchar "Links";
 	XSetWindowAttributes win_attr;
+	struct window_info *wi;
 
 #ifdef X_DEBUG
 	MESSAGE("x_init_device\n");
 #endif
 	gd=mem_alloc(sizeof(struct graphics_device));
 
-	win=mem_alloc(sizeof(Window));
+	wi=mem_calloc(sizeof(struct window_info));
 
 	gd->size.x1=0;
 	gd->size.y1=0;
 	gd->size.x2=x_default_window_width;
 	gd->size.y2=x_default_window_height;
-	
+
 	if (x_have_palette) win_attr.colormap=x_colormap;
 	else win_attr.colormap=XCreateColormap(x_display, x_root_window, x_default_visual, AllocNone);
 	win_attr.border_pixel=x_black_pixel;
 
-	*win=XCreateWindow(
-		x_display, 
+	wi->window=XCreateWindow(
+		x_display,
 		x_root_window,
 		gd->size.x1,
 		gd->size.y1,
@@ -1263,54 +1467,53 @@ static struct graphics_device* x_init_device(void)
 	{
 		XImage *img;
 		unsigned char *data;
-		int w,h;
-		get_links_icon(&data,&w,&h,x_driver.depth);
+		int w,h,skip;
+		get_links_icon(&data,&w,&h,&skip,x_bitmap_scanline_pad);
 
 		img=XCreateImage(x_display,x_default_visual,x_depth,ZPixmap,0,0,w,h,x_bitmap_scanline_pad<<3,w*((x_driver.depth)&7));
 		if (!img){x_icon=0;goto nic_nebude_bobankove;}
-		img->data=data;
-		x_icon=XCreatePixmap(x_display,*win,w,h,x_depth);
+		img->data=cast_char data;
+		x_icon=XCreatePixmap(x_display,wi->window,w,h,x_depth);
 		if (!x_icon){XDestroyImage(img);x_icon=0;goto nic_nebude_bobankove;}
 
 		XPutImage(x_display,x_icon,x_copy_gc,img,0,0,0,0,w,h);
 		XDestroyImage(img);
 nic_nebude_bobankove:;
 	}
-	
+
 	wm_hints.flags=InputHint;
 	wm_hints.input=True;
 	if (x_icon)
-	{	
+	{
 		wm_hints.flags=InputHint|IconPixmapHint;
 		wm_hints.icon_pixmap=x_icon;
 	}
 
-	XSetWMHints(x_display, *win, &wm_hints);
-	class_hints.res_name = links_name;
-	class_hints.res_class = links_name;
-	XSetClassHint(x_display, *win, &class_hints);
-	XStringListToTextProperty(&links_name, 1, &windowName);
-	XSetWMName(x_display, *win, &windowName);
-	XStoreName(x_display,*win,links_name);
-	XSetWMIconName(x_display, *win, &windowName);
+	XSetWMHints(x_display, wi->window, &wm_hints);
+	class_hints.res_name = cast_char links_name;
+	class_hints.res_class = cast_char links_name;
+	XSetClassHint(x_display, wi->window, &class_hints);
+	XStringListToTextProperty((char **)(void *)&links_name, 1, &windowName);
+	XSetWMName(x_display, wi->window, &windowName);
+	XStoreName(x_display,wi->window,cast_char links_name);
+	XSetWMIconName(x_display, wi->window, &windowName);
 
-	XMapWindow(x_display,*win);
-	
+	XMapWindow(x_display,wi->window);
+
 	gd->clip.x1=gd->size.x1;
 	gd->clip.y1=gd->size.y1;
 	gd->clip.x2=gd->size.x2;
 	gd->clip.y2=gd->size.y2;
-	gd->drv=&x_driver;
-	gd->driver_data=win;
+	gd->driver_data=wi;
 	gd->user_data=0;
 
-	XSetWindowBackgroundPixmap(x_display, *win, None);
-	if (x_have_palette) XSetWindowColormap(x_display,*win,x_colormap);
-	if (x_add_to_table(gd)){mem_free(win);mem_free(gd);return NULL;}
-	
-	XSetWMProtocols(x_display,*win,&x_delete_window_atom,1);
-	
-	XSelectInput(x_display,*win,
+	XSetWindowBackgroundPixmap(x_display, wi->window, None);
+	if (x_have_palette) XSetWindowColormap(x_display,wi->window,x_colormap);
+	x_add_to_table(gd);
+
+	XSetWMProtocols(x_display,wi->window,&x_delete_window_atom,1);
+
+	XSelectInput(x_display,wi->window,
 		ExposureMask|
 		KeyPressMask|
 		ButtonPressMask|
@@ -1321,8 +1524,14 @@ nic_nebude_bobankove:;
 		0
 	);
 
+#ifdef X_INPUT_METHOD
+	if (xim) {
+		wi->xic = x_open_xic(wi->window);
+	}
+#endif
+
 	XSync(x_display,False);
-	register_bottom_half(x_process_events, NULL);
+	X_SCHEDULE_PROCESS_EVENTS();
 	n_wins++;
 	return gd;
 }
@@ -1331,138 +1540,38 @@ nic_nebude_bobankove:;
 /* close window */
 static void x_shutdown_device(struct graphics_device *gd)
 {
+	struct window_info *wi = get_window_info(gd);
 #ifdef X_DEBUG
 	MESSAGE("x_shutdown_device\n");
 #endif
 	if (!gd)return;
 
 	n_wins--;
-	XDestroyWindow(x_display,*(Window*)(gd->driver_data));
+	XDestroyWindow(x_display,wi->window);
+#ifdef X_INPUT_METHOD
+	if (wi->xic) {
+		XDestroyIC(wi->xic);
+	}
+#endif
 	XSync(x_display,False);
-	register_bottom_half(x_process_events, NULL);
-	
-	x_remove_from_table((Window*)(gd->driver_data));
-	mem_free(gd->driver_data);
+	X_SCHEDULE_PROCESS_EVENTS();
+
+	x_remove_from_table(&wi->window);
+	mem_free(wi);
 	mem_free(gd);
 }
 
-/* n is in bytes. dest must begin on pixel boundary. If n is not a whole number
- * of pixels, rounding is performed downwards.
- */
-static inline void pixel_set(unsigned char *dest, int n,void * pattern)
+static void x_translate_colors(unsigned char *data, int x, int y, int skip)
 {
-	int a;
-
-	internal("ma to v sobe FIXME, tak jsem to zablokoval, aby to nikdo nepouzival");
-	/* Originally there was vga_bytes here but this function is not
-	 * used in planar modes so that it's OK :-) */
-	switch(x_bitmap_bpp)
-	{
-		case 1:
-		memset(dest,*(char *)pattern,n);
-		break;
-
-		case 2:
-		{
-			short v=*(short *)pattern;	/* !!! FIXME: nezavislost !!! */
-			int a;
-			
-			for (a=0;a<(n>>1);a++) ((short *)dest)[a]=v;
-		}
-		break;
-
-		case 3:
-		{
-			unsigned char a,b,c;
-			int i;
-			
-			a=*(char*)pattern;
-			b=((char*)pattern)[1];
-			c=((char*)pattern)[2];
-			i=n/3;
-			for (i=n/3;i;i--){
-				dest[0]=a;
-				dest[1]=b;
-				dest[2]=c;
-				dest+=3;
-			}
-		}
-		break;
-
-		case 4:
-		{
-			long v=*(long *)pattern;	/* !!! FIXME: nezavislost !!! */
-			int a;
-			
-			for (a=0;a<(n>>2);a++) ((long *)dest)[a]=v;
-		}
-		break;
-
-		default:
-		for (a=0;a<n/x_bitmap_bpp;a++,dest+=x_bitmap_bpp) memcpy(dest,pattern,x_bitmap_bpp);
-		break;
-	}
-	
-}
-
-/*
-static int x_get_filled_bitmap(struct bitmap *bmp, long color)
-{
-	struct x_pixmapa *p;
-	XImage *image;
-	Pixmap *pixmap;
-	int pad;
-
-#ifdef X_DEBUG
-	MESSAGE("x_get_filled_bitmap\n");
-#endif
-	if (!bmp||!bmp->x||!bmp->y)internal("x_get_filled_bitmap called with strange arguments.\n");
-
-	p=mem_alloc(sizeof(struct x_pixmapa));
-
-	bmp->flags=p;
-	pad=x_bitmap_scanline_pad-((bmp->x*x_bitmap_bpp)%x_bitmap_scanline_pad);
-	if (pad==x_bitmap_scanline_pad)pad=0;
-	bmp->skip=bmp->x*x_bitmap_bpp+pad;
-
-	pixmap=mem_alloc(sizeof(Pixmap));
-	(*pixmap)=XCreatePixmap(x_display,fake_window,bmp->x,bmp->y,x_depth);
-	if (!(*pixmap))
-	{
-		int a;
-		unsigned char *ptr;
-		int PerM_si_odalokoval_vlastni_pytlik=(bmp->x*x_bitmap_bpp);
-
-		mem_free(pixmap);
-		p->type=X_TYPE_IMAGE;
-		bmp->data=malloc(bmp->skip*bmp->y);
-		if (!bmp->data)malloc_oom();
-		image=XCreateImage(x_display,x_default_visual,x_depth,ZPixmap,0,0,bmp->x,bmp->y,x_bitmap_scanline_pad<<3,bmp->skip);
-		if (!image)internal("Cannot create image.\n");
-		image->data=bmp->data;
-		for (a=0,ptr=image->data;a<bmp->y;a++,ptr+=bmp->skip)
-			pixel_set(ptr,PerM_si_odalokoval_vlastni_pytlik,(void*)color);
-		p->data.image=image;
-		return 0;
-	}
-	else
-	{
-		XSetForeground(x_display,x_normal_gc,color);
-		XFillRectangle(
-			x_display,
-			*pixmap,
-			x_normal_gc,
-			0,
-			0,
-			bmp->x,
-			bmp->y
-		);
-		p->type=X_TYPE_PIXMAP;
-		p->data.pixmap=pixmap;
-		return 2;
+	int i, j;
+	if (!use_static_color_table)
+		return;
+	for (j = 0; j < y; j++) {
+		for (i = 0; i < x; i++)
+			data[i] = static_color_table[data[i]];
+		data += skip;
 	}
 }
-*/
 
 static int x_get_empty_bitmap(struct bitmap *bmp)
 {
@@ -1473,271 +1582,56 @@ static int x_get_empty_bitmap(struct bitmap *bmp)
 	pad=x_bitmap_scanline_pad-((bmp->x*x_bitmap_bpp)%x_bitmap_scanline_pad);
 	if (pad==x_bitmap_scanline_pad)pad=0;
 	bmp->skip=bmp->x*x_bitmap_bpp+pad;
-	if (!(bmp->data=malloc(bmp->skip*bmp->y))) malloc_oom();
+	bmp->flags=NULL;
+	retry:
+	if (!(bmp->data=malloc(bmp->skip*bmp->y))) {
+		if (out_of_memory(0, NULL, 0))
+			goto retry;
+		return -1;
+	}
 	/* on error bmp->data should point to NULL */
-	bmp->flags=0;
 	return 0;
 }
-
-
-static void x_unregister_bitmap(struct bitmap *bmp)
-{
-#ifdef X_DEBUG
-	MESSAGE("x_unregister_bitmap\n");
-#endif
-	if (!bmp)return;
-	if (!bmp->flags){free(bmp->data);return;}
-
-	switch(XPIXMAPP(bmp->flags)->type)
-	{
-		case X_TYPE_PIXMAP:
-		XFreePixmap(x_display,*(XPIXMAPP(bmp->flags)->data.pixmap));   /* free XPixmap from server's memory */
-		mem_free(XPIXMAPP(bmp->flags)->data.pixmap);  /* XPixmap */
-		break;
-
-		case X_TYPE_IMAGE:
-		XDestroyImage(XPIXMAPP(bmp->flags)->data.image);  /* free XImage from client's memory */
-		break;
-	}
-	mem_free(bmp->flags);  /* struct x_pixmap */
-}
-
-/* prekonvertuje long z host do xserver byte order */
-static inline long _host_to_server(long num)
-{
-	/* endianity test */
-	int big=(htonl(0x12345678L)==0x12345678L);
-
-	/* nedelam to makrama, protoze tohle chodi i pri cross-kompilaci */
-
-	switch(x_bitmap_bit_order)
-	{
-		case LSBFirst:
-		if (big)
-		{
-			/* je to sice VODPORNE POMALY, ale prenositelny */
-			unsigned char bla[sizeof(long)];
-			int a;
-			for (a=0;a<(int)sizeof(long);a++) bla[a]=num&255,num>>=8;
-			num=0;
-			for (a=0;a<(int)sizeof(long);a++) num<<=8,num+=bla[a];
-			return num;
-			
-		}
-		return num;
-
-		case MSBFirst:
-		if (big)return num;
-		return htonl(num);
-
-		default: internal("Unknown endianity got from xlib.\n");
-	}
-	return 0;	/* aby GCC melo radost */
-}
-
-static long x_get_color(int rgb)
-{
-	long block;
-	
-#ifdef X_DEBUG
-	MESSAGE("x_get_color\n");
-#endif
-	block=x_get_color_function(rgb);
-	if (x_bitmap_bpp==1)return block;
-	return _host_to_server(block);
-}
-
-
-static void x_fill_area(struct graphics_device *dev, int x1, int y1, int x2, int y2, long color)
-{
-	/*int a;*/
-	
-#ifdef X_DEBUG
-	{
-		unsigned char txt[256];
-		sprintf(txt,"x_fill_area (x1=%d y1=%d x2=%d y2=%d)\n",x1,y1,x2,y2);
-		MESSAGE(txt);
-	}
-#endif
-	/* Mikulas: v takovem pripade radsi neplnit nic ... */
-	/*
-	if (x1>x2){a=x2;x2=x1;x1=a;}
-	if (y1>y2){a=y2;y2=y1;y1=a;}
-	*/
-	if (x1 < dev->clip.x1) x1 = dev->clip.x1;
-	if (x2 > dev->clip.x2) x2 = dev->clip.x2;
-	if (y1 < dev->clip.y1) y1 = dev->clip.y1;
-	if (y2 > dev->clip.y2) y2 = dev->clip.y2;
-	if (x1>=x2) return;
-	if (y1>=y2) return;
-	
-	XSetForeground(x_display,x_normal_gc,color);
-	XFillRectangle(
-		x_display,
-		*((Window*)(dev->driver_data)),
-		x_normal_gc,
-		x1,
-		y1,
-		x2-x1,
-		y2-y1
-	);
-	X_FLUSH();
-}
-   
-
-static void x_draw_hline(struct graphics_device *dev, int left, int y, int right, long color)
-{
-#ifdef X_DEBUG
-	MESSAGE("x_draw_hline\n");
-#endif
-	if (left>=right)return;
-	if ((y>=dev->clip.y2)||(y<dev->clip.y1)) return;
-	if (right<=dev->clip.x1||left>=dev->clip.x2)return;
-	XSetForeground(x_display,x_normal_gc,color);
-	XDrawLine(
-		x_display,
-		*((Window*)(dev->driver_data)),
-		x_normal_gc,
-		left,y,right-1,y
-	);
-	X_FLUSH();
-}
-
-
-static void x_draw_vline(struct graphics_device *dev, int x, int top, int bottom, long color)
-{
-#ifdef X_DEBUG
-	MESSAGE("x_draw_vline\n");
-#endif
-	if (top>=bottom)return;
-	if ((x>=dev->clip.x2)||(x<dev->clip.x1)) return;
-	if (bottom<=dev->clip.y1||top>=dev->clip.y2)return;
-	XSetForeground(x_display,x_normal_gc,color);
-	XDrawLine(
-		x_display,
-		*((Window*)(dev->driver_data)),
-		x_normal_gc,
-		x,top,x,bottom-1
-	);
-	X_FLUSH();
-}
-
-
-static void x_set_clip_area(struct graphics_device *dev, struct rect *r)
-{
-	XRectangle xr;
-	
-#ifdef X_DEBUG
-	{
-		unsigned char txt[512];
-		snprintf(txt,512,"x_set_clip_area(x1=%d, y1=%d, x2=%d, y2=%d\n",r->x1,r->y1,r->x2,r->y2);
-		MESSAGE(txt);
-	}
-#endif
-	dev->clip.x1=r->x1;
-	dev->clip.x2=r->x2;
-	dev->clip.y1=r->y1;
-	dev->clip.y2=r->y2;
-	
-	xr.x=r->x1;
-	xr.y=r->y1;
-	if (r->x2<r->x1)xr.width=0;
-	else xr.width=(r->x2)-(r->x1);
-	if (r->y2<r->y1)xr.height=0;
-	else xr.height=(r->y2)-(r->y1);
-
-	XSetClipRectangles(x_display,x_normal_gc,0,0,&xr,1,Unsorted);
-	XSetClipRectangles(x_display,x_scroll_gc,0,0,&xr,1,Unsorted);
-	XSetClipRectangles(x_display,x_drawbitmap_gc,0,0,&xr,1,Unsorted);
-	X_FLUSH();
-}
-
-
-static void x_draw_bitmap(struct graphics_device *dev, struct bitmap *bmp, int x, int y)
-{
-	int bmp_off_x, bmp_off_y, bmp_size_x, bmp_size_y;
-#ifdef X_DEBUG
-	MESSAGE("x_draw_bitmap\n");
-#endif
-	if (!bmp||!(bmp->flags)||!bmp->x||!bmp->y) return;
-	if ((x>=dev->clip.x2)||(y>=dev->clip.y2)) return;
-	if ((x+(bmp->x)<=dev->clip.x1)||(y+(bmp->y)<=dev->clip.y1)) return;
-	bmp_off_x = 0;
-	bmp_off_y = 0;
-	bmp_size_x = bmp->x;
-	bmp_size_y = bmp->y;
-	if (x < dev->clip.x1) {
-		bmp_off_x = dev->clip.x1 - x;
-		bmp_size_x -= dev->clip.x1 - x;
-		x = dev->clip.x1;
-	}
-	if (x + bmp_size_x > dev->clip.x2) {
-		bmp_size_x = dev->clip.x2 - x;
-	}
-	if (y < dev->clip.y1) {
-		bmp_off_y = dev->clip.y1 - y;
-		bmp_size_y -= dev->clip.y1 - y;
-		y = dev->clip.y1;
-	}
-	if (y + bmp_size_y > dev->clip.y2) {
-		bmp_size_y = dev->clip.y2 - y;
-	}
-
-	switch(XPIXMAPP(bmp->flags)->type)
-	{
-		case X_TYPE_PIXMAP:
-		XCopyArea(x_display,*(XPIXMAPP(bmp->flags)->data.pixmap),*((Window*)(dev->driver_data)),x_drawbitmap_gc,bmp_off_x,bmp_off_y,bmp_size_x,bmp_size_y,x,y);
-		break;
-
-		case X_TYPE_IMAGE:
-		XPutImage(x_display,*((Window *)(dev->driver_data)),x_drawbitmap_gc,XPIXMAPP(bmp->flags)->data.image,bmp_off_x,bmp_off_y,x,y,bmp_size_x,bmp_size_y);
-		break;
-	}
-	X_FLUSH();
-}
-
-
-static void x_draw_bitmaps(struct graphics_device *dev, struct bitmap **bmps, int n, int x, int y)
-{
-	int a;
-#ifdef X_DEBUG
-	MESSAGE("x_draw_bitmaps\n");
-#endif
-
-	if (!bmps)return;
-	for (a=0;a<n;a++)
-	{
-		x_draw_bitmap(dev,bmps[a],x,y);
-		x+=(bmps[a])->x;
-	}
-}
-
 
 static void x_register_bitmap(struct bitmap *bmp)
 {
 	struct x_pixmapa *p;
 	XImage *image;
-	Pixmap *pixmap;
+	Pixmap *pixmap = NULL;	/* shut up warning */
 	int can_create_pixmap;
-	
+
 #ifdef X_DEBUG
 	MESSAGE("x_register_bitmap\n");
 #endif
-	
+
 	X_FLUSH();
-	if (!bmp||!bmp->data||!bmp->x||!bmp->y)return;
+	if (!bmp->data||!bmp->x||!bmp->y) goto cant_create;
+
+	x_translate_colors(bmp->data, bmp->x, bmp->y, bmp->skip);
 
 	/* alloc struct x_bitmapa */
 	p=mem_alloc(sizeof(struct x_pixmapa));
 
 	/* alloc XImage in client's memory */
+	retry:
 	image=XCreateImage(x_display,x_default_visual,x_depth,ZPixmap,0,0,bmp->x,bmp->y,x_bitmap_scanline_pad<<3,bmp->skip);
-	if (!image){mem_free(p);goto cant_create;}
+	if (!image){
+		if (out_of_memory(0, NULL, 0))
+			goto retry;
+		mem_free(p);
+		goto cant_create;
+	}
 	image->data=bmp->data;
-	
+
 
 	/* try to alloc XPixmap in server's memory */
 	can_create_pixmap=1;
+
+	if (bmp->x >= 32768 || bmp->y >= 32768) {
+		can_create_pixmap = 0;
+		goto no_pixmap;
+	}
+
 	x_prepare_for_failure();
 	pixmap=mem_alloc(sizeof(Pixmap));
 	(*pixmap)=XCreatePixmap(x_display,fake_window,bmp->x,bmp->y,x_depth);
@@ -1749,8 +1643,12 @@ static void x_register_bitmap(struct bitmap *bmp)
 			*pixmap=0;
 		}
 	}
-	if (!(*pixmap)){mem_free(pixmap);can_create_pixmap=0;}
+	if (!(*pixmap)) {
+		mem_free(pixmap);
+		can_create_pixmap=0;
+	}
 
+no_pixmap:
 
 	if (can_create_pixmap)
 	{
@@ -1771,15 +1669,231 @@ static void x_register_bitmap(struct bitmap *bmp)
 		p->data.image=image;
 	}
 	bmp->flags=p;
+	bmp->data=NULL;
 	return;
 
 cant_create:
+	if (bmp->data) free(bmp->data), bmp->data = NULL;
+	bmp->flags=NULL;
 	return;
-
 }
 
 
-static int x_hscroll(struct graphics_device *dev, struct rect_set **set, int sc)
+static void x_unregister_bitmap(struct bitmap *bmp)
+{
+#ifdef X_DEBUG
+	MESSAGE("x_unregister_bitmap\n");
+#endif
+	if (!bmp->flags) return;
+
+	switch(XPIXMAPP(bmp->flags)->type)
+	{
+		case X_TYPE_PIXMAP:
+		XFreePixmap(x_display,*(XPIXMAPP(bmp->flags)->data.pixmap));   /* free XPixmap from server's memory */
+		mem_free(XPIXMAPP(bmp->flags)->data.pixmap);  /* XPixmap */
+		break;
+
+		case X_TYPE_IMAGE:
+		XDestroyImage(XPIXMAPP(bmp->flags)->data.image);  /* free XImage from client's memory */
+		break;
+	}
+	mem_free(bmp->flags);  /* struct x_pixmap */
+}
+
+static long x_get_color(int rgb)
+{
+	long block;
+	unsigned char *b;
+
+#ifdef X_DEBUG
+	MESSAGE("x_get_color\n");
+#endif
+	block=x_get_color_function(rgb);
+	b = (unsigned char *)&block;
+	/*fprintf(stderr, "bitmap bpp %d\n", x_bitmap_bpp);*/
+	switch (x_bitmap_bpp) {
+		case 1:		if (use_static_color_table)
+					return static_color_table[b[0]];
+				return b[0];
+		case 2:		if (x_bitmap_bit_order == LSBFirst)
+					return b[0] | (b[1] << 8);
+				else
+					return b[1] | (b[0] << 8);
+		case 3:		return b[0] | (b[1] << 8) | (b[2] << 16);
+		default:	if (x_bitmap_bit_order == LSBFirst)
+					return b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24);
+				else
+					return b[3] | (b[2] << 8) | (b[1] << 16) | (b[0] << 24);
+	}
+}
+
+
+static void x_fill_area(struct graphics_device *gd, int x1, int y1, int x2, int y2, long color)
+{
+	/*int a;*/
+
+#ifdef X_DEBUG
+	{
+		unsigned char txt[256];
+		sprintf(txt,"x_fill_area (x1=%d y1=%d x2=%d y2=%d)\n",x1,y1,x2,y2);
+		MESSAGE(txt);
+	}
+#endif
+	/* Mikulas: v takovem pripade radsi neplnit nic ... */
+	/*
+	if (x1>x2){a=x2;x2=x1;x1=a;}
+	if (y1>y2){a=y2;y2=y1;y1=a;}
+	*/
+	if (x1 < gd->clip.x1) x1 = gd->clip.x1;
+	if (x2 > gd->clip.x2) x2 = gd->clip.x2;
+	if (y1 < gd->clip.y1) y1 = gd->clip.y1;
+	if (y2 > gd->clip.y2) y2 = gd->clip.y2;
+	if (x1>=x2) return;
+	if (y1>=y2) return;
+
+	XSetForeground(x_display,x_normal_gc,color);
+	XFillRectangle(
+		x_display,
+		get_window_info(gd)->window,
+		x_normal_gc,
+		x1,
+		y1,
+		x2-x1,
+		y2-y1
+	);
+	X_FLUSH();
+}
+
+
+static void x_draw_hline(struct graphics_device *gd, int left, int y, int right, long color)
+{
+#ifdef X_DEBUG
+	MESSAGE("x_draw_hline\n");
+#endif
+	if (left>=right)return;
+	if ((y>=gd->clip.y2)||(y<gd->clip.y1)) return;
+	if (right<=gd->clip.x1||left>=gd->clip.x2)return;
+	XSetForeground(x_display,x_normal_gc,color);
+	XDrawLine(
+		x_display,
+		get_window_info(gd)->window,
+		x_normal_gc,
+		left,y,right-1,y
+	);
+	X_FLUSH();
+}
+
+
+static void x_draw_vline(struct graphics_device *gd, int x, int top, int bottom, long color)
+{
+#ifdef X_DEBUG
+	MESSAGE("x_draw_vline\n");
+#endif
+	if (top>=bottom)return;
+	if ((x>=gd->clip.x2)||(x<gd->clip.x1)) return;
+	if (bottom<=gd->clip.y1||top>=gd->clip.y2)return;
+	XSetForeground(x_display,x_normal_gc,color);
+	XDrawLine(
+		x_display,
+		get_window_info(gd)->window,
+		x_normal_gc,
+		x,top,x,bottom-1
+	);
+	X_FLUSH();
+}
+
+
+static void x_set_clip_area(struct graphics_device *gd, struct rect *r)
+{
+	XRectangle xr;
+
+#ifdef X_DEBUG
+	{
+		unsigned char txt[512];
+		snprintf(txt,512,"x_set_clip_area(x1=%d, y1=%d, x2=%d, y2=%d\n",r->x1,r->y1,r->x2,r->y2);
+		MESSAGE(txt);
+	}
+#endif
+	generic_set_clip_area(gd, r);
+
+	xr.x=gd->clip.x1;
+	xr.y=gd->clip.y1;
+	xr.width=(gd->clip.x2)-(gd->clip.x1);
+	xr.height=(gd->clip.y2)-(gd->clip.y1);
+
+	XSetClipRectangles(x_display,x_normal_gc,0,0,&xr,1,Unsorted);
+	XSetClipRectangles(x_display,x_scroll_gc,0,0,&xr,1,Unsorted);
+	XSetClipRectangles(x_display,x_drawbitmap_gc,0,0,&xr,1,Unsorted);
+	X_FLUSH();
+}
+
+
+static void x_draw_bitmap(struct graphics_device *gd, struct bitmap *bmp, int x, int y)
+{
+	int bmp_off_x, bmp_off_y, bmp_size_x, bmp_size_y;
+#ifdef X_DEBUG
+	MESSAGE("x_draw_bitmap\n");
+#endif
+	if (!(bmp->flags)||!bmp->x||!bmp->y) {
+		return;
+	}
+	if ((x>=gd->clip.x2)||(y>=gd->clip.y2)) return;
+	if ((x+(bmp->x)<=gd->clip.x1)||(y+(bmp->y)<=gd->clip.y1)) return;
+	bmp_off_x = 0;
+	bmp_off_y = 0;
+	bmp_size_x = bmp->x;
+	bmp_size_y = bmp->y;
+	if (x < gd->clip.x1) {
+		bmp_off_x = gd->clip.x1 - x;
+		bmp_size_x -= gd->clip.x1 - x;
+		x = gd->clip.x1;
+	}
+	if (x + bmp_size_x > gd->clip.x2) {
+		bmp_size_x = gd->clip.x2 - x;
+	}
+	if (y < gd->clip.y1) {
+		bmp_off_y = gd->clip.y1 - y;
+		bmp_size_y -= gd->clip.y1 - y;
+		y = gd->clip.y1;
+	}
+	if (y + bmp_size_y > gd->clip.y2) {
+		bmp_size_y = gd->clip.y2 - y;
+	}
+
+	switch(XPIXMAPP(bmp->flags)->type)
+	{
+		case X_TYPE_PIXMAP:
+		XCopyArea(x_display,*(XPIXMAPP(bmp->flags)->data.pixmap),get_window_info(gd)->window,x_drawbitmap_gc,bmp_off_x,bmp_off_y,bmp_size_x,bmp_size_y,x,y);
+		break;
+
+		case X_TYPE_IMAGE:
+		XPutImage(x_display,get_window_info(gd)->window,x_drawbitmap_gc,XPIXMAPP(bmp->flags)->data.image,bmp_off_x,bmp_off_y,x,y,bmp_size_x,bmp_size_y);
+		break;
+	}
+	X_FLUSH();
+}
+
+
+#if 0
+static void x_draw_bitmaps(struct graphics_device *gd, struct bitmap **bmps, int n, int x, int y)
+{
+	int a;
+#ifdef X_DEBUG
+	MESSAGE("x_draw_bitmaps\n");
+#endif
+
+	if (!bmps)return;
+	for (a=0;a<n;a++)
+	{
+		x_draw_bitmap(gd,bmps[a],x,y);
+		x+=(bmps[a])->x;
+	}
+}
+#endif
+
+
+
+static int x_hscroll(struct graphics_device *gd, struct rect_set **set, int sc)
 {
 	XEvent ev;
 	struct rect r;
@@ -1791,19 +1905,19 @@ static int x_hscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 
 	XCopyArea(
 		x_display,
-		*((Window*)(dev->driver_data)),
-		*((Window*)(dev->driver_data)),
+		get_window_info(gd)->window,
+		get_window_info(gd)->window,
 		x_scroll_gc,
-		dev->clip.x1,dev->clip.y1,
-		dev->clip.x2-dev->clip.x1,dev->clip.y2-dev->clip.y1,
-		dev->clip.x1+sc,dev->clip.y1
+		gd->clip.x1,gd->clip.y1,
+		gd->clip.x2-gd->clip.x1,gd->clip.y2-gd->clip.y1,
+		gd->clip.x1+sc,gd->clip.y1
 	);
 	XSync(x_display,False);
 	/* ten sync tady musi byt, protoze potrebuju zarucit, aby vsechny
 	 * graphics-expose vyvolane timto scrollem byly vraceny v rect-set */
 
 	/* take all graphics expose events for this window and put them into the rect set */
-	while (XCheckWindowEvent(x_display,*((Window*)(dev->driver_data)),ExposureMask,&ev)==True)
+	while (XCheckWindowEvent(x_display,get_window_info(gd)->window,ExposureMask,&ev)==True)
 	{
 		switch(ev.type)
 		{
@@ -1824,22 +1938,22 @@ static int x_hscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 			default:
 			continue;
 		}
-		if (r.x1 < dev->clip.x1 || r.x2 > dev->clip.x2 ||
-		    r.y1 < dev->clip.y1 || r.y2 > dev->clip.y2) {
+		if (r.x1 < gd->clip.x1 || r.x2 > gd->clip.x2 ||
+		    r.y1 < gd->clip.y1 || r.y2 > gd->clip.y2) {
 			switch(ev.type)
 			{
 				case GraphicsExpose:
 				ev.xgraphicsexpose.x = 0;
 				ev.xgraphicsexpose.y = 0;
-				ev.xgraphicsexpose.width = dev->size.x2;
-				ev.xgraphicsexpose.height = dev->size.y2;
+				ev.xgraphicsexpose.width = gd->size.x2;
+				ev.xgraphicsexpose.height = gd->size.y2;
 				break;
 
 				case Expose:
 				ev.xexpose.x = 0;
 				ev.xexpose.y = 0;
-				ev.xexpose.width = dev->size.x2;
-				ev.xexpose.height = dev->size.y2;
+				ev.xexpose.width = gd->size.x2;
+				ev.xexpose.height = gd->size.y2;
 				break;
 			}
 			XPutBackEvent(x_display, &ev);
@@ -1850,7 +1964,7 @@ static int x_hscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 		add_to_rect_set(set,&r);
 	}
 
-	register_bottom_half(x_process_events, NULL);
+	X_SCHEDULE_PROCESS_EVENTS();
 
 #ifdef SC_DEBUG
 	MESSAGE("hscroll\n");
@@ -1860,7 +1974,7 @@ static int x_hscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 }
 
 
-static int x_vscroll(struct graphics_device *dev, struct rect_set **set, int sc)
+static int x_vscroll(struct graphics_device *gd, struct rect_set **set, int sc)
 {
 	XEvent ev;
 	struct rect r;
@@ -1872,19 +1986,19 @@ static int x_vscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 
 	XCopyArea(
 		x_display,
-		*((Window*)(dev->driver_data)),
-		*((Window*)(dev->driver_data)),
+		get_window_info(gd)->window,
+		get_window_info(gd)->window,
 		x_scroll_gc,
-		dev->clip.x1,dev->clip.y1,
-		dev->clip.x2-dev->clip.x1,dev->clip.y2-dev->clip.y1,
-		dev->clip.x1,dev->clip.y1+sc
+		gd->clip.x1,gd->clip.y1,
+		gd->clip.x2-gd->clip.x1,gd->clip.y2-gd->clip.y1,
+		gd->clip.x1,gd->clip.y1+sc
 	);
 	XSync(x_display,False);
 	/* ten sync tady musi byt, protoze potrebuju zarucit, aby vsechny
 	 * graphics-expose vyvolane timto scrollem byly vraceny v rect-set */
 
 	/* take all graphics expose events for this window and put them into the rect set */
-	while (XCheckWindowEvent(x_display,*((Window*)(dev->driver_data)),ExposureMask,&ev)==True)
+	while (XCheckWindowEvent(x_display,get_window_info(gd)->window,ExposureMask,&ev)==True)
 	{
 		switch(ev.type)
 		{
@@ -1905,22 +2019,22 @@ static int x_vscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 			default:
 			continue;
 		}
-		if (r.x1 < dev->clip.x1 || r.x2 > dev->clip.x2 ||
-		    r.y1 < dev->clip.y1 || r.y2 > dev->clip.y2) {
+		if (r.x1 < gd->clip.x1 || r.x2 > gd->clip.x2 ||
+		    r.y1 < gd->clip.y1 || r.y2 > gd->clip.y2) {
 			switch(ev.type)
 			{
 				case GraphicsExpose:
 				ev.xgraphicsexpose.x = 0;
 				ev.xgraphicsexpose.y = 0;
-				ev.xgraphicsexpose.width = dev->size.x2;
-				ev.xgraphicsexpose.height = dev->size.y2;
+				ev.xgraphicsexpose.width = gd->size.x2;
+				ev.xgraphicsexpose.height = gd->size.y2;
 				break;
 
 				case Expose:
 				ev.xexpose.x = 0;
 				ev.xexpose.y = 0;
-				ev.xexpose.width = dev->size.x2;
-				ev.xexpose.height = dev->size.y2;
+				ev.xexpose.width = gd->size.x2;
+				ev.xexpose.height = gd->size.y2;
 				break;
 			}
 			XPutBackEvent(x_display, &ev);
@@ -1931,7 +2045,7 @@ static int x_vscroll(struct graphics_device *dev, struct rect_set **set, int sc)
 		add_to_rect_set(set,&r);
 	}
 
-	register_bottom_half(x_process_events, NULL);
+	X_SCHEDULE_PROCESS_EVENTS();
 
 #ifdef SC_DEBUG
 	MESSAGE("vscroll\n");
@@ -1945,6 +2059,9 @@ static void *x_prepare_strip(struct bitmap *bmp, int top, int lines)
 {
 	struct x_pixmapa *p=(struct x_pixmapa *)bmp->flags;
 	XImage *image;
+	void *x_data;
+
+	if (!p) return NULL;
 
 #ifdef DEBUG
 	if (lines <= 0) internal("x_prepare_strip: %d lines",lines);
@@ -1953,14 +2070,30 @@ static void *x_prepare_strip(struct bitmap *bmp, int top, int lines)
 #ifdef X_DEBUG
 	MESSAGE("x_prepare_strip\n");
 #endif
-	
+
+	bmp->data = NULL;
+
 	switch (p->type)
 	{
 		case X_TYPE_PIXMAP:
+
+		retry:
+		x_data=malloc(bmp->skip*lines);
+		if (!x_data) {
+			if (out_of_memory(0, NULL, 0))
+				goto retry;
+			return NULL;
+		}
+
+		retry2:
 		image=XCreateImage(x_display,x_default_visual,x_depth,ZPixmap,0,0,bmp->x,lines,x_bitmap_scanline_pad<<3,bmp->skip);
-		if (!image)internal("x_prepare_strip: Cannot alloc image.\n");
-		image->data=malloc(bmp->skip*lines);
-		if (!(image->data))malloc_oom();
+		if (!image) {
+			if (out_of_memory(0, NULL, 0))
+				goto retry2;
+			free(x_data);
+			return NULL;
+		}
+		image->data = x_data;
 		bmp->data=image;
 		return image->data;
 
@@ -1968,14 +2101,15 @@ static void *x_prepare_strip(struct bitmap *bmp, int top, int lines)
 		return p->data.image->data+(bmp->skip*top);
 	}
 	internal("Unknown pixmap type found in x_prepare_strip. SOMETHING IS REALLY STRANGE!!!!\n");
-	fatal_tty_exit();
-	exit(RET_FATAL);	/* never called */
+	return NULL;
 }
 
 
 static void x_commit_strip(struct bitmap *bmp, int top, int lines)
 {
 	struct x_pixmapa *p=(struct x_pixmapa *)bmp->flags;
+
+	if (!p) return;
 
 #ifdef X_DEBUG
 	MESSAGE("x_commit_strip\n");
@@ -1984,11 +2118,14 @@ static void x_commit_strip(struct bitmap *bmp, int top, int lines)
 	{
 		/* send image to pixmap in xserver */
 		case X_TYPE_PIXMAP:
+		if (!bmp->data) return;
+		x_translate_colors((unsigned char *)((XImage*)bmp->data)->data, bmp->x, lines, bmp->skip);
 		XPutImage(x_display,*(XPIXMAPP(bmp->flags)->data.pixmap),x_copy_gc,(XImage*)bmp->data,0,0,0,top,bmp->x,lines);
 		XDestroyImage((XImage *)bmp->data);
 		return;
 
 		case X_TYPE_IMAGE:
+		x_translate_colors((unsigned char *)p->data.image->data+(bmp->skip*top), bmp->x, lines, bmp->skip);
 		/* everything has been done by user */
 		return;
 	}
@@ -1997,43 +2134,84 @@ static void x_commit_strip(struct bitmap *bmp, int top, int lines)
 
 static void x_set_window_title(struct graphics_device *gd, unsigned char *title)
 {
-	struct conv_table *ct = get_translation_table(utf8_table,x_input_encoding >= 0?x_input_encoding:0);
+	struct conv_table *ct;
 	unsigned char *t;
 	XTextProperty windowName;
+	int output_encoding;
+	Status ret;
+
+#if defined(HAVE_XSUPPORTSLOCALE) && defined(HAVE_XMBTEXTLISTTOTEXTPROPERTY)
+	if (XSupportsLocale()) {
+		output_encoding = x_input_encoding >= 0 ? x_input_encoding : 0;
+	} else
+retry_encode_ascii:
+#endif
+	{
+		output_encoding = 0;
+	}
+
+	ct = get_translation_table(utf8_table,output_encoding);
 
 	if (!gd)internal("x_set_window_title called with NULL graphics_device pointer.\n");
-	t = convert_string(ct, title, strlen(title), NULL);
+	t = convert_string(ct, title, (int)strlen(cast_const_char title), NULL);
 	clr_white(t);
-	XStoreName(x_display,*(Window*)(gd->driver_data),t);
+	/*XStoreName(x_display,get_window_info(gd)->window,"blabla");*/
 
-	XStringListToTextProperty((char**)(void *)(&t), 1, &windowName);
-	XSetWMName(x_display, *(Window*)(gd->driver_data), &windowName);
-	XSetWMIconName(x_display, *(Window*)(gd->driver_data), &windowName);
-	XSync(x_display,False);
-	register_bottom_half(x_process_events, NULL);
+#if defined(HAVE_XSUPPORTSLOCALE) && defined(HAVE_XMBTEXTLISTTOTEXTPROPERTY)
+	if (XSupportsLocale()) {
+		ret = XmbTextListToTextProperty(x_display, (char**)(void *)(&t), 1, XStdICCTextStyle, &windowName);
+#ifdef X_HAVE_UTF8_STRING
+		if (ret > 0) {
+			XFree(windowName.value);
+			ret = XmbTextListToTextProperty(x_display, (char**)(void *)(&t), 1, XUTF8StringStyle, &windowName);
+			if (ret < 0) {
+				ret = XmbTextListToTextProperty(x_display, (char**)(void *)(&t), 1, XStdICCTextStyle, &windowName);
+			}
+		}
+#endif
+		if (ret < 0) {
+			if (output_encoding) {
+				mem_free(t);
+				goto retry_encode_ascii;
+			} else {
+				goto retry_print_ascii;
+			}
+		}
+	} else
+retry_print_ascii:
+#endif
+	{
+		ret = XStringListToTextProperty((char**)(void *)(&t), 1, &windowName);
+		if (!ret) {
+			mem_free(t);
+			return;
+		}
+	}
 	mem_free(t);
+	XSetWMName(x_display, get_window_info(gd)->window, &windowName);
+	XSetWMIconName(x_display, get_window_info(gd)->window, &windowName);
+	XFree(windowName.value);
+	X_FLUSH();
 }
 
 /* gets string in UTF8 */
-void x_set_clipboard_text(struct graphics_device *gd, unsigned char * text)
+static void x_set_clipboard_text(struct graphics_device *gd, unsigned char * text)
 {
 	x_clear_clipboard();
-	if(text && strlen(text))
-	{
-		struct conv_table *ct;
-		
-		ct=get_translation_table(utf8_table,x_input_encoding < 0 ? drv->codepage : x_input_encoding);
-		x_my_clipboard=convert_string(ct, text, strlen(text), NULL);
+	if (text) {
+		x_my_clipboard = stracpy(text);
 
-		XSetSelectionOwner (x_display, XA_PRIMARY, *(Window*)(gd->driver_data), CurrentTime);
+		XSetSelectionOwner (x_display, XA_PRIMARY, get_window_info(gd)->window, CurrentTime);
 		XFlush (x_display);
+		X_SCHEDULE_PROCESS_EVENTS();
 	}
 }
 
-void selection_request(XEvent *event)
+static void selection_request(XEvent *event)
 {
 	XSelectionRequestEvent *req;
 	XSelectionEvent sel;
+	size_t l;
 
 	req = &(event->xselectionrequest);
 	sel.type = SelectionNotify;
@@ -2043,7 +2221,7 @@ void selection_request(XEvent *event)
 	sel.property = req->property;
 	sel.time = req->time;
 	sel.display = req->display;
-	#ifdef X_DEBUG
+#ifdef X_DEBUG
 	{
 	unsigned char txt[256];
 	sprintf (txt,"xselectionrequest from %i\n",(int)event.xselection.requestor);
@@ -2051,52 +2229,76 @@ void selection_request(XEvent *event)
 	sprintf (txt,"property:%i target:%i selection:%i\n", req->property,req->target, req->selection);
 	MESSAGE(txt);
 	}
-	#endif
+#endif
 	if (req->target == XA_STRING) {
-	XChangeProperty (x_display,
-			 sel.requestor,
-			 sel.property,
-			 XA_STRING,
-			 8,
-			 PropModeReplace,
-			 x_my_clipboard,
-			 x_my_clipboard?strlen(x_my_clipboard):0
-	);
+		unsigned char *str, *p;
+		struct conv_table *ct = NULL;
+		int iso1 = get_cp_index(cast_uchar "iso-8859-1");
+		if (iso1 >= 0) ct = get_translation_table(utf8_table, iso1);
+		if (!x_my_clipboard) str = stracpy(cast_uchar "");
+		else if (!ct) str = stracpy(x_my_clipboard);
+		else str = convert_string(ct, x_my_clipboard, (int)strlen(cast_const_char x_my_clipboard), NULL);
+		for (p = cast_uchar strchr(cast_const_char str, 1); p; p = cast_uchar strchr(cast_const_char(str + 1), 1)) *p = 0xa0;
+		l = strlen(cast_const_char str);
+		if (l > X_MAX_CLIPBOARD_SIZE) l = X_MAX_CLIPBOARD_SIZE;
+		XChangeProperty (x_display,
+				 sel.requestor,
+				 sel.property,
+				 XA_STRING,
+				 8,
+				 PropModeReplace,
+				 str,
+				 (int)l
+		);
+		mem_free(str);
+	} else if (req->target == x_utf8_string_atom) {
+		l = x_my_clipboard ? strlen(cast_const_char x_my_clipboard) : 0;
+		if (l > X_MAX_CLIPBOARD_SIZE) l = X_MAX_CLIPBOARD_SIZE;
+		XChangeProperty (x_display,
+				 sel.requestor,
+				 sel.property,
+				 x_utf8_string_atom,
+				 8,
+				 PropModeReplace,
+				 x_my_clipboard,
+				 (int)l
+		);
+	} else if (req->target == x_targets_atom) {
+		unsigned tgt_atoms[3];
+		tgt_atoms[0] = (unsigned)x_targets_atom;
+		tgt_atoms[1] = XA_STRING;
+		tgt_atoms[2] = (unsigned)x_utf8_string_atom;
+		XChangeProperty (x_display,
+				 sel.requestor,
+				 sel.property,
+				 XA_ATOM,
+				 32,
+				 PropModeReplace,
+				 (unsigned char*)&tgt_atoms,
+				 3
+		);
+	} else {
+#ifdef X_DEBUG
+		{
+		    unsigned char txt[256];
+		    sprintf (txt,"Non-String wanted: %i\n",(int)req->target);
+		    MESSAGE(txt);
+		}
+#endif
+		sel.property = None;
 	}
-	else if (req->target == x_targets_atom) {
-	unsigned tgt_atoms[2] /*= {x_targets_atom, XA_STRING }*/;
-	tgt_atoms[0] = x_targets_atom;
-	tgt_atoms[1] = XA_STRING;
-	XChangeProperty (x_display,
-			 sel.requestor,
-			 sel.property,
-			 XA_ATOM,
-			 32,
-			 PropModeReplace,
-			 (char*)&tgt_atoms,
-			 2
-	);
-	}
-	else {
-	#ifdef X_DEBUG
-	{
-	    unsigned char txt[256];
-	    sprintf (txt,"Non-String wanted: %i\n",(int)req->target);
-	    MESSAGE(txt);
-	}
-	#endif
-	sel.property= None;
-	}
-	XSendEvent (x_display, sel.requestor,0,0,(XEvent*)&sel);
-	XFlush (x_display);                    
+	XSendEvent(x_display, sel.requestor, 0, 0, (XEvent*)&sel);
+	XFlush(x_display);
+	X_SCHEDULE_PROCESS_EVENTS();
 }
 
-unsigned char *x_get_clipboard_text(void)
+static unsigned char *x_get_clipboard_text(void)
 {
-	struct conv_table *ct;
 	XEvent event;
+	Atom type_atom = x_utf8_string_atom;
 
-	XConvertSelection(x_display, XA_PRIMARY, XA_STRING, x_sel_atom, fake_window, CurrentTime);
+	retry:
+	XConvertSelection(x_display, XA_PRIMARY, type_atom, x_sel_atom, fake_window, CurrentTime);
 
 	while (1) {
 		XSync(x_display, False);
@@ -2107,17 +2309,16 @@ unsigned char *x_get_clipboard_text(void)
 		if (XCheckTypedEvent(x_display,SelectionNotify, &event)) break;
 		x_wait_for_event();
 	}
-	if (event.xselection.property)
-	{
+	if (event.xselection.property) {
 		unsigned char *buffer;
 		unsigned long pty_size, pty_items;
 		int pty_format, ret;
 		Atom pty_type;
 
-		if (event.xselection.target != XA_STRING) goto no_new_sel;
+		if (event.xselection.target != type_atom) goto no_new_sel;
 		if (event.xselection.property != x_sel_atom) goto no_new_sel;
 
-		
+
 		/* Get size and type of property */
 		ret = XGetWindowProperty(
 			x_display,
@@ -2149,44 +2350,109 @@ unsigned char *x_get_clipboard_text(void)
 			&pty_size,
 			&buffer
 		);
-		if(ret != Success) goto no_new_sel;
+		if (ret != Success) goto no_new_sel;
 
 		pty_size = (pty_format>>3) * pty_items;
 
 		x_clear_clipboard();
-		x_my_clipboard=stracpy(buffer);
+		if (type_atom == x_utf8_string_atom) {
+			x_my_clipboard = stracpy(buffer);
+		} else {
+			struct conv_table *ct = NULL;
+			int iso1 = get_cp_index(cast_uchar "iso-8859-1");
+			if (iso1 >= 0) ct = get_translation_table(iso1, utf8_table);
+			if (!ct) {
+				x_my_clipboard = stracpy(buffer);
+			} else {
+				x_my_clipboard = convert_string(ct, buffer, (int)strlen(cast_const_char buffer), NULL);
+			}
+		}
 		XFree(buffer);
+	} else {
+		if (type_atom == x_utf8_string_atom) {
+			type_atom = XA_STRING;
+			goto retry;
+		}
 	}
 
 no_new_sel:
-	register_bottom_half(x_process_events, NULL);
+	X_SCHEDULE_PROCESS_EVENTS();
 	if (!x_my_clipboard) return NULL;
-	
-	ct=get_translation_table(x_input_encoding < 0 ? drv->codepage : x_input_encoding,utf8_table);
-	return convert_string(ct, x_my_clipboard, strlen(x_my_clipboard), NULL);
+	return stracpy(x_my_clipboard);
 }
 
+/* This is executed in a helper thread, so we must not use mem_alloc */
+
+static void addchr(unsigned char **str, size_t *l, unsigned char c)
+{
+	unsigned char *s;
+	if (!*str) return;
+	if ((*str)[*l]) *l = strlen(cast_const_char *str);
+	if (*l > MAXINT - 2) overalloc();
+	s = realloc(*str, *l + 2);
+	if (!s) {
+		free(*str);
+		*str = NULL;
+		return;
+	}
+	*str = s;
+	s[(*l)++] = c;
+	s[*l] = 0;
+}
 
 static int x_exec(unsigned char *command, int fg)
 {
-	unsigned char *run;
+	unsigned char *pattern, *final;
+	size_t i, j, l;
 	int retval;
 
-	if (!fg) return system(command);
+	if (!fg) {
+		retval = system(cast_const_char command);
+		return retval;
+	}
 
-	run=subst_file(*x_driver.shell?x_driver.shell:(unsigned char *)"xterm -e %",command, 0);
-	retval=system(run);
-	mem_free(run);
+	l = 0;
+	if (*x_driver.shell) {
+		pattern = cast_uchar strdup(cast_const_char x_driver.shell);
+	} else {
+		pattern = cast_uchar strdup(cast_const_char links_xterm());
+		if (*command) {
+			addchr(&pattern, &l, ' ');
+			addchr(&pattern, &l, '%');
+		}
+	}
+	if (!pattern) return -1;
+
+	final = cast_uchar strdup("");
+	l = 0;
+	for (i = 0; pattern[i]; i++) {
+		if (pattern[i] == '%') {
+			for (j = 0; j < strlen(cast_const_char command); j++)
+				addchr(&final, &l, command[j]);
+		} else {
+			addchr(&final, &l, pattern[i]);
+		}
+	}
+	free(pattern);
+	if (!final) return -1;
+
+	retval = system(cast_const_char final);
+	free(final);
 	return retval;
 }
 
 struct graphics_driver x_driver={
-	"x",
+	cast_uchar "x",
 	x_init_driver,
 	x_init_device,
 	x_shutdown_device,
 	x_shutdown_driver,
+	NULL,
+	NULL,
 	x_get_driver_param,
+	x_get_af_unix_name,
+	NULL,
+	NULL,
 	x_get_empty_bitmap,
 	/*x_get_filled_bitmap,*/
 	x_register_bitmap,
@@ -2194,7 +2460,7 @@ struct graphics_driver x_driver={
 	x_commit_strip,
 	x_unregister_bitmap,
 	x_draw_bitmap,
-	x_draw_bitmaps,
+	/*x_draw_bitmaps,*/
 	x_get_color,
 	x_fill_area,
 	x_draw_hline,
@@ -2206,6 +2472,8 @@ struct graphics_driver x_driver={
 	dummy_unblock,
 	x_set_window_title,
 	x_exec,
+	x_set_clipboard_text,
+	x_get_clipboard_text,
 	0,				/* depth (filled in x_init_driver function) */
 	0, 0,				/* size (in X is empty) */
 	0,				/* flags */

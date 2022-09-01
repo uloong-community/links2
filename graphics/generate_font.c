@@ -6,6 +6,8 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <fcntl.h>
+#include <string.h>
+#include <ctype.h>
 #include <png.h>
 
 #ifndef PROGNAME
@@ -29,7 +31,7 @@ struct font{
 	unsigned char *adstyl;
 	unsigned char *spacing;
 	int n_letters; /* Number of letters in this font */
-	struct letter *letters; 
+	struct letter *letters;
 };
 
 struct font *fonts;
@@ -40,21 +42,38 @@ int stamp;
 int file_select(const struct dirent * entry)
 {
 
-	char *s=entry->d_name;
+	const char *s=entry->d_name;
+	char *ext;
+	unsigned long int codepoint;
 	FILE *f;
 
-	if (strlen(s)!=8) return 0;
-	if (!((s[0]>='0'&&s[0]<='9')||(s[0]>='a'&&s[0]<='f'))) return 0;
-	if (!((s[1]>='0'&&s[1]<='9')||(s[1]>='a'&&s[1]<='f'))) return 0;
-	if (!((s[2]>='0'&&s[2]<='9')||(s[2]>='a'&&s[2]<='f'))) return 0;
-	if (!((s[3]>='0'&&s[3]<='9')||(s[3]>='a'&&s[3]<='f'))) return 0;
-	if (s[4]!='.'||s[5]!='p'||s[6]!='n'||s[7]!='g') return 0;
+	codepoint= strtoul(s, &ext, 16);
+	if (codepoint > 0x10FFFFUL || strcasecmp(ext, ".png"))
+		return 0;
 	f=fopen(s,"r");
 	if (!f) return 0; /* If it can't be open as a file then it's probably
 		           * a directory
-			   */ 
+			   */
 	fclose(f);
 	return 1;
+}
+
+int hexstrsort(const struct dirent **a, const struct dirent **b)
+{
+	const char *aname, *bname;
+	int diff;
+
+	for( aname= (**a).d_name; *aname == '0'; ++aname );
+	for( bname= (**b).d_name; *bname == '0'; ++bname );
+	diff= (int)strlen(aname) - (int)strlen(bname);
+	if( diff ) return diff;
+	while( *aname ) {
+		diff= (int)tolower(*aname) - (int)tolower(*bname);
+		if( diff ) return diff;
+		++aname;
+		++bname;
+	}
+	return 0;
 }
 
 /* If the directory name has bad structure (must have 4 dashes in the name),
@@ -77,7 +96,7 @@ int parse_font_name(unsigned char *input, unsigned char **family,
 		p++;
 	}
 	if (dashes!=4) return 1; /* Invalid name structure -- ignore this entry */
-	if (chdir(input)){
+	if (chdir((const char *)input)){
 		/* Is a directory and has appropriate name, but can't
 		 * change into.
 		 */
@@ -139,17 +158,17 @@ int parse_font_name(unsigned char *input, unsigned char **family,
 	/* Now let's append the aliases file contents */
 	f=fopen("aliases","r");
 	if (f){
-		while(fgets(alias,sizeof(alias),f)){
-			int length=strlen(alias);
+		while(fgets((char *)alias,sizeof(alias),f)){
+			int length=strlen((const char *)alias);
 
 			while(length>0&&alias[length-1]=='\n')length--;
 			while(length>0&&alias[length-1]==' ')length--;
 			while(length>0&&alias[length-1]=='\t')length--;
 			alias[length]=0;
 			if (!length) continue;
-			*family=realloc(*family,strlen(*family)+2+strlen(alias));
-			strcpy(*family+strlen(*family),"-");
-			strcpy(*family+strlen(*family),alias);
+			*family=realloc(*family,strlen((const char *)*family)+2+strlen((const char *)alias));
+			strcpy((char *)*family+strlen((const char *)*family),"-");
+			strcpy((char *)*family+strlen((const char *)*family),(const char *)alias);
 		}
 		fclose(f);
 	}
@@ -191,11 +210,11 @@ void get_png_dimensions(int *x, int *y, FILE * stream)
 	png_destroy_read_struct(&png_ptr, &info_ptr, NULL);
 }
 
+int char_pos=0; /* To not makes lines excessively long. */
+
 /* Returns forbidden_0_to_7 for next char. */
 int print_char(FILE *output, int c, int forbidden_0_to_7)
 {
-	static int char_pos=0; /* To not makes lines excessively long. */
-
 	if (char_pos>=70){
 		fputs("\"\n\"",output);
 		char_pos=0;
@@ -238,7 +257,7 @@ two:
 				fprintf(output,"%c",c);
 				char_pos++;
 				forbidden_0_to_7=0;
-			
+
 			}
 			break;
 	}
@@ -246,21 +265,19 @@ two:
 }
 
 
-/* name:        path to file to process
- * output:      where to put the C code
+/* name:		path to file to process
+ * output:		where to put the C code
  * char_number: number of the char. -1 means do not write anything into the tables.
 */
-static inline void process_file(unsigned char *name,
-		FILE*output, int char_number)
+void process_file(unsigned char *name, FILE *output, int char_number)
 {
 	FILE *f;
 	int c;
 	int letter_code=letter_code;
 	int count=0;
-	unsigned char btr[5];
 	int forbidden_0_to_7;
 
-	f=fopen(name,"r");
+	f=fopen((const char *)name,"r");
 	if (!f){
 		fprintf(stderr,"%s can't open file %s.\n",PROGNAME,
 				name);
@@ -268,20 +285,19 @@ static inline void process_file(unsigned char *name,
 		exit(1);
 	}
 	if (char_number>=0){
-		memcpy(btr,name,4);
-		btr[4]=0;
-		letter_code=strtoul(btr,NULL,16);
+		letter_code=strtoul((const char *)name,NULL,16);
 		fonts[n_fonts-1].letters[char_number].begin=stamp;
 	}
-	fprintf(output,"\"");
+	char_pos = 38;
+	fprintf(output,"static const unsigned char letter_%d[] = \"", stamp);
 	forbidden_0_to_7=0;
 
 	while(EOF!=(c=fgetc(f))){
 		forbidden_0_to_7=print_char(output,c,forbidden_0_to_7);
-		stamp++;
 		count++;
 	}
-	fprintf(output,"\"\n");
+	fprintf(output,"\";\n");
+	stamp++;
 	rewind(f);
 	fonts[n_fonts-1].letters[char_number].length=count;
 	fonts[n_fonts-1].letters[char_number].code=letter_code;
@@ -295,90 +311,111 @@ void process_letters(FILE *output)
 	struct dirent **namelist;
 	struct dirent **ptr;
 	int nr,a;
-	
-	nr=scandir(".",&namelist,file_select,alphasort);
+
+	nr=scandir(".",&namelist,file_select,hexstrsort);
 	if (nr<0){
 		perror(PROGNAME);
 		exit(1);
 	}
 	fonts[n_fonts-1].n_letters=nr;
 	if (!nr) return;
-	if (nr<0){
-		perror(PROGNAME);
-		exit(1);
-	}
 	n_letters+=nr;
 	fonts[n_fonts-1].letters=malloc(sizeof(struct letter)*nr);
 	if (!(fonts[n_fonts-1].letters)){
 		fprintf(stderr,"%s: Out of memory", PROGNAME);
 		exit(1);
 	}
-	ptr=namelist;                                    
+	ptr=namelist;
 	for(a=0;a<nr;a++){
-		process_file((*ptr)->d_name,output,a);
+		process_file((unsigned char *)(*ptr)->d_name,output,a);
 		free(*ptr);
 		ptr++;
-	}	
+	}
 	free(namelist);
+}
+
+int dir_select(const struct dirent *directory_entry)
+{
+	struct stat stat0;
+	if (!strcmp(directory_entry->d_name, ".")) return 0;
+	if (!strcmp(directory_entry->d_name, "..")) return 0;
+	if (0>stat(directory_entry->d_name,&stat0)) return 0;
+		/* Can't be stated
+		 */
+	if (!S_ISDIR(stat0.st_mode)) return 0; /* Is no directory */
+	return 1;
 }
 
 /* build_font_table:
  * scans the font directory
  * for each directory:
- *  * renews font description structures
- *  * scans the images
- *  * builds a binary search array
- *  * writes the font structure into the ../font_include.c
- *  * releases font description structures
- *  Also prints the font_data byte table.
+ *	* renews font description structures
+ *	* scans the images
+ *	* builds a binary search array
+ *	* writes the font structure into the ../font_inc.c
+ *	* releases font description structures
+ *	Also prints the font_data byte table.
  */
 void build_font_table(FILE *output)
 {
 	struct dirent *directory_entry;
 	unsigned char *directory_name;
-	DIR *dir;
-	struct stat stat0;
 	unsigned char *family, *weight, *slant, *adstyl, *spacing;
-	
-	directory_name="system_font";
-	if (0>chdir(directory_name)){
+	struct dirent **namelist;
+	int j, nr;
+
+	directory_name=(unsigned char *)"system_font";
+	if (0>chdir((const char *)directory_name)){
 		fprintf(stderr,"%s: can't change into directory %s.\n",
 		PROGNAME,directory_name);
 		perror(PROGNAME);
 		exit(1);
 	}
-	add_font_name("","","","","");
+	add_font_name((unsigned char *)"",(unsigned char *)"",(unsigned char *)"",(unsigned char *)"",(unsigned char *)"");
 	process_letters(output);
 	if (0>chdir("..")){
 		perror(PROGNAME);
 		exit(1);
 	}
-	
-	directory_name="font";
-	dir=opendir(directory_name);
-	if (0>chdir(directory_name)){
+
+	directory_name=(unsigned char *)"font";
+	if (0>chdir((const char *)directory_name)){
 		fprintf(stderr,"%s can't change into directory %s.\n",
 				PROGNAME,directory_name);
 		perror(PROGNAME);
 		exit(1);
 	}
-	if (!dir){
-		fprintf(stderr,"%s can't opendir() directory %s.\n",PROGNAME,
-				directory_name);
+	nr=scandir(".",&namelist,dir_select,alphasort);
+	if (nr < 0) {
+		fprintf(stderr, "scanlist failed\n");
 		perror(PROGNAME);
 		exit(1);
 	}
-	while((directory_entry=readdir(dir))){
-		if (0>stat(directory_entry->d_name,&stat0)) continue; 
-			/* Can't be stated
-			 */
-		if (!S_ISDIR(stat0.st_mode)) continue; /* Is no directory */
+	if (!nr) {
+		fprintf(stderr, "no fonts\n");
+		exit(1);
+	}
+	for (j = 0; j < nr; j++) {
+		unsigned char *name;
+		int i;
+		directory_entry = namelist[j];
 		/* Process the directory */
-		if (parse_font_name(directory_entry->d_name,&family,&weight,&slant,
+		name = malloc(strlen(directory_entry->d_name) + 1);
+		if (!name){
+			fprintf(stderr,"Out of memory.\n");
+			exit(1);
+		}
+		for (i = 0; directory_entry->d_name[i]; i++)
+			name[i] = tolower(directory_entry->d_name[i]);
+		name[i] = 0;
+		free(directory_entry);
+		if (parse_font_name(name,&family,&weight,&slant,
 			&adstyl,&spacing))
 		{
+			free(name);
 			continue; /* Inappropriate name */
 		}
+		free(name);
 		/* If the directory is name a-... and in a-../aliases there
 		 * is
 		 * b
@@ -393,7 +430,8 @@ void build_font_table(FILE *output)
 			exit(1);
 		}
 	}
-	fprintf(output,"\n};\n");
+	free(namelist);
+	fprintf(output,"\n");
 }
 
 void print_string(unsigned char * ptr, FILE * output)
@@ -402,13 +440,14 @@ void print_string(unsigned char * ptr, FILE * output)
 
 	fprintf(output,"\"");
 	forbidden_0_to_7=0;
+	char_pos = 1;
 	while(*ptr) forbidden_0_to_7=print_char(output,*ptr++,forbidden_0_to_7);
 	fprintf(output,"\"");
 }
 
 void print_letter(struct letter *p, FILE * output)
 {
-	fprintf(output,"{0x%08x,0x%08x,0x%08x,% 5d,% 5d, 0, 0}",p->begin,p->length,
+	fprintf(output,"{letter_%d,0x%08x,0x%08x,% 5d,% 5d, 0, 0}",p->begin,p->length,
 		p->code, p->xsize, p->ysize);
 }
 
@@ -417,15 +456,15 @@ void print_font(int a, FILE * output)
 {
 	struct font *f=fonts+a;
 
-	fprintf(output,"{\n");
+	fprintf(output,"{\n(unsigned char *)");
 	print_string(f->family,output);
-	fprintf(output,",\n");
+	fprintf(output,",\n(unsigned char *)");
 	print_string(f->weight,output);
-	fprintf(output,",\n");
+	fprintf(output,",\n(unsigned char *)");
 	print_string(f->slant,output);
-	fprintf(output,",\n");
+	fprintf(output,",\n(unsigned char *)");
 	print_string(f->adstyl,output);
-	fprintf(output,",\n");
+	fprintf(output,",\n(unsigned char *)");
 	print_string(f->spacing,output);
 	fprintf(output,",\n");
 	fprintf(output,"%d,\n",n_letters);
@@ -437,9 +476,7 @@ void print_font(int a, FILE * output)
 void print_font_table(FILE *output)
 {
 	int a;
-	int index;
 
-	fprintf(output,"/* Font data %d bytes */\n\n",stamp);
 	fprintf(output,"struct letter letter_data[%d]={\n",n_letters);
 	for (a=0;a<n_fonts;a++){
 		struct letter *ptr=fonts[a].letters;
@@ -454,7 +491,7 @@ void print_font_table(FILE *output)
 	fprintf(output,"};\n\n");
 	fprintf(output,"struct font font_table[%d]={\n",n_fonts);
 	n_letters=0;
-	for (a=0,index=0;a<n_fonts;a++){
+	for (a=0;a<n_fonts;a++){
 		print_font(a,output);
 	}
 	fprintf(output,"};\n");
@@ -466,21 +503,20 @@ int main(int argc, char **argv)
 	FILE *output;
 	int retval;
 
-	while(!(output=fopen("font_include.c","w"))
+	while(!(output=fopen("font_inc.c","w"))
 		&&(errno==EAGAIN||errno==EINTR));
 	if (!output){
 		fprintf(stderr,PROGNAME ": ");
-		perror("font_include.c");
+		perror("font_inc.c");
 		exit(1);
 	}
-	
+
 	fprintf(output,"#include \"cfg.h\"\n\n");
 	fprintf(output,"#ifdef G\n\n");
 	fprintf(output,"#include \"links.h\"\n\n");
-	fprintf(output,"unsigned char font_data[]={\n");
 	build_font_table(output);
 	print_font_table(output);
-	fprintf(output,"\n\n#endif\n\n");
+	fprintf(output,"\n#endif\n");
 	while ((retval=fclose(output)&&(errno==EAGAIN||errno==EINTR)));
 	if (retval){
 		perror(PROGNAME);
