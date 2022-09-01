@@ -1,0 +1,12 @@
+  [ Helmut Grohne ]
+  * Fix FTCBFS: Tell ancient configure about the correct CC. (Closes:
+    #861335)
+  [ Mikulas Patocka ]
+  * Fix read out of memory in case of corrupted UTF-8 data. (Closes:
+    #870299, CVE-2017-11114)
+  [ Axel Beckert ]
+  * Add lintian override for not misspelled French word "rouge".
+  * Declare compliance with Debian Policy 4.0.1.
+    + Switch debian copyright format declaration to HTTPS URL.
+    + Replace full text of MPL 2.0 with pointer to
+      /usr/share/common-licenses/MPL-2.0.
