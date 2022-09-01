@@ -1,0 +1,8 @@
+  * Import new upstream release 2.20.
+    + Fixes tor-only security issue: real DNS request were leaked outside
+      the tor network if a displayed page contained <link
+      rel="dns-prefetch" href="http://…/">. Issue found by Shi Tian.
+    + Refresh x-terminal-emulator-instead-of-xterm.diff and
+      links2-instead-of-links.diff.
+    + Add build-dependency on libzstd-dev.
+  * Add more lintian overrides for compiled-in translations.
