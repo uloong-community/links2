@@ -1,0 +1,1 @@
+  * Use -lpthread on all architectures (Closes: #774250)
