@@ -1,0 +1,4 @@
+  [ Helmut Grohne ]
+  * Mark links and links2 Multi-Arch: foreign. (Closes: #876249)
+  [ Axel Beckert ]
+  * Declare compliance with Debian Policy 4.1.0.
