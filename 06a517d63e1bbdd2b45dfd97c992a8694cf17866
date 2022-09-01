@@ -1,0 +1,6 @@
+  * New upstream release.
+    + Refreshed patches links2-instead-of-links.diff and ipv6.diff
+    + Fixes downloads of files larger than 4GB (Closes: #610418)
+  * Fix debian/watch so that upstream versions are sorted properly; add
+    and prefer bzip2 compressed upstream tarballs.
+  * Add missing bug number for IPv6 patch in the previous changelog entry.
