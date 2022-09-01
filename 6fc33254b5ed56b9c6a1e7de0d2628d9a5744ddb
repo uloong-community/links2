@@ -1,0 +1,4 @@
+  * Upload to unstable again.
+  * Add a DEP12 upstream metadata file.
+  * Declare compliance with Debian Policy 4.4.0. (No changes needed.)
+  * Update some of the spelling-error-in-binary lintian overrides.
