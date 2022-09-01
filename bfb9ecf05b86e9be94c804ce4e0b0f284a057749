@@ -1,0 +1,9 @@
+  [ Axel Beckert ]
+  * Import new upstream release
+    + Supports fourth and fifth mouse button in gpm and
+      framebuffer. (Addresses: #127319)
+    + Fixes crash when pressing Ctrl-G on a form field. (Closes: #842213)
+    + Refresh patches where necessary.
+  [ Pino Toscano ]
+  * Update links2.desktop: the 'Keywords' key is a list, so it must end
+    with the list separator (';'). (Closes: #812486)
