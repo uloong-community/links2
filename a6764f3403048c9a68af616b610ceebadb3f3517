@@ -1,0 +1,3 @@
+  * New upstream version.
+  * Drop building the dummy links-ssl package.
+  * Update debian/copyright.
