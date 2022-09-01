@@ -1,0 +1,10 @@
+  * New upstream release
+    + Supports HTTPS proxy (Closes: #591438)
+    + Supports IPv6 (drop IPv6 patch from Petr Pisar)
+    + Fixes memory leak in FTP support
+    + Fixes several rendering issues
+    + Drop fix-typos-in-manpage.diff, applied upstream.
+  * Refreshed updated the following patches:
+    + improve-message-of-dash-g-602227.diff
+    + links2-instead-of-links.diff
+    + x-terminal-emulator-instead-of-xterm.diff
