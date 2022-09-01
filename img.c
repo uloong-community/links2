@@ -49,7 +49,6 @@ void img_destruct_image(struct g_object *);
 int img_scale_h(unsigned scale, int);
 int img_scale_v(unsigned scale, int);
 unsigned short *buffer_to_16(unsigned short *, struct cached_image *, unsigned char *, int);
-void buffer_to_bitmap_incremental(struct cached_image *, unsigned char *, int, int, int *, int);
 void r3l0ad(struct cached_image *, struct g_object_image *);
 void type(struct cached_image *, unsigned char *);
 int img_process_download(struct g_object_image *, struct f_data_c *);
@@ -881,15 +880,15 @@ int img_process_download(struct g_object_image *goi, struct f_data_c *fdatac)
 			/* No fragments */
 		data=(*(struct fragment *)(goi->af->rq->ce->frag.next)).data;
 		length=(*(struct fragment *)(goi->af->rq->ce->frag.next)).length;
-		if (length==cimg->last_length) goto end; /* No new data */
+		if (length<=cimg->last_length) goto end; /* No new data */
 
 		data+=cimg->last_length;
 		length-=cimg->last_length;
 		if (length>RESTART_SIZE){
 			length=RESTART_SIZE;
 			chopped=1;
-			if (fdatac){
-				refresh_image(fdatac,(struct g_object *)goi,0);
+			if (fdatac) {
+				refresh_image(fdatac,(struct g_object *)goi,1);
 			}
 		}
 		/* Decoder has been already started */
@@ -925,19 +924,23 @@ img_process_download.\n");
 	end:
 	
 	/* Test end */
-	if (!chopped){
+	if (!is_entry_used(goi->af->rq->ce) && (goi->af->rq->state==O_FAILED
+		||goi->af->rq->state==O_OK
+		||goi->af->rq->state==O_INCOMPLETE
+		||(goi->af->rq->ce&&goi->af->rq->stat.state<0))){
 		/* We must not perform end with chopped because some
 		 * unprocessed data still wait for us :)
 		 */
-		if (goi->af->rq->state==O_FAILED
-			||goi->af->rq->state==O_OK
-			||goi->af->rq->state==O_INCOMPLETE
-			||(goi->af->rq->ce&&goi->af->rq->stat.state<0)){
+		if (!chopped){
 #ifdef HAVE_TIFF
 			if (!((cimg->state^8)&9)&&cimg->image_type==IM_TIFF)
 				tiff_finish(cimg);
 #endif
 			img_end(cimg);
+		}
+	} else if (!chopped) {
+		if (fdatac && f_is_finished(fdatac->f_data)) {
+			refresh_image(fdatac,(struct g_object *)goi,2000);
 		}
 	}
 	return chopped;
@@ -1086,14 +1089,20 @@ void img_draw_image (struct f_data_c *fdatac, struct g_object_image *goi,
 	 * usoudil, ze zadnejch 1000, ale 0.
 	 */
 	
+	if (cimg) {
+		color_bg=dip_get_color_sRGB(cimg->background_color);
+		color_fg=dip_get_color_sRGB(get_foreground(cimg->background_color));
+	} else {
+		color_bg = dip_get_color_sRGB(0x00c0c0c0);
+		color_fg = dip_get_color_sRGB(0x00000000);
+	}
+
 	if (!(goi->xw&&goi->yw)) return; /* At least one dimension is zero */
 	global_goi=goi;
 	global_cimg=goi->cimg;
-	if (img_process_download(goi, fdatac)) return; /* Choked with data, will not
+	if (img_process_download(goi, fdatac)) goto draw_only_frame; /* Choked with data, will not
 							* draw. */
 	/* Now we will only draw... */
-	color_bg=dip_get_color_sRGB(cimg->background_color);
-	color_fg=dip_get_color_sRGB(get_foreground(cimg->background_color));
 	if (cimg->state<12){
 		draw_frame_mark(drv, fdatac->ses->term->dev,x,y,goi->xw, 
 			goi->yw,color_bg,color_fg,cimg->state&1);
@@ -1112,6 +1121,7 @@ void img_draw_image (struct f_data_c *fdatac, struct g_object_image *goi,
 		internal("Invalid state in img_draw_image");
 	}
 #endif /* #ifdef DEBUG */
+	draw_only_frame:
 	if (fdatac->vs->g_display_link && fdatac->active && fdatac->vs->current_link != -1 && fdatac->vs->current_link == goi->link_num) {
 		draw_frame_mark(drv, fdatac->ses->term->dev,x,y,goi->xw, 
 			goi->yw,color_bg,color_fg,2);
@@ -1169,7 +1179,7 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 	struct cached_image *cimg;
 	int retval;
 
-	image=mem_alloc(sizeof(*image));
+	image=mem_calloc(sizeof(struct g_object_image));
 	global_goi=image;
 	image->mouse_event=&g_text_mouse;
 	image->draw=&img_draw_image;
@@ -1182,6 +1192,8 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 	image->x is already filled
 	image->y is already filled
 	*/
+	if (im->align == AL_MIDDLE) image->y = G_OBJ_ALIGN_MIDDLE;
+	if (im->align == AL_TOP) image->y = G_OBJ_ALIGN_TOP;
 	image->xw=img_scale_h(d_opt->image_scale, im->xsize);
 	image->yw=img_scale_v(d_opt->image_scale, im->ysize);
 
@@ -1207,6 +1219,7 @@ struct g_object_image *insert_image(struct g_part *p, struct image_description *
 	image->parent is already filled
 	*/
 	image->af=request_additional_file(current_f_data,im->url);
+	if (image->xw < 0 || image->yw < 0) image->af->unknown_image_size = 1;
 	image->background=p->root->bg->u.sRGB;
 
 	/* This supplies the result into image->cimg and global_cimg */
@@ -1218,7 +1231,7 @@ next_chunk:
 	if (retval&&!(cimg->state&4)) goto next_chunk;
 	image->xw=image->cimg->xww;
 	image->yw=image->cimg->yww;
-	if (cimg->state==0||cimg->state==8) image->af->need_reparse=1;
+	if (cimg->state==0||cimg->state==8||(!image->af->rq->ce && image->af->unknown_image_size)) if (image->af->need_reparse != -1) image->af->need_reparse = 1;
 	if (im->insert_flag)add_to_list(current_f_data->images,&image->image_list);
 	else image->image_list.prev=NULL,image->image_list.next=NULL;
 	return image;
@@ -1237,6 +1250,7 @@ void change_image (struct g_object_image *goi, unsigned char *url, unsigned char
 	if (!(goi->xw&&goi->yw)) return;
 	goi->cimg->refcount--;
 	goi->af=request_additional_file(fdata,url);
+	goi->af->need_reparse = -1;
 
 	find_or_make_cached_image(goi, url, fdata->opt.image_scale);
 	/* Automatically sets up global_cimg */

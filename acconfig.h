@@ -35,6 +35,9 @@
 #undef HAVE_CFMAKERAW
 
 /* */
+#undef HAVE_GETHOSTBYADDR
+
+/* */
 #undef HAVE_DHCP_OPTION
 
 /* */
@@ -66,6 +69,12 @@
 
 /* */
 #undef JS
+
+/* */
+#undef HAVE_PCRE
+
+/* */
+#undef HAVE_REGEX
 
 /* */
 #undef CHCEME_FLEXI_LIBU

@@ -5,8 +5,12 @@ void block_delete_item(void* data);
 void block_copy_item(void *in, void *out);
 unsigned char *block_type_item(struct terminal *term, void *data, int x);
 extern void *assoc_default_value(struct session* ses, unsigned char type);
+void block_edit_abort(struct dialog_data *data);
+void block_edit_done(void *data);
+void block_edit_item_fn(struct dialog_data *dlg);
 void block_edit_item(struct dialog_data *dlg, void *data, void (*ok_fn)(struct dialog_data *, void *, void *, struct list_description *), void *ok_arg, unsigned char dlg_title);
 void *block_find_item(void *start, unsigned char *str, int direction);
+int simple_glob_match(unsigned char* s, unsigned char* p);
 
 struct history block_search_histroy = { 0, {&block_search_histroy.items, &block_search_histroy.items} };
 
@@ -306,35 +310,37 @@ void block_add_URL(struct terminal *term, void *xxx, struct session *ses)
 
 }
 
-
-
-int simple_glob_match(unsigned char* s, unsigned char* p)
+static unsigned char *find_first_match(unsigned char *s, unsigned char *p, unsigned *ii)
 {
-	/*Very simple glob matching algorithm inspired by schweikh's "Best One-Liner"
-	in the 2001 IOCCC http://www.ioccc.org/2001/schweikh.c
-	*/
-
-	/* Sorry. */
-
-
-	if(!s || !p)
-		return 0;
-
-	/*Match any simple bits*/
-	while(*s && *p && *p != '*' && (*s == *p || *p == '?'))
-		s++, p++;
-
-	if(*p == '*')
-	{
-		/*Try to see if the string starts to match the
-		rest of the pattern, or if the pattern matches
-		more of the string
-		*/
-		return simple_glob_match(s, p+1) || (*s && simple_glob_match(s+1, p));
+	unsigned i;
+	retry:
+	for (i = 0; s[i] && p[i] && p[i] != '*'; i++) {
+		if (s[i] != p[i] && p[i] != '?') {
+			s++;
+			goto retry;
+		}
 	}
-	else /* *s == *p only if they are both NULL (which is a correct match)*/
-		return *s == *p;	
+	*ii = i;
+	if (!p[i] || p[i] == '*') return s;
+	return NULL;
 }
+
+int simple_glob_match(unsigned char *s, unsigned char *p)
+{
+	unsigned i;
+	if (find_first_match(s, p, &i) != s) return 0;
+	if (!p[i]) return !s[i];
+	while (1) {
+		s += i;
+		p += i + 1;
+		if (!(s = find_first_match(s, p, &i))) return 0;
+		if (!p[i]) {
+			s += strlen(s) - i;
+			return !!find_first_match(s, p, &i);
+		}
+	}
+}
+
 
 int is_url_blocked(unsigned char* url)
 {
@@ -349,7 +355,7 @@ int is_url_blocked(unsigned char* url)
 	return 0;
 }
 
-void free_blocks()
+void free_blocks(void)
 {
 	/*List destructor */
 	struct block* b;

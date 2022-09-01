@@ -810,7 +810,7 @@ static void fb_switch_signal(void *data)
 {
 	struct vt_stat st;
 	struct rect r;
-	int signal=(int)data;
+	int signal=(int)(unsigned long)data;
 
 	switch(signal)
 	{
@@ -1072,51 +1072,62 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 	kbd_set_raw = 1;
 	fb_old_vd = NULL;
 	ignore=ignore;
-	fb_driver_param=param;
+	fb_driver_param=NULL;
+	if(param != NULL)
+		fb_driver_param=stracpy(param);
 
 	border_left = border_right = border_top = border_bottom = 0;
 	if (!param) param="";
 	if (*param) {
 		if (*param < '0' || *param > '9')
-			bad_p: return stracpy("-mode syntax is left_border[,top_border[,right_border[,bottom_border]]]\n");
-		border_left = strtoul(param, (char **)&param, 10);
+			{ bad_p:
+				if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
+				return stracpy("-mode syntax is left_border[,top_border[,right_border[,bottom_border]]]\n"); }
+		border_left = strtoul(param, (char **)(void *)&param, 10);
 		if (*param == ',') param++;
 	} else {
 		border_left = 0;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_top = strtoul(param, (char **)&param, 10);
+		border_top = strtoul(param, (char **)(void *)&param, 10);
 		if (*param == ',') param++;
 	} else {
 		border_top = border_left;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_right = strtoul(param, (char **)&param, 10);
+		border_right = strtoul(param, (char **)(void *)&param, 10);
 		if (*param == ',') param++;
 	} else {
 		border_right = border_left;
 	}
 	if (*param) {
 		if (*param < '0' || *param > '9') goto bad_p;
-		border_bottom = strtoul(param, (char **)&param, 10);
+		border_bottom = strtoul(param, (char **)(void *)&param, 10);
 		if (*param == ',') param++;
 	} else {
 		border_bottom = border_top;
 	}
 	if (*param) goto bad_p;
 
-	if (fstat(TTY, &st)) return stracpy("Cannon stat stdin.\n");
+	if (fstat(TTY, &st)) {
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
+		return stracpy("Cannon stat stdin.\n");
+	}
 
 	fb_console = st.st_rdev & 0xff;
 
 	ioctl(TTY, VT_WAITACTIVE, fb_console);
-	if ((e = fb_switch_init())) return e;
+	if ((e = fb_switch_init())) {
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
+		return e;
+	}
 
 	fb_handler=open("/dev/fb0",O_RDWR);
 	if (fb_handler==-1) {
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Cannot open /dev/fb0.\n");
 	}
 
@@ -1124,6 +1135,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 	{
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Cannot get FB VSCREENINFO.\n");
 	}
 
@@ -1133,6 +1145,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 	{
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Cannot get FB FSCREENINFO.\n");
 	}
 
@@ -1180,6 +1193,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 		default:
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Unknown bit depth");
 	}
 	fb_colors=1<<fb_bits_pp;
@@ -1224,6 +1238,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 		fb_shutdown_palette();
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Allocation of virtual devices failed.\n");
 	}
 	fb_kbd = handle_svgalib_keyboard((void (*)(void *, unsigned char *, int))fb_key_in);
@@ -1236,6 +1251,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 		shutdown_virtual_devices();
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Nonlinear mapping of graphics memory not supported.\n");
 	}
 		
@@ -1248,6 +1264,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Cannot mmap graphics memory.\n");
 	}
 	fb_vmem = fb_mem + border_left * fb_pixelsize + border_top * fb_linesize;
@@ -1281,6 +1298,7 @@ unsigned char *fb_init_driver(unsigned char *param, unsigned char *ignore)
 
 		close(fb_handler);
 		fb_switch_shutdown();
+		if(fb_driver_param) { mem_free(fb_driver_param); fb_driver_param=NULL; }
 		return stracpy("Cannot open GPM mouse.\n");
 	}
 	/* hide cursor */
@@ -1310,6 +1328,7 @@ void fb_shutdown_driver(void)
 	shutdown_virtual_devices();
 	fb_switch_shutdown();
 	svgalib_free_trm(fb_kbd);
+	if(fb_driver_param) mem_free(fb_driver_param);
 	/* show cursor */
 	printf("\033[?25h");
 	fflush(stdout);

@@ -36,6 +36,14 @@
 #define __EXTENSIONS__
 #endif
 
+#ifndef _LARGEFILE_SOURCE
+#define _LARGEFILE_SOURCE	1
+#endif
+
+#ifndef _FILE_OFFSET_BITS
+#define _FILE_OFFSET_BITS	64
+#endif
+
 #include "cfg.h"
 #include "os_dep.h"
 #include <stdio.h>
@@ -51,11 +59,19 @@
 #endif
 #include <sys/types.h>
 
+#ifndef __USE_XOPEN
+#define U_X
+#define __USE_XOPEN
+#endif
+#ifndef _XOPEN_SOURCE
+#define X_S
+#define _XOPEN_SOURCE   5       /* The 5 is a kludge to get a strptime() prototype in NetBSD */
+#endif
+#ifdef HAVE_TIME_H
 #ifdef TIME_WITH_SYS_TIME
 #ifdef HAVE_SYS_TIME_H
 #include <sys/time.h>
 #endif
-#ifdef HAVE_TIME_H
 #include <time.h>
 #endif
 #else
@@ -64,6 +80,12 @@
 #elif defined(HAVE_TIME_H)
 #include <time.h>
 #endif
+#endif
+#ifdef X_S
+#undef _XOPEN_SOURCE
+#endif
+#ifdef U_X
+#undef __USE_XOPEN
 #endif
 
 #include <sys/stat.h>
@@ -137,8 +159,10 @@ x #endif*/
 #ifdef HAVE_LONG_LONG
 #define longlong long long
 #else
-#define longlong long
+#define longlong double
 #endif
+
+#define my_intptr_t long
 
 #include <termios.h>
 
@@ -272,6 +296,8 @@ extern unsigned char *errfile;
 
 /* inline */
 
+void fatal_tty_exit(void);
+
 #ifdef HAVE_CALLOC
 #define x_calloc(x) calloc((x), 1)
 #else
@@ -286,6 +312,7 @@ static inline void *x_calloc(size_t x)
 #define overalloc()							\
 do {									\
 	error((unsigned char *)"ERROR: attempting to allocate too large block at %s:%d", __FILE__, __LINE__);\
+	fatal_tty_exit();						\
 	exit(RET_FATAL);						\
 } while (1)	/* while (1) is not a type --- it's here to allow the
 	compiler that doesn't know that exit doesn't return to do better
@@ -344,6 +371,7 @@ static inline void *mem_alloc(size_t size)
 	if (size > MAXINT) overalloc();
 	if (!(p = malloc(size))) {
 		error((unsigned char *)"ERROR: out of memory (malloc returned NULL)\n");
+		fatal_tty_exit();
 		exit(RET_FATAL);
 	}
 	return p;
@@ -356,6 +384,7 @@ static inline void *mem_calloc(size_t size)
 	if (size > MAXINT) overalloc();
 	if (!(p = x_calloc(size))) {
 		error((unsigned char *)"ERROR: out of memory (calloc returned NULL)\n");
+		fatal_tty_exit();
 		exit(RET_FATAL);
 	}
 	return p;
@@ -385,6 +414,7 @@ static inline void *mem_realloc(void *p, size_t size)
 	if (size > MAXINT) overalloc();
 	if (!(p = realloc(p, size))) {
 		error((unsigned char *)"ERROR: out of memory (realloc returned NULL)\n");
+		fatal_tty_exit();
 		exit(RET_FATAL);
 	}
 	return p;
@@ -473,16 +503,16 @@ void xpr(void);
 void nopr(void);
 #endif
 
-static inline int snprint(unsigned char *s, int n, unsigned num)
+static inline int snprint(unsigned char *s, int n, off_t num)
 {
-	unsigned q = 1;
+	off_t q = 1;
 	while (q <= num / 10) q *= 10;
 	while (n-- > 1 && q) *(s++) = num / q + '0', num %= q, q /= 10;
 	*s = 0;
 	return !!q;
 }
 
-static inline int snzprint(unsigned char *s, int n, int num)
+static inline int snzprint(unsigned char *s, int n, off_t num)
 {
 	if (n > 1 && num < 0) *(s++) = '-', num = -num, n--;
 	return snprint(s, n, num);
@@ -590,7 +620,7 @@ static inline void add_chr_to_str(unsigned char **s, int *l, unsigned char a)
 	p[new_length]=0;
 }
 
-static inline void add_num_to_str(unsigned char **s, int *l, int n)
+static inline void add_num_to_str(unsigned char **s, int *l, off_t n)
 {
 	unsigned char a[64];
 	/*sprintf(a, "%d", n);*/
@@ -598,7 +628,7 @@ static inline void add_num_to_str(unsigned char **s, int *l, int n)
 	add_to_str(s, l, a);
 }
 
-static inline void add_knum_to_str(unsigned char **s, int *l, int n)
+static inline void add_knum_to_str(unsigned char **s, int *l, off_t n)
 {
 	unsigned char a[13];
 	if (n && n / (1024 * 1024) * (1024 * 1024) == n) snzprint(a, 12, n / (1024 * 1024)), a[strlen((char *)a) + 1] = 0, a[strlen((char *)a)] = 'M';
@@ -829,6 +859,7 @@ int clipboard_support(struct terminal *);
 void set_window_title(unsigned char *);
 unsigned char *get_window_title(void);
 int is_safe_in_shell(unsigned char);
+int is_safe_in_url(unsigned char);
 void check_shell_security(unsigned char **);
 int check_shell_url(unsigned char *);
 void block_stdin(void);
@@ -840,10 +871,10 @@ int can_open_os_shell(int);
 struct open_in_new *get_open_in_new(int);
 void set_highpri(void);
 #ifdef HAVE_OPEN_PREALLOC
-int open_prealloc(char *, int, int, int);
-void prealloc_truncate(int, int);
+int open_prealloc(char *, int, int, off_t);
+void prealloc_truncate(int, off_t);
 #else
-static inline void prealloc_truncate(int x, int y) {}
+static inline void prealloc_truncate(int x, off_t y) {}
 #endif
 void os_cfmakeraw(struct termios *t);
 
@@ -914,12 +945,12 @@ struct cache_entry {
 	int http_code;
 	unsigned char *redirect;
 	int redirect_get;
-	int length;
+	off_t length;
 	int incomplete;
 	int tgc;
 	unsigned char *last_modified;
 	time_t expire_time;	/* 0 never, 1 always */
-	int data_size;
+	off_t data_size;
 	struct list_head frag;	/* struct fragment */
 	tcount count;
 	tcount count2;
@@ -932,9 +963,9 @@ struct cache_entry {
 struct fragment {
 	struct fragment *next;
 	struct fragment *prev;
-	int offset;
-	int length;
-	int real_length;
+	off_t offset;
+	off_t length;
+	off_t real_length;
 	unsigned char data[1];
 };
 
@@ -944,11 +975,10 @@ void init_cache(void);
 long cache_info(int);
 int find_in_cache(unsigned char *, struct cache_entry **);
 int get_cache_entry(unsigned char *, struct cache_entry **);
-int get_cache_data(struct cache_entry *e, unsigned char **, int *);
-int add_fragment(struct cache_entry *, int, unsigned char *, int);
+int add_fragment(struct cache_entry *, off_t, unsigned char *, off_t);
 void defrag_entry(struct cache_entry *);
-void truncate_entry(struct cache_entry *, int, int);
-void free_entry_to(struct cache_entry *, int);
+void truncate_entry(struct cache_entry *, off_t, int);
+void free_entry_to(struct cache_entry *, off_t);
 void delete_entry_content(struct cache_entry *);
 void delete_cache_entry(struct cache_entry *);
 void garbage_collection(int);
@@ -966,8 +996,8 @@ void garbage_collection(int);
 
 struct remaining_info {
 	int valid;
-	int size, loaded, last_loaded, cur_loaded;
-	int pos;
+	off_t size, loaded, last_loaded, cur_loaded;
+	off_t pos;
 	ttime elapsed;
 	ttime last_time;
 	ttime dis_b;
@@ -984,7 +1014,7 @@ struct connection {
 	int running;
 	int state;
 	int prev_error;
-	int from;
+	off_t from;
 	int pri[N_PRI];
 	int no_cache;
 	int sock1;
@@ -997,8 +1027,8 @@ struct connection {
 	void *buffer;
 	void (*conn_func)(void *);
 	struct cache_entry *cache;
-	int received;
-	int est_length;
+	off_t received;
+	off_t est_length;
 	int unrestartable;
 	struct remaining_info prg;
 	int timer;
@@ -1050,6 +1080,8 @@ static inline int getpri(struct connection *c)
 #define S_RESTART		-1011
 #define S_STATE			-1012
 #define S_CYCLIC_REDIRECT	-1013
+#define S_LARGE_FILE		-1014
+#define S_BLOCKED_URL		-1015
 
 #define S_HTTP_ERROR		-1100
 #define S_HTTP_100		-1101
@@ -1067,6 +1099,8 @@ static inline int getpri(struct connection *c)
 
 #define S_SSL_ERROR		-1400
 #define S_NO_SSL		-1401
+
+#define S_NO_SMB_CLIENT		-1500
 
 extern struct s_msg_dsc {
 	int n;
@@ -1087,19 +1121,20 @@ struct status {
 };
 
 unsigned char *get_proxy(unsigned char *url);
-void check_queue(void);
+void check_queue(void *dummy);
 long connect_info(int);
 void send_connection_info(struct connection *c);
 void setcstate(struct connection *c, int);
 int get_keepalive_socket(struct connection *c);
 void add_keepalive_socket(struct connection *c, ttime);
 void run_connection(struct connection *c);
+int is_connection_restartable(struct connection *c);
 void retry_connection(struct connection *c);
 void abort_connection(struct connection *c);
 void end_connection(struct connection *c);
 int load_url(unsigned char *, unsigned char *, struct status *, int, int);
 void change_connection(struct status *, struct status *, int);
-void detach_connection(struct status *, int);
+void detach_connection(struct status *, off_t);
 void abort_all_connections(void);
 void abort_background_connections(void);
 int is_entry_used(struct cache_entry *);
@@ -1226,8 +1261,6 @@ void finger_func(struct connection *);
 
 /* ftp.c */
 
-extern int fast_ftp;
-extern int passive_ftp;
 void ftp_func(struct connection *);
 
 /* smb.c */
@@ -1301,8 +1334,8 @@ void handle_trm(int, int, int, int, int, void *, int);
 void free_all_itrms(void);
 void resize_terminal(void);
 void dispatch_special(unsigned char *);
-int is_blocked(void);
 void kbd_ctrl_c(void);
+int is_blocked(void);
 
 struct os2_key {
 	int x, y;
@@ -1768,6 +1801,12 @@ struct event {
 #define EV_RESIZE	4
 #define EV_ABORT	5
 
+#define EVH_NOT_PROCESSED		0
+#define EVH_LINK_KEYDOWN_PROCESSED	1
+#define EVH_LINK_KEYPRESS_PROCESSED	2
+#define EVH_DOCUMENT_KEYDOWN_PROCESSED	3
+#define EVH_DOCUMENT_KEYPRESS_PROCESSED	4
+
 struct window {
 	struct window *next;
 	struct window *prev;
@@ -1898,7 +1937,11 @@ static inline void exclude_from_set(struct rect_set **s, int x1, int y1, int x2,
 	r.x1 = x1, r.x2 = x2, r.y1 = y1, r.y2 = y2;
 	exclude_rect_from_set(s, &r);
 }
+
 void t_redraw(struct graphics_device *, struct rect *);
+void t_resize(struct graphics_device *);
+void t_kbd(struct graphics_device *, int, int);
+void t_mouse(struct graphics_device *, int, int, int);
 
 #endif
 
@@ -2044,8 +2087,9 @@ int is_url_blocked(unsigned char* url);
 void block_add_URL(struct terminal *term, void *xxx, struct session *ses);
 void* block_add_URL_fn(void* garbage, unsigned char* url);
 extern void block_manager(struct terminal *term,void *fcp,struct session *ses);
-void free_blocks();
+void free_blocks(void);
 
+int is_html_type(unsigned char *ct);
 
 /* objreq.c */
 
@@ -2084,7 +2128,7 @@ void request_object(struct terminal *, unsigned char *, unsigned char *, int, in
 void clone_object(struct object_request *, struct object_request **);
 void release_object(struct object_request **);
 void release_object_get_stat(struct object_request **, struct status *, int);
-void detach_object_connection(struct object_request *, int);
+void detach_object_connection(struct object_request *, off_t);
 
 /* session.c */
 
@@ -2092,6 +2136,7 @@ struct link_def {
 	unsigned char *link;
 	unsigned char *target;
 
+	unsigned char *label;	/* only for image maps */
 	unsigned char *shape;
 	unsigned char *coords;
 
@@ -2348,6 +2393,10 @@ struct background {
 
 struct f_data_c;
 
+#define G_OBJ_ALIGN_SPECIAL	(MAXINT - 2)
+#define G_OBJ_ALIGN_MIDDLE	(MAXINT - 2)
+#define G_OBJ_ALIGN_TOP		(MAXINT - 1)
+
 struct g_object {
 	void (*mouse_event)(struct f_data_c *, struct g_object *, int, int, int);
 		/* pos is relative to object */
@@ -2508,7 +2557,8 @@ struct g_object_image {
 	void (*draw)(struct f_data_c *, struct g_object_image *, int, int);
 	void (*destruct)(struct g_object *);
 	void (*get_list)(struct g_object *, void (*)(struct g_object *parent, struct g_object *child));
-	int x, y, xw, yw; /* For html parser. If xw or yw are zero, then entries
+	int x, y, xw, yw;
+	/* For html parser. If xw or yw are zero, then entries
                background_color
                af
                width
@@ -2525,7 +2575,7 @@ struct g_object_image {
                rows_added
                reparse
        	are uninitialized and thus garbage
-      	 */
+      	*/
 
 	struct g_object *parent;
 	int link_num;
@@ -2591,7 +2641,9 @@ struct additional_file {
 	struct additional_file *prev;
 	struct object_request *rq;
 	tcount use_tag;
+	tcount use_tag2;
 	int need_reparse;
+	int unknown_image_size;
 	unsigned char url[1];
 };
 
@@ -2626,6 +2678,8 @@ struct f_data {
 	struct line *data;
 	struct link *links;
 	int nlinks;
+	struct js_event_spec **link_events;
+	int nlink_events;
 	struct link **lines1;
 	struct link **lines2;
 	struct list_head nodes;		/* struct node */
@@ -2645,6 +2699,8 @@ struct f_data {
 
 	struct js_document_description *js_doc;
 	int uncacheable;	/* cannot be cached - either created from source modified by document.write or modified by javascript */
+
+	struct js_event_spec *js_event;
 
 	/* graphics only */
 #ifdef G
@@ -2678,13 +2734,18 @@ struct view_state {
 	
 	int view_pos;
 	int view_posx;
+	int orig_view_pos;
+	int orig_view_posx;
 	int current_link;	/* platny jen kdyz je <f_data->n_links */
+	int orig_link;
 	int frame_pos;
 	int plain;
 	struct form_state *form_info;
 	int form_info_len;
 	int brl_x;
 	int brl_y;
+	int orig_brl_x;
+	int orig_brl_y;
 	int brl_in_field;
 #ifdef G
 	int g_display_link;
@@ -2766,7 +2827,7 @@ struct download {
 	unsigned char *url;
 	struct status stat;
 	unsigned char *file;
-	int last_pos;
+	off_t last_pos;
 	int handle;
 	int redirect_cnt;
 	unsigned char *prog;
@@ -2787,6 +2848,7 @@ struct session {
 	struct window *win;
 	int id;
 	unsigned char *st;		/* status line string */
+	unsigned char *st_old;		/* old status line --- compared with st to prevent cursor flicker */
 	unsigned char *default_status;	/* default value of the status line */
 	struct f_data_c *screen;
 	struct object_request *rq;
@@ -2833,7 +2895,6 @@ struct session {
 int get_file(struct object_request *o, unsigned char **start, unsigned char **end);
 
 int f_is_finished(struct f_data *f);
-void reinit_f_data_c(struct f_data_c *);
 long formatted_info(int);
 void init_fcache(void);
 void html_interpret(struct f_data_c *);
@@ -2912,6 +2973,7 @@ void js_execute_code(struct javascript_context *, unsigned char *, int, void (*)
 #define JS_OBJ_T_HIDDEN 15
 #define JS_OBJ_T_BUTTON 16
 
+extern long js_zaflaknuto_pameti;
 
 extern struct history js_get_string_history;
 extern int js_manual_confirmation;
@@ -2923,6 +2985,7 @@ struct js_state {
 	unsigned char *src;		/* zdrojak beziciho javascriptu??? */	/* mikulas: ne. to je zdrojak stranky */
 	int srclen;
 	int wrote;
+	int newdata;
 };
 
 struct js_document_description {
@@ -2975,7 +3038,7 @@ struct fax_me_tender_nothing{
 };
 
 void javascript_func(struct session *ses, unsigned char *code);
-void jsint_execute_code(struct f_data_c *, unsigned char *, int, int, int, int);
+void jsint_execute_code(struct f_data_c *, unsigned char *, int, int, int, int, struct event *);
 void jsint_destroy(struct f_data_c *);
 void jsint_run_queue(struct f_data_c *);
 int jsint_get_source(struct f_data_c *, unsigned char **, unsigned char **);
@@ -3029,6 +3092,7 @@ unsigned char *js_upcall_get_form_element_name(void *smirak, long document_id, l
 void js_upcall_set_form_element_name(void *smirak, long document_id, long ksunt_id, unsigned char *name);
 unsigned char *js_upcall_get_form_element_default_value(void *smirak, long document_id, long ksunt_id);
 void js_upcall_set_form_element_default_value(void *smirak, long document_id, long ksunt_id, unsigned char *name);
+void js_upcall_set_form_element_event_handler(void *bidak, long document_id, long ksunt_id, long typ, unsigned char *name);
 unsigned char *js_upcall_get_form_element_value(void *smirak, long document_id, long ksunt_id);
 void js_upcall_set_form_element_value(void *smirak, long document_id, long ksunt_id, unsigned char *name);
 void js_upcall_click(void *smirak, long document_id, long elem_id);
@@ -3065,6 +3129,7 @@ int js_upcall_image_complete(void *smirak, long document_id, long image_id);
 long js_upcall_get_parent(void *smirak, long frame_id);
 long js_upcall_get_frame_top(void *smirak, long frame_id);
 long * js_upcall_get_subframes(void *smirak, long frame_id, int *count);
+void js_upcall_set_form_action(void *context, long document_id, long form_id, unsigned char *action);
 
 
 void js_downcall_vezmi_true(void *context);
@@ -3364,7 +3429,7 @@ static inline int utf8len(unsigned char *s)
 	}
 }
 #else
-#define utf8len(s) strlen(s)
+#define utf8len(s) ((int)strlen(s))
 #endif
 
 /* view.c */
@@ -3398,6 +3463,7 @@ void sort_links(struct f_data *);
 struct view_state *create_vs(void);
 void destroy_vs(struct view_state *);
 int dump_to_file(struct f_data *, int);
+void check_vs(struct f_data_c *);
 void draw_doc(struct terminal *t, struct f_data_c *scr);
 void draw_formatted(struct session *);
 void draw_fd(struct f_data_c *);
@@ -3427,6 +3493,7 @@ void reset_form(struct f_data_c *f, int form_num);
 void set_textarea(struct session *, struct f_data_c *, int);
 
 void copy_js_event_spec(struct js_event_spec **, struct js_event_spec *);
+int join_js_event_spec(struct js_event_spec **, struct js_event_spec *);
 void free_js_event_spec(struct js_event_spec *);
 void create_js_event_spec(struct js_event_spec **);
 int compare_js_event_spec(struct js_event_spec *, struct js_event_spec *);
@@ -3491,6 +3558,7 @@ struct image_description {
 	unsigned char *alt;
 	unsigned char *src;		/* reflects the src attribute */
 	int border, vspace, hspace;
+	int align;
 	int ismap;
 	int insert_flag;		/* pokud je 1, ma se vlozit do seznamu obrazku ve f_data */
 
@@ -3674,6 +3742,7 @@ void g_area_draw(struct f_data_c *, struct g_object_area *, int, int);
 void g_tag_destruct(struct g_object *);
 void g_text_destruct(struct g_object_text *);
 void g_line_destruct(struct g_object_line *);
+void g_line_bg_destruct(struct g_object_line *);
 void g_area_destruct(struct g_object_area *);
 
 void g_line_get_list(struct g_object_line *, void (*)(struct g_object *parent, struct g_object *child));
@@ -3684,6 +3753,8 @@ void draw_title(struct f_data_c *f);
 void draw_graphical_doc(struct terminal *t, struct f_data_c *scr, int active);
 int g_frame_ev(struct session *ses, struct f_data_c *fd, struct event *ev);
 void g_find_next(struct f_data_c *f, int);
+
+int is_link_in_view(struct f_data_c *fd, int nl);
 
 void init_grview(void);
 
@@ -3696,12 +3767,16 @@ void init_grview(void);
 #define AT_UNDERLINE	4
 #define AT_FIXED	8
 #define AT_GRAPHICS	16
+#define AT_INVERT	32
 
 #define AL_LEFT		0
 #define AL_CENTER	1
 #define AL_RIGHT	2
 #define AL_BLOCK	3
 #define AL_NO		4
+#define AL_BOTTOM	5
+#define AL_MIDDLE	6
+#define AL_TOP		7
 
 #define AL_MASK		0x1f
 
@@ -3715,6 +3790,7 @@ struct text_attrib_beginning {
 	struct rgb fg;
 	struct rgb bg;
 	int fontsize;
+	int baseline;
 };
 
 struct text_attrib {
@@ -3722,6 +3798,7 @@ struct text_attrib {
 	struct rgb fg;
 	struct rgb bg;
 	int fontsize;
+	int baseline;
 	unsigned char *fontface;
 	unsigned char *link;
 	unsigned char *target;
@@ -3786,13 +3863,12 @@ extern unsigned char *eofff;
 #define html_top (*(struct html_element *)html_stack.next)
 
 extern void *ff;
-extern void (*put_chars_f)(void *, unsigned char *, int);
+extern int (*put_chars_f)(void *, unsigned char *, int);
 extern void (*line_break_f)(void *);
-extern void (*init_f)(void *);
 extern void *(*special_f)(void *, int, ...);
 
 void ln_break(int, void (*)(void *), void *);
-void put_chrs(unsigned char *, int, void (*)(void *, unsigned char *, int), void *);
+void put_chrs(unsigned char *, int, int (*)(void *, unsigned char *, int), void *);
 
 extern int table_level;
 extern int empty_format;
@@ -3820,9 +3896,9 @@ int get_bgcolor(unsigned char *, struct rgb *);
 void html_stack_dup(void);
 void kill_html_stack_item(struct html_element *);
 unsigned char *skip_comment(unsigned char *, unsigned char *);
-void parse_html(unsigned char *, unsigned char *, void (*)(void *, unsigned char *, int), void (*)(void *), void *(*)(void *, int, ...), void *, unsigned char *);
+void parse_html(unsigned char *, unsigned char *, int (*)(void *, unsigned char *, int), void (*)(void *), void *(*)(void *, int, ...), void *, unsigned char *);
 int get_image_map(unsigned char *, unsigned char *, unsigned char *, unsigned char *a, struct menu_item **, struct memory_list **, unsigned char *, unsigned char *, int, int, int, int gfx);
-void scan_http_equiv(unsigned char *, unsigned char *, unsigned char **, int *, unsigned char **, unsigned char **, unsigned char **);
+void scan_http_equiv(unsigned char *, unsigned char *, unsigned char **, int *, unsigned char **, unsigned char **, unsigned char **, struct js_event_spec **);
 
 int decode_color(unsigned char *, struct rgb *);
 
@@ -3836,6 +3912,8 @@ int decode_color(unsigned char *, struct rgb *);
 #define SP_IMAGE	7
 #define SP_NOWRAP	8
 #define SP_REFRESH	9
+#define SP_SET_BASE	10
+#define SP_HR		11
 
 struct frameset_param {
 	struct frameset_desc *parent;
@@ -3854,6 +3932,11 @@ struct frame_param {
 struct refresh_param {
 	unsigned char *url;
 	int time;
+};
+
+struct hr_param {
+	int size;
+	int width;
 };
 
 void free_menu(struct menu_item *);
@@ -3893,7 +3976,6 @@ struct g_part {
 	int pending_text_len;
 	struct wrap_struct w;
 	struct style *current_style;
-	int current_font_size;
 	struct f_data *data;
 	int link_num;
 	struct list_head uf;
@@ -3929,6 +4011,7 @@ void xset_hchars(struct part *, int, int, int, unsigned);
 void align_line(struct part *, int);
 void html_tag(struct f_data *, unsigned char *, int, int);
 void process_script(struct f_data *, unsigned char *);
+void set_base(struct f_data *, unsigned char *);
 void html_process_refresh(struct f_data *, unsigned char *, int );
 
 void free_table_cache(void);
@@ -3974,7 +4057,9 @@ void flush_pending_line_to_obj(struct g_part *p, int minheight);
 
 /* html_tbl.c */
 
+unsigned char *skip_element(unsigned char *, unsigned char *, unsigned char *, int);
 void format_table(unsigned char *, unsigned char *, unsigned char *, unsigned char **, void *);
+void table_bg(struct text_attrib *ta, char bgstr[8]);
 
 /* default.c */
 
@@ -4054,16 +4139,14 @@ extern struct rgb default_link_g;
 extern struct rgb default_vlink_g;
 #endif
 
-#define REFERER_NONE 0
-#define REFERER_SAME_URL 1
-#define REFERER_FAKE 2
-#define REFERER_REAL 3
+#define REFERER_NONE			0
+#define REFERER_SAME_URL		1
+#define REFERER_FAKE			2
+#define REFERER_REAL			3
+#define REFERER_REAL_SAME_SERVER	4
 
 extern unsigned char http_proxy[];
 extern unsigned char ftp_proxy[];
-extern unsigned char fake_useragent[];
-extern unsigned char fake_referer[];
-extern int referer;
 #ifdef JS
 extern int js_enable;
 extern int js_verbose_errors;
@@ -4079,12 +4162,22 @@ struct http_bugs {
 	int bug_302_redirect;
 	int bug_post_no_keepalive;
 	int no_accept_charset;
+	int retry_internal_errors;
 	int aggressive_cache;
+	unsigned char fake_useragent[MAX_STR_LEN];
+	unsigned char fake_referer[MAX_STR_LEN];
+	int referer;
 };
 
 extern struct http_bugs http_bugs;
 
-extern unsigned char default_anon_pass[];
+struct ftp_options {
+	unsigned char anon_pass[MAX_STR_LEN];
+	int fast_ftp;
+	int passive_ftp;
+};
+
+extern struct ftp_options ftp_options;
 
 /* listedit.c */
 
@@ -4104,6 +4197,10 @@ struct list{
 	int depth;
 	void *fotr;   /* ignored when list is flat */
 };
+/* regexp.c */
+
+char *regexp_replace(char *, char *, char *);
+
 
 struct list_description{
 	unsigned char type;  /* 0=flat, 1=tree */

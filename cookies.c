@@ -42,7 +42,7 @@ void accept_cookie_never(void *);
 void free_cookie(struct cookie *c)
 {
 	mem_free(c->name);
-	mem_free(c->value);
+	if (c->value) mem_free(c->value);
 	if (c->server) mem_free(c->server);
 	if (c->path) mem_free(c->path);
 	if (c->domain) mem_free(c->domain);
@@ -77,18 +77,22 @@ int check_domain_security(unsigned char *server, unsigned char *domain)
  */
 int set_cookie(struct terminal *term, unsigned char *url, unsigned char *str)
 {
+	int noval = 0;
 	struct cookie *cookie;
 	struct c_server *cs;
 	unsigned char *p, *q, *s, *server, *date, *document;
 	if (accept_cookies == ACCEPT_NONE) return 0;
 	for (p = str; *p != ';' && *p; p++) /*if (WHITECHAR(*p)) return 0*/;
-	for (q = str; *q != '='; q++) if (!*q || q >= p) return 0;
+	for (q = str; *q != '='; q++) if (!*q || q >= p) {
+		noval = 1;
+		break;
+	}
 	if (str == q || q + 1 == p) return 0;
 	cookie = mem_alloc(sizeof(struct cookie));
 	document = get_url_data(url);
 	server = get_host_name(url);
 	cookie->name = memacpy(str, q - str);
-	cookie->value = memacpy(q + 1, p - q - 1);
+	cookie->value = !noval ? memacpy(q + 1, p - q - 1) : NULL;
 	cookie->server = stracpy(server);
 	date = parse_header_param(str, "expires");
 	if (date) {
@@ -99,8 +103,9 @@ int set_cookie(struct terminal *term, unsigned char *url, unsigned char *str)
 	} else
 		cookie->expires = 0;
 	if (!(cookie->path = parse_header_param(str, "path"))) {
-		unsigned char *w;
+		/*unsigned char *w;*/
 		cookie->path = stracpy("/");
+		/*
 		add_to_strn(&cookie->path, document);
 		for (w = cookie->path; *w; w++) if (end_of_dir(cookie->path, *w)) {
 			*w = 0;
@@ -111,6 +116,7 @@ int set_cookie(struct terminal *term, unsigned char *url, unsigned char *str)
 				w[1] = 0;
 				break;
 			}
+		*/
 	} else {
 		if (!cookie->path[0] || cookie->path[strlen(cookie->path) - 1] != '/')
 			add_to_strn(&cookie->path, "/");
@@ -163,6 +169,11 @@ void accept_cookie(struct cookie *c)
 		free_cookie(e);
 		mem_free(e);
 	}
+	if (c->value && !strcasecmp(c->value, "deleted")) {
+		free_cookie(c);
+		mem_free(c);
+		return;
+	}
 	add_to_list(cookies, c);
 	foreach(cd, c_domains) if (!strcasecmp(cd->domain, c->domain)) return;
 	cd = mem_alloc(sizeof(struct c_domain) + strlen(c->domain) + 1);
@@ -188,7 +199,7 @@ void delete_cookie(struct cookie *c)
 
 struct cookie *find_cookie_id(void *idp)
 {
-	long id = (long)idp;
+	long id = (my_intptr_t)idp;
 	struct cookie *c;
 	foreach(c, cookies) if (c->id == id) return c;
 	return NULL;
@@ -269,12 +280,14 @@ void send_cookies(unsigned char **s, int *l, unsigned char *url)
 			mem_free(d);
 			continue;
 		}
-		if (c->secure) continue;
+		if (c->secure && casecmp(url, "https://", 8)) continue;
 		if (!nc) add_to_str(s, l, "Cookie: "), nc = 1;
 		else add_to_str(s, l, "; ");
 		add_to_str(s, l, c->name);
-		add_to_str(s, l, "=");
-		add_to_str(s, l, c->value);
+		if (c->value) {
+			add_to_str(s, l, "=");
+			add_to_str(s, l, c->value);
+		}
 	}
 	if (nc) add_to_str(s, l, "\r\n");
 	mem_free(server);

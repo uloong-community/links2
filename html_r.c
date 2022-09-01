@@ -15,6 +15,8 @@ struct f_data *init_formatted(struct document_options *opt)
 	scr->data = DUMMY;
 	scr->nlinks = 0;
 	scr->links = DUMMY;
+	scr->nlink_events = 0;
+	scr->link_events = DUMMY;
 	init_list(scr->forms);
 	init_list(scr->tags);
 	init_list(scr->nodes);
@@ -34,7 +36,7 @@ struct f_data *init_formatted(struct document_options *opt)
 void clear_formatted(struct f_data *);
 void r_xpand_spaces(struct part *, int);
 int split_line(struct part *);
-void put_chars_conv(struct part *, unsigned char *, int);
+int put_chars_conv(struct part *, unsigned char *, int);
 void html_form_control(struct part *, struct form_control *);
 void add_frameset_entry(struct frameset_desc *, struct frameset_desc *, unsigned char *, unsigned char *, int, int);
 void *html_special(struct part *, int, ...);
@@ -136,6 +138,10 @@ void clear_formatted(struct f_data *scr)
 		free_js_event_spec(l->js_event);
 	}
 	mem_free(scr->links);
+	for (n = 0; n < scr->nlink_events; n++) {
+		free_js_event_spec(scr->link_events[n]);
+	}
+	mem_free(scr->link_events);
 	if (!F) for (y = 0; y < scr->y; y++) mem_free(scr->data[y].d);
 	mem_free(scr->data);
 	if (scr->lines1) mem_free(scr->lines1);
@@ -159,6 +165,7 @@ void clear_formatted(struct f_data *scr)
 	if (scr->refresh) mem_free(scr->refresh);
 	jsint_destroy_document_description(scr);
 	if (scr->script_href_base) mem_free(scr->script_href_base);
+	free_js_event_spec(scr->js_event);
 }
 
 void destroy_formatted(struct f_data *scr)
@@ -587,14 +594,15 @@ void put_chars(struct part *, unsigned char *, int);
 
 #define CH_BUF	256
 
-void put_chars_conv(struct part *p, unsigned char *c, int l)
+int put_chars_conv(struct part *p, unsigned char *c, int l)
 {
 	static char buffer[CH_BUF];
 	int bp = 0;
 	int pp = 0;
+	int total = 0;
 	if (format.attr & AT_GRAPHICS) {
 		put_chars(p, c, l);
-		return;
+		return l;
 	}
 	if (!l) put_chars(p, NULL, 0);
 	while (pp < l) {
@@ -640,15 +648,18 @@ void put_chars_conv(struct part *p, unsigned char *c, int l)
 			if (bp < CH_BUF) continue;
 			flush1:
 			put_chars(p, buffer, bp);
+			total += bp;
 			bp = 0;
 		}
 	}
 	if (bp) put_chars(p, buffer, bp);
+	total += bp;
+	return total;
 }
 
 void put_chars(struct part *p, unsigned char *c, int l)
 {
-	static struct text_attrib_beginning ta_cache = { -1, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0 };
+	static struct text_attrib_beginning ta_cache = { -1, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 0, 0 };
 	static int bg_cache;
 	static int fg_cache;
 
@@ -854,6 +865,13 @@ void html_form_control(struct part *p, struct form_control *fc)
 		}
 		*/
 	}
+	if (fc->type == FC_TEXTAREA) {
+		unsigned char *p;
+		for (p = fc->default_value; p[0]; p++) if (p[0] == '\r') {
+			if (p[1] == '\n') memcpy(p, p + 1, strlen(p)), p--;
+			else p[0] = '\n';
+		}
+	}
 	add_to_list(p->data->forms, fc);
 }
 
@@ -899,8 +917,8 @@ void create_frame(struct frame_param *fp)
 
 void process_script(struct f_data *f, unsigned char *t)
 {
-	if (!d_opt->js_enable) return;
 	if (!f->script_href_base) f->script_href_base = stracpy(format.href_base);
+	if (!d_opt->js_enable) return;
 	if (t) {
 		unsigned char *u;
 		u = join_urls(f->script_href_base, t);
@@ -910,6 +928,11 @@ void process_script(struct f_data *f, unsigned char *t)
 		}
 	}
 	f->are_there_scripts = 1;
+}
+
+void set_base(struct f_data *f, unsigned char *t)
+{
+	if (!f->script_href_base) f->script_href_base = stracpy(format.href_base);
 }
 
 void html_process_refresh(struct f_data *f, unsigned char *url, int time)
@@ -944,7 +967,7 @@ void *html_special(struct part *p, int c, ...)
 		case SP_TABLE:
 			return convert_table;
 		case SP_USED:
-			return (void *)!!p->data; /* cast to pointer from integer of different size */
+			return (void *)(my_intptr_t)!!p->data;
 		case SP_FRAMESET:
 			fsp = va_arg(l, struct frameset_param *);
 			va_end(l);
@@ -968,6 +991,11 @@ void *html_special(struct part *p, int c, ...)
 			va_end(l);
 			html_process_refresh(p->data, rp->url, rp->time);
 			break;
+		case SP_SET_BASE:
+			t = va_arg(l, unsigned char *);
+			va_end(l);
+			if (p->data) set_base(p->data, t);
+			break;
 		default:
 			va_end(l);
 			internal("html_special: unknown code %d", c);
@@ -978,7 +1006,7 @@ void *html_special(struct part *p, int c, ...)
 void do_format(char *start, char *end, struct part *part, unsigned char *head)
 {
 	pr(
-	parse_html(start, end, (void (*)(void *, unsigned char *, int)) put_chars_conv, (void (*)(void *)) line_break, (void *(*)(void *, int, ...)) html_special, part, head);
+	parse_html(start, end, (int (*)(void *, unsigned char *, int)) put_chars_conv, (void (*)(void *)) line_break, (void *(*)(void *, int, ...)) html_special, part, head);
 	/*if ((part->y -= line_breax) < 0) part->y = 0;*/
 	) {};
 }
@@ -1228,7 +1256,7 @@ void really_format_html(struct cache_entry *ce, unsigned char *start, unsigned c
 	eofff = end;
 	head = init_str(), hdl = 0;
 	if (ce->head) add_to_str(&head, &hdl, ce->head);
-	scan_http_equiv(start, end, &head, &hdl, &t, d_opt->plain ? NULL : &bg, d_opt->plain ? NULL : &bgcolor);
+	scan_http_equiv(start, end, &head, &hdl, &t, d_opt->plain ? NULL : &bg, d_opt->plain ? NULL : &bgcolor, &screen->js_event);
 	convert_table = get_convert_table(head, screen->opt.cp, screen->opt.assume_cp, &screen->cp, &screen->ass, screen->opt.hard_assume);
 	screen->opt.real_cp = screen->cp;
 	i = d_opt->plain; d_opt->plain = 0;

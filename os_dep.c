@@ -91,12 +91,12 @@ char *clipboard = NULL;
 
 #if defined(O_SIZE) && defined(__EMX__)
 
-int open_prealloc(char *name, int flags, int mode, int siz)
+int open_prealloc(char *name, int flags, int mode, off_t siz)
 {
 	return open(name, flags | O_SIZE, mode, (unsigned long)siz);
 }
 
-void prealloc_truncate(int h, int siz)
+void prealloc_truncate(int h, off_t siz)
 {
 	ftruncate(h, siz);
 }
@@ -225,8 +225,7 @@ int get_terminal_size(int fd, int *x, int *y)
 /*
 		debug("%d %d", *x, *y);
 */
-
-		return 0;
+		goto set_default;
 #else
 		*x = 80; *y = 24;
 		return 0;
@@ -236,6 +235,7 @@ int get_terminal_size(int fd, int *x, int *y)
 		_scrsize(a);
 		*x = a[0];
 		*y = a[1];
+		set_default:
 		if (*x == 0) {
 			*x = get_e("COLUMNS");
 			if (*x == 0) *x = 80;
@@ -1685,6 +1685,7 @@ int my_snprintf(char *str, int n, char *f, ...)
 	if (i >= B_SZ) {
 		error("String size too large!");
 		va_end(l);
+		fatal_tty_exit();
 		exit(RET_FATAL);
 	}
 	if (i >= n) {

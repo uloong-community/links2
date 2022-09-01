@@ -327,4 +327,14 @@ Dieter <netbsd@sopwith.solgatos.com>
 
 Jakub Bogusz <qboosh@pld-linux.org>
 	Updated Polish translation
+	Fixed memory corruption when passing parameters to framebuffer driver
+
+Federico G. Schwindt <fgsch@lodoss.net>
+	Use MD5 functions from libc when available
+
+Rezzie <rezzie@telkom.net>
+	Updated Indonesian translation
+
+Konstantin S. Kravtsov <k6@pisem.net>
+	Regular expressions for javascript
 

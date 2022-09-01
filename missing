@@ -102,7 +102,7 @@ WARNING: \`$1' is missing on your system.  You should only need it if
          You might want to install the \`Automake' and \`Perl' packages.
          Grab them from any GNU archive site."
     find . -type f -name Makefile.am -print |
-	   sed 's/\.am$/.in/' |
+	   sed 's/\.[aA][mM]$/.in/' |
 	   while read f; do touch "$f"; done
     ;;
 

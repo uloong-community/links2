@@ -300,6 +300,13 @@ void insert_wd(unsigned char **up, unsigned char *cwd)
 	*up = url;
 }
 
+/*
+ * U funkce join_urls musi byt prvni url absolutni (takove, co projde funkci
+ * parse_url bez chyby --- pokud neni absolutni, tak to spatne na internal) a
+ * druhe url je relativni cesta vuci nemu nebo taky absolutni url. Pokud je
+ * druhe url absolutni, vrati se to; pokud je relativni, tak se spoji prvni a
+ * druhe url.
+ */
 unsigned char *join_urls(unsigned char *base, unsigned char *rel)
 {
 	unsigned char *p, *n, *pp;
@@ -314,10 +321,24 @@ unsigned char *join_urls(unsigned char *base, unsigned char *rel)
 		translate_directories(n);
 		return n;
 	}
+	if (rel[0] == '?' || rel[0] == '&') {
+		unsigned char rj[3];
+		unsigned char *d = get_url_data(base);
+		if (!d) goto bad_base;
+		rj[0] = rel[0];
+		rj[1] = POST_CHAR;
+		rj[2] = 0;
+		d += strcspn(d, rj);
+		n = memacpy(base, d - base);
+		add_to_strn(&n, rel);
+		translate_directories(n);
+		return n;
+	}
 	if (rel[0] == '/' && rel[1] == '/') {
 		unsigned char *s, *n;
 		if (!(s = strstr(base, "//"))) {
 			if (!(s = strchr(base, ':'))) {
+				bad_base:
 				internal("bad base url: %s", base);
 				return NULL;
 			}
@@ -350,8 +371,7 @@ unsigned char *join_urls(unsigned char *base, unsigned char *rel)
 	mem_free(n);
 	prx:
 	if (parse_url(base, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &p, NULL, NULL) || !p) {
-		internal("bad base url: %s", base);
-		return NULL;
+		goto bad_base;
 	}
 	if (!dsep(*p)) p--;
 	if (end_of_dir(base, rel[0])) for (; *p; p++) {
@@ -442,10 +462,13 @@ unsigned char *translate_url(unsigned char *url, unsigned char *cwd)
 unsigned char *extract_position(unsigned char *url)
 {
 	unsigned char *u, *uu, *r;
+	if ((u = get_url_data(url))) url = u;
 	if (!(u = strchr(url, POST_CHAR))) u = url + strlen(url);
+	if (u == url) return NULL;
 	uu = u;
-	while (--uu > url && *uu != '#') ;
+	while (uu > url && uu[-1] != '#') uu--;
 	if (uu <= url) return NULL;
+	uu--;
 	r = mem_alloc(u - uu);
 	memcpy(r, uu + 1, u - uu - 1);
 	r[u - uu - 1] = 0;

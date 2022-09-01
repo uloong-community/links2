@@ -81,6 +81,11 @@ js_context * js_context_ptr;
 extern vrchol*js_strom;
 extern vrchol*js_last;
 
+int mygetc(FILE *);
+int myungetc(int, FILE *);
+long civilize(char*);
+int f(void);
+
 int mygetc(FILE *stream)
 {	int i=EOF;
 	if(js_get_char<=js_get_char_upto)i=*js_get_char++;
@@ -109,7 +114,7 @@ long civilize(char* string)
 	int i=0,j=0,k;
 	while(string[i])
 	{	while(string[i]&&string[i]!='\\') { result[j++]=string[i++];}
-		if(string[i])
+		if(string[i]&&string[i+1])
 		{	switch(string[++i])
 			{	case 'n':
 				case 'r':
@@ -566,7 +571,7 @@ int f(void){return 0;}
 
 <INITIAL>\/([^\\\/\*\n\r]|\\[^\n\r])([^\n\r\/\\]|\\[^\n\r])*\/[A-Za-z0-9\_\$]*	{
 	if ((unsigned)yyleng >= MAXINT) overalloc();
-	j=1;	rawstr=js_mem_alloc(yyleng-1);	while(j<(yyleng-1)){rawstr[j-1]=yytext[j];j++;}
+	j=0;	rawstr=js_mem_alloc(yyleng+1);	while(j<(yyleng+1)){rawstr[j]=yytext[j];j++;}
 	rawstr[j-1]=0;
 	yylval=civilize(rawstr);
 #ifdef DEBUZIM
@@ -631,7 +636,6 @@ int f(void){return 0;}
 a (f)ungetc, aby to fungovalo. js_create_context a js_destroy_context budou
 jinde.*/
 
-extern vrchol*js_strom;
 static vrchol*pom_js_strom;
 vrchol* previous;/*Tady se bude ukladat pointer na posledni allokovany kus stromu*/
 

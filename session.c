@@ -8,7 +8,7 @@
 struct list_head downloads = {&downloads, &downloads};
 
 /* prototypes */
-void add_xnum_to_str(unsigned char **, int *, int);
+void add_xnum_to_str(unsigned char **, int *, off_t);
 void add_time_to_str(unsigned char **, int *, ttime);
 unsigned char *get_stat_msg(struct status *, struct terminal *);
 void _print_screen_status(struct terminal *, struct session *);
@@ -105,11 +105,12 @@ unsigned char *get_err_msg(int state)
 	return s->msg;
 }
 
-void add_xnum_to_str(unsigned char **s, int *l, int n)
+void add_xnum_to_str(unsigned char **s, int *l, off_t n)
 {
 	unsigned char suff = 0;
 	int d = -1;
-	if (n >= 1000000) suff = 'M', d = (n / 100000) % 10, n /= 1000000;
+	if (n >= 1000000000) suff = 'G', d = (n / 100000000) % 10, n /= 1000000000;
+	else if (n >= 1000000) suff = 'M', d = (n / 100000) % 10, n /= 1000000;
 	else if (n >= 1000) suff = 'k', d = (n / 100) % 10, n /= 1000;
 	add_num_to_str(s, l, n);
 	if (n < 10 && d != -1) add_chr_to_str(s, l, '.'), add_num_to_str(s, l, d);
@@ -121,9 +122,8 @@ void add_xnum_to_str(unsigned char **s, int *l, int n)
 void add_time_to_str(unsigned char **s, int *l, ttime t)
 {
 	unsigned char q[64];
-	t /= 1000;
-	t &= 0xffffffff;
 	if (t < 0) t = 0;
+	t &= 0xffffffff;
 	if (t >= 86400) sprintf(q, "%dd ", (int)(t / 86400)), add_to_str(s, l, q);
 	if (t >= 3600) t %= 86400, sprintf(q, "%d:%02d", (int)(t / 3600), (int)(t / 60 % 60)), add_to_str(s, l, q);
 	else sprintf(q, "%d", (int)(t / 60)), add_to_str(s, l, q);
@@ -207,7 +207,23 @@ void _print_screen_status(struct terminal *term, struct session *ses)
 void print_screen_status(struct session *ses)
 {
 	unsigned char *m;
+#ifdef G
+	if (F) {
+		/*debug("%s - %s", ses->st_old, ses->st);
+		debug("clip: %d.%d , %d.%d", ses->term->dev->clip.x1, ses->term->dev->clip.y1, ses->term->dev->clip.x2, ses->term->dev->clip.y2);
+		debug("size: %d.%d , %d.%d", ses->term->dev->size.x1, ses->term->dev->size.y1, ses->term->dev->size.x2, ses->term->dev->size.y2);*/
+		if (ses->st_old) {
+			if (ses->st && !strcmp(ses->st, ses->st_old)) goto skip_status;
+			mem_free(ses->st_old);
+			ses->st_old = NULL;
+		}
+		if (!memcmp(&ses->term->dev->clip, &ses->term->dev->size, sizeof(struct rect))) ses->st_old = stracpy(ses->st);
+	}
+#endif
 	draw_to_window(ses->win, (void (*)(struct terminal *, void *))_print_screen_status, ses);
+#ifdef G
+	skip_status:
+#endif
 	if ((m = stracpy("Links"))) {
 		if (ses->screen && ses->screen->f_data && ses->screen->f_data->title && ses->screen->f_data->title[0]) add_to_strn(&m, " - "), add_to_strn(&m, ses->screen->f_data->title);
 		set_terminal_title(ses->term, m);
@@ -371,13 +387,13 @@ void download_window_function(struct dialog_data *dlg)
 		add_to_str(&m, &l, "\n");
 		add_to_str(&m, &l, _(TEXT(T_ELAPSED_TIME), term));
 		add_to_str(&m, &l, " ");
-		add_time_to_str(&m, &l, stat->prg->elapsed);
+		add_time_to_str(&m, &l, stat->prg->elapsed / 1000);
 		if (stat->prg->size >= 0 && stat->prg->loaded > 0) {
 			add_to_str(&m, &l, ", ");
 			add_to_str(&m, &l, _(TEXT(T_ESTIMATED_TIME), term));
 			add_to_str(&m, &l, " ");
 			/*add_time_to_str(&m, &l, stat->prg->elapsed / 1000 * stat->prg->size / stat->prg->loaded * 1000 - stat->prg->elapsed);*/
-			add_time_to_str(&m, &l, (stat->prg->size - stat->prg->pos) / ((longlong)stat->prg->loaded * 10 / (stat->prg->elapsed / 100)) * 1000);
+			add_time_to_str(&m, &l, (stat->prg->size - stat->prg->pos) / ((longlong)stat->prg->loaded * 10 / (stat->prg->elapsed / 100)));
 		}
 	} else m = stracpy(_(get_err_msg(stat->state), term));
 	u = stracpy(down->url);
@@ -707,16 +723,6 @@ int create_download_file(struct terminal *term, unsigned char *fi, int safe)
 	}
 	h = open(file, O_CREAT|O_WRONLY|O_TRUNC|(sf?O_EXCL:0), sf ? 0600 : 0666);
 	if (wd) set_cwd(wd), mem_free(wd);
-	/* FIXME */
-	#if 0
-	if (h == -1&&errno==EEXIST) {
-		unsigned char *msg = stracpy(file);
-		unsigned char *msge = stracpy(strerror(errno));
-		msg_box(term, getml(msg, msge, NULL), TEXT(T_DOWNLOAD_ERROR), AL_CENTER | AL_EXTD_TEXT, TEXT(T_COULD_NOT_CREATE_FILE), " ", msg, ": ", msge, NULL, NULL, 2,  TEXT(T_YES), NULL, B_ENTER, TEXT(T_NO), NULL, B_ESC);
-		if (file != fi) mem_free(file);
-		return -1;
-	}
-	#endif
 	if (h == -1) {
 		unsigned char *msg = stracpy(file);
 		unsigned char *msge = stracpy(strerror(errno));
@@ -830,7 +836,7 @@ int f_need_reparse(struct f_data *f)
 {
 	struct additional_file *af;
 	if (!f || f->rq->state >= 0) return 1;
-	if (f->af) foreach(af, f->af->af) if (af->need_reparse) return 1;
+	if (f->af) foreach(af, f->af->af) if (af->need_reparse > 0) return 1;
 	return 0;
 }
 
@@ -849,7 +855,7 @@ struct f_data *format_html(struct f_data_c *fd, struct object_request *rq, unsig
 		int stl = -1;
 		struct additional_file *af;
 
-		if (fd->af) foreach(af, fd->af->af) af->need_reparse = 0;
+		if (fd->af) foreach(af, fd->af->af) if (af->need_reparse > 0) af->need_reparse = 0;
 
 		get_file(rq, &start, &end);
 		if (jsint_get_source(fd, &start, &end)) f->uncacheable = 1;
@@ -864,7 +870,10 @@ struct f_data *format_html(struct f_data_c *fd, struct object_request *rq, unsig
 		really_format_html(f->rq->ce, start, end, f, fd->ses ? fd != fd->ses->screen : 0);
 		if (stl != -1) mem_free(start);
 		f->use_tag = f->rq->ce->count;
-		if (f->af) foreach(af, f->af->af) if (af->rq->ce) af->use_tag = af->rq->ce->count;
+		if (f->af) foreach(af, f->af->af) if (af->rq->ce) {
+			af->use_tag = af->rq->ce->count;
+			af->use_tag2 = af->rq->ce->count2;
+		}
 	} else f->use_tag = 0;
 	f->time_to_get += get_time();
 	) nul:return NULL;
@@ -941,7 +950,8 @@ static inline int is_format_cache_entry_uptodate(struct f_data *f)
 	if (!ce || ce->count != f->use_tag) return 0;
 	if (f->af) foreach(af, f->af->af) {
 		struct cache_entry *ce = af->rq->ce;
-		if (af->need_reparse) if (!ce || ce->count != af->use_tag) return 0;
+		if (af->need_reparse > 0) if (!ce || ce->count != af->use_tag) return 0;
+		if (af->unknown_image_size) if (!ce || ce->count2 != af->use_tag2) return 0;
 	}
 	return 1;
 }
@@ -1106,6 +1116,9 @@ void html_interpret(struct f_data_c *fd)
 	int cch;
 	/*int first = !fd->f_data;*/
 	struct document_options o;
+	struct js_event_spec *doc_js;
+	struct js_event_spec **link_js;
+	int nlink_js;
 	if (!fd->loc) goto d;
 	if (fd->f_data) {
 		oxw = fd->f_data->opt.xw;
@@ -1157,8 +1170,31 @@ void html_interpret(struct f_data_c *fd)
 #endif
 	}
 	if (!(o.framename = fd->loc->name)) o.framename = NULL;
+	doc_js = NULL;
+	link_js = DUMMY;
+	nlink_js = 0;
+	if (fd->f_data) {
+		copy_js_event_spec(&doc_js, fd->f_data->js_event);
+		if (fd->f_data->nlinks > fd->f_data->nlink_events) nlink_js = fd->f_data->nlinks; else nlink_js = fd->f_data->nlink_events;
+		if ((unsigned)nlink_js > MAXINT / sizeof(struct js_event_spec *)) overalloc();
+		link_js = mem_alloc(nlink_js * sizeof(struct js_event_spec *));
+		for (i = 0; i < fd->f_data->nlinks; i++) copy_js_event_spec(&link_js[i], fd->f_data->links[i].js_event);
+		for (; i < fd->f_data->nlink_events; i++) copy_js_event_spec(&link_js[i], fd->f_data->link_events[i]);
+	}
 	detach_f_data(&fd->f_data);
-	if (!(fd->f_data = cached_format_html(fd, fd->rq, fd->rq->url, &o, &cch))) goto d;
+	if (!(fd->f_data = cached_format_html(fd, fd->rq, fd->rq->url, &o, &cch))) {
+		for (i = 0; i < nlink_js; i++) free_js_event_spec(link_js[i]);
+		mem_free(link_js);
+		free_js_event_spec(doc_js);
+		goto d;
+	}
+	if (join_js_event_spec(&fd->f_data->js_event, doc_js)) fd->f_data->uncacheable = 1;
+	for (i = 0; i < fd->f_data->nlink_events; i++) free_js_event_spec(fd->f_data->link_events[i]);
+	mem_free(fd->f_data->link_events);
+	fd->f_data->link_events = link_js;
+	fd->f_data->nlink_events = nlink_js;
+	for (i = 0; i < fd->f_data->nlinks && i < nlink_js; i++) if (join_js_event_spec(&fd->f_data->links[i].js_event, link_js[i])) fd->f_data->uncacheable = 1;
+	free_js_event_spec(doc_js);
 
 	/* erase frames if changed */
 	i = 0;
@@ -1171,7 +1207,7 @@ void html_interpret(struct f_data_c *fd)
 		/* create new frames */
 		if (fd->f_data->frame_desc) create_new_frames(fd, fd->f_data->frame_desc, &fd->f_data->opt);
 	} else {
-		if (fd->f_data->frame_desc && f_is_finished(fd->f_data)) {
+		if (fd->f_data->frame_desc && fd->f_data->rq->state < 0) {
 			if (fd->f_data->opt.xw != oxw ||
 			    fd->f_data->opt.yw != oyw ||
 			    fd->f_data->opt.xp != oxp ||
@@ -1213,9 +1249,11 @@ struct additional_file *request_additional_file(struct f_data *f, unsigned char 
 	}
 	af = mem_alloc(sizeof(struct additional_file) + strlen(url) + 1);
 	af->use_tag = 0;
+	af->use_tag2 = 0;
 	strcpy(af->url, url);
 	request_object(f->ses->term, url, f->rq->url, PRI_IMG, NC_CACHE, f->rq->upcall, f->rq->data, &af->rq);
 	af->need_reparse = 0;
+	af->unknown_image_size = 0;
 	add_to_list(f->af->af, af);
 	mem_free(url);
 	return af;
@@ -1328,7 +1366,7 @@ int plain_type(struct session *ses, struct object_request *rq, unsigned char **p
 		goto f;
 	}
 	if (!(ct = get_content_type(ce->head, ce->url))) goto f;
-	if (!strcasecmp(ct, "text/html")) goto ff;
+	if (is_html_type(ct)) goto ff;
 	r = 1;
 	if (!strcasecmp(ct, "text/plain")) goto ff;
 	r = 2;
@@ -1389,6 +1427,7 @@ void fd_loaded(struct object_request *rq, struct f_data_c *fd)
 		if (f_is_finished(fd->f_data)) goto priint;
 		else fd->done = 0, fd->parsed_done = 1;
 	}
+	if (fd->parsed_done && f_need_reparse(fd->f_data)) fd->parsed_done = 0;
 	if (fd->vs->plain == -1 && rq->state != O_WAITING) {
 		fd->vs->plain = plain_type(fd->ses, fd->rq, NULL);
 	}
@@ -1453,7 +1492,7 @@ void fd_loaded(struct object_request *rq, struct f_data_c *fd)
 		all_loaded=__frame_and_all_subframes_loaded(fd->parent);
 		if (!all_loaded) goto hell;
 		/* parent has all subframes loaded */
-		jsint_execute_code(fd->parent,fd->parent->onload_frameset_code,strlen(fd->parent->onload_frameset_code),-1,-1,-1);
+		jsint_execute_code(fd->parent,fd->parent->onload_frameset_code,strlen(fd->parent->onload_frameset_code),-1,-1,-1, NULL);
 		mem_free(fd->parent->onload_frameset_code), fd->parent->onload_frameset_code=NULL;
 	hell:;
 	}
@@ -1605,7 +1644,7 @@ void ses_go_forward(struct session *ses, int plain, int refresh)
 	fd->loc->prev_url = stracpy(fd->rq->prev_url);
 	fd->rq->upcall = (void (*)(struct object_request *, void *))fd_loaded;
 	fd->rq->data = fd;
-	/*ses->locked_link = 0;*/
+	ses->locked_link = 0;
 	fd->rq->upcall(fd->rq, fd);
 	draw_formatted(ses);
 }
@@ -2050,10 +2089,10 @@ void map_selected(struct terminal *term, struct link_def *ld, struct session *se
 	int x = 0;
 	if (ld->onclick) {
 		struct f_data_c *fd = current_frame(ses);
-		jsint_execute_code(fd, ld->onclick, strlen(ld->onclick), -1, -1, -1);
+		jsint_execute_code(fd, ld->onclick, strlen(ld->onclick), -1, -1, -1, NULL);
 		x = 1;
 	}
-	goto_url_f(ses, NULL, ld->link, ld->target, current_frame(ses), -1, x, 0, 0);
+	if (ld->link) goto_url_f(ses, NULL, ld->link, ld->target, current_frame(ses), -1, x, 0, 0);
 }
 
 void go_back(struct session *ses)
@@ -2110,7 +2149,8 @@ void set_doc_view(struct session *ses)
 	ses->screen->xp = 0;
 	ses->screen->yp = gf_val(1, G_BFU_FONT_SIZE);
 	ses->screen->xw = ses->term->x;
-	ses->screen->yw = ses->term->y - gf_val(2, 2 * G_BFU_FONT_SIZE);
+	if (ses->term->y < gf_val(2, 2 * G_BFU_FONT_SIZE)) ses->screen->yw = 0;
+	else ses->screen->yw = ses->term->y - gf_val(2, 2 * G_BFU_FONT_SIZE);
 }
 
 struct session *create_session(struct window *win)
@@ -2236,6 +2276,7 @@ void destroy_session(struct session *ses)
 	}
 	while (!list_empty(ses->history)) destroy_location(ses->history.next);
 	if (ses->st) mem_free(ses->st);
+	if (ses->st_old) mem_free(ses->st_old);
 	if (ses->default_status)mem_free(ses->default_status);
 	if (ses->dn_url) mem_free(ses->dn_url);
 	if (ses->search_word) mem_free(ses->search_word);
@@ -2257,7 +2298,7 @@ void win_func(struct window *win, struct event *ev, int fw)
 	struct session *ses = win->data;
 	switch (ev->ev) {
 		case EV_ABORT:
-			destroy_session(ses);
+			if (ses) destroy_session(ses);
 			break;
 		case EV_INIT:
 			if (!(ses = win->data = create_session(win)) || read_session_info(ses, (char *)ev->b + sizeof(int), *(int *)ev->b)) {
@@ -2265,12 +2306,14 @@ void win_func(struct window *win, struct event *ev, int fw)
 				return;
 			}
 		case EV_RESIZE:
+			if (ses->st_old) mem_free(ses->st_old), ses->st_old = NULL;
 			GF(set_window_pos(win, 0, 0, ev->x, ev->y));
 			set_doc_view(ses);
 			html_interpret_recursive(ses->screen);
 			draw_fd(ses->screen);
 			break;
 		case EV_REDRAW:
+			if (ses->st_old) mem_free(ses->st_old), ses->st_old = NULL;
 			draw_formatted(ses);
 			break;
 		case EV_MOUSE:

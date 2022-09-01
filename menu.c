@@ -361,6 +361,9 @@ void memory_info(struct terminal *term, void *d, struct session *ses)
 	sprintf(p, "%ld %s", mem_amount, _(TEXT(T_MEMORY_ALLOCATED), term)), p += strlen(p);
 	if (last_mem_amount != -1) sprintf(p, ", %s %ld, %s %ld", _(TEXT(T_LAST), term), last_mem_amount, _(TEXT(T_DIFFERENCE), term), mem_amount - last_mem_amount), p += strlen(p);
 	sprintf(p, "."), p += strlen(p);
+#ifdef JS
+	sprintf(p, "\n%ld %s.", js_zaflaknuto_pameti, _(TEXT(T_JS_MEMORY_ALLOCATED), term)), p += strlen(p);
+#endif
 #if 0 && defined(MAX_LIST_SIZE)
 	if (last_mem_amount != -1) {
 		long i, j;
@@ -397,7 +400,7 @@ void flush_caches(struct terminal *term, void *d, void *e)
 /* jde v historii o psteps polozek dozadu */
 void go_backwards(struct terminal *term, void *psteps, struct session *ses)
 {
-	long steps = (long) psteps;
+	long steps = (my_intptr_t) psteps;
 
 	/*if (ses->tq_goto_position)
 		--steps;
@@ -481,7 +484,7 @@ void menu_toggle(struct terminal *term, void *ddd, struct session *ses)
 
 void display_codepage(struct terminal *term, void *pcp, struct session *ses)
 {
-	long cp = (long)pcp;
+	long cp = (my_intptr_t)pcp;
 	struct term_spec *t = new_term_spec(term->term);
 	if (t) t->charset = cp;
 	cls_redraw_all_terminals();
@@ -489,7 +492,7 @@ void display_codepage(struct terminal *term, void *pcp, struct session *ses)
 
 void assumed_codepage(struct terminal *term, void *pcp, struct session *ses)
 {
-	long cp = (long)pcp;
+	long cp = (my_intptr_t)pcp;
 	ses->ds.assume_cp = cp;
 	redraw_terminal_cls(term);
 }
@@ -511,7 +514,7 @@ void charset_list(struct terminal *term, void *xxx, struct session *ses)
 
 void set_val(struct terminal *term, void *ip, int *d)
 {
-	*d = (long)ip;
+	*d = (my_intptr_t)ip;
 }
 
 void charset_sel_list(struct terminal *term, struct session *ses, int *ptr, int noutf8)
@@ -716,7 +719,7 @@ void javascript_options(struct terminal *term, void *xxx, struct session *ses)
 
 #endif
 
-unsigned char *http_labels[] = { TEXT(T_USE_HTTP_10), TEXT(T_ALLOW_SERVER_BLACKLIST), TEXT(T_BROKEN_302_REDIRECT), TEXT(T_NO_KEEPALIVE_AFTER_POST_REQUEST), TEXT(T_DO_NOT_SEND_ACCEPT_CHARSET), TEXT(T_REFERER_NONE), TEXT(T_REFERER_SAME_URL), TEXT(T_REFERER_REAL), TEXT(T_REFERER_FAKE), TEXT(T_FAKE_USERAGENT), TEXT(T_FAKE_REFERER) };
+unsigned char *http_labels[] = { TEXT(T_USE_HTTP_10), TEXT(T_ALLOW_SERVER_BLACKLIST), TEXT(T_BROKEN_302_REDIRECT), TEXT(T_NO_KEEPALIVE_AFTER_POST_REQUEST), TEXT(T_DO_NOT_SEND_ACCEPT_CHARSET), TEXT(T_RETRY_ON_INTERNAL_ERRORS), TEXT(T_REFERER_NONE), TEXT(T_REFERER_SAME_URL), TEXT(T_REFERER_FAKE), TEXT(T_REFERER_REAL_SAME_SERVER), TEXT(T_REFERER_REAL), TEXT(T_FAKE_USERAGENT), TEXT(T_FAKE_REFERER) };
 
 void httpopt_fn(struct dialog_data *dlg)
 {
@@ -763,7 +766,7 @@ int dlg_http_options(struct dialog_data *dlg, struct dialog_item_data *di)
 {
 	struct http_bugs *bugs = (struct http_bugs *)di->cdata;
 	struct dialog *d;
-	d = mem_calloc(sizeof(struct dialog) + 14 * sizeof(struct dialog_item));
+	d = mem_calloc(sizeof(struct dialog) + 16 * sizeof(struct dialog_item));
 	d->title = TEXT(T_HTTP_BUG_WORKAROUNDS);
 	d->fn = httpopt_fn;
 	d->udata = http_labels;
@@ -788,40 +791,50 @@ int dlg_http_options(struct dialog_data *dlg, struct dialog_item_data *di)
 	d->items[4].dlen = sizeof(int);
 	d->items[4].data = (void *)&bugs->no_accept_charset;
 	d->items[5].type = D_CHECKBOX;
-	d->items[5].gid = 1;
-	d->items[5].gnum = REFERER_NONE;
+	d->items[5].gid = 0;
 	d->items[5].dlen = sizeof(int);
-	d->items[5].data = (void *)&referer;
+	d->items[5].data = (void *)&bugs->retry_internal_errors;
 	d->items[6].type = D_CHECKBOX;
 	d->items[6].gid = 1;
-	d->items[6].gnum = REFERER_SAME_URL;
+	d->items[6].gnum = REFERER_NONE;
 	d->items[6].dlen = sizeof(int);
-	d->items[6].data = (void *)&referer;
+	d->items[6].data = (void *)&bugs->referer;
 	d->items[7].type = D_CHECKBOX;
 	d->items[7].gid = 1;
-	d->items[7].gnum = REFERER_REAL;
+	d->items[7].gnum = REFERER_SAME_URL;
 	d->items[7].dlen = sizeof(int);
-	d->items[7].data = (void *)&referer;
+	d->items[7].data = (void *)&bugs->referer;
 	d->items[8].type = D_CHECKBOX;
 	d->items[8].gid = 1;
 	d->items[8].gnum = REFERER_FAKE;
 	d->items[8].dlen = sizeof(int);
-	d->items[8].data = (void *)&referer;
-	d->items[9].type = D_FIELD;
-	d->items[9].dlen = MAX_STR_LEN;
-	d->items[9].data = fake_useragent;
-	d->items[10].type = D_FIELD;
-	d->items[10].dlen = MAX_STR_LEN;
-	d->items[10].data = fake_referer;
-	d->items[11].type = D_BUTTON;
-	d->items[11].gid = B_ENTER;
-	d->items[11].fn = ok_dialog;
-	d->items[11].text = TEXT(T_OK);
-	d->items[12].type = D_BUTTON;
-	d->items[12].gid = B_ESC;
-	d->items[12].fn = cancel_dialog;
-	d->items[12].text = TEXT(T_CANCEL);
-	d->items[13].type = D_END;
+	d->items[8].data = (void *)&bugs->referer;
+	d->items[9].type = D_CHECKBOX;
+	d->items[9].gid = 1;
+	d->items[9].gnum = REFERER_REAL_SAME_SERVER;
+	d->items[9].dlen = sizeof(int);
+	d->items[9].data = (void *)&bugs->referer;
+	d->items[10].type = D_CHECKBOX;
+	d->items[10].gid = 1;
+	d->items[10].gnum = REFERER_REAL;
+	d->items[10].dlen = sizeof(int);
+	d->items[10].data = (void *)&bugs->referer;
+
+	d->items[11].type = D_FIELD;
+	d->items[11].dlen = MAX_STR_LEN;
+	d->items[11].data = bugs->fake_useragent;
+	d->items[12].type = D_FIELD;
+	d->items[12].dlen = MAX_STR_LEN;
+	d->items[12].data = bugs->fake_referer;
+	d->items[13].type = D_BUTTON;
+	d->items[13].gid = B_ENTER;
+	d->items[13].fn = ok_dialog;
+	d->items[13].text = TEXT(T_OK);
+	d->items[14].type = D_BUTTON;
+	d->items[14].gid = B_ESC;
+	d->items[14].fn = cancel_dialog;
+	d->items[14].text = TEXT(T_CANCEL);
+	d->items[15].type = D_END;
 	do_dialog(dlg->win->term, d, getml(d, NULL));
 	return 0;
 }
@@ -868,20 +881,21 @@ void ftpopt_fn(struct dialog_data *dlg)
 
 int dlg_ftp_options(struct dialog_data *dlg, struct dialog_item_data *di)
 {
+	struct ftp_options *ftp_options = (struct ftp_options *)di->cdata;
 	struct dialog *d;
 	d = mem_calloc(sizeof(struct dialog) + 6 * sizeof(struct dialog_item));
 	d->title = TEXT(T_FTP_OPTIONS);
 	d->fn = ftpopt_fn;
 	d->items[0].type = D_FIELD;
 	d->items[0].dlen = MAX_STR_LEN;
-	d->items[0].data = di->cdata;
+	d->items[0].data = ftp_options->anon_pass;
 	d->items[1].type = D_CHECKBOX;
 	d->items[1].dlen = sizeof(int);
-	d->items[1].data = (void*)&passive_ftp;
+	d->items[1].data = (void*)&ftp_options->passive_ftp;
 	d->items[1].gid = 0;
 	d->items[2].type = D_CHECKBOX;
 	d->items[2].dlen = sizeof(int);
-	d->items[2].data = (void*)&fast_ftp;
+	d->items[2].data = (void*)&ftp_options->fast_ftp;
 	d->items[3].type = D_BUTTON;
 	d->items[3].gid = B_ENTER;
 	d->items[3].fn = ok_dialog;
@@ -904,9 +918,6 @@ unsigned char disp_blue_g[VO_GAMMA_LEN];
 unsigned char user_g[VO_GAMMA_LEN];
 unsigned char aspect_str[VO_GAMMA_LEN];
 int gamma_stamp; /* stamp counter for gamma changes */
-
-extern struct list_head terminals;
-extern void t_redraw(struct graphics_device *, struct rect *);
 
 void refresh_video(struct session *ses)
 {
@@ -1118,7 +1129,7 @@ void refresh_net(void *xxx)
 	max_tries = atoi(max_t_str);
 	receive_timeout = atoi(time_str);
 	unrestartable_receive_timeout = atoi(unrtime_str);
-	register_bottom_half((void (*)(void *))check_queue, NULL);
+	register_bottom_half(check_queue, NULL);
 }
 
 unsigned char *net_msg[] = {
@@ -1243,8 +1254,8 @@ void net_options(struct terminal *term, void *xxx, void *yyy)
 	d->items[10].gid = 0;
 	d->items[10].fn = dlg_ftp_options;
 	d->items[10].text = TEXT(T_FTP_OPTIONS);
-	d->items[10].data = default_anon_pass;
-	d->items[10].dlen = MAX_STR_LEN;
+	d->items[10].data = (unsigned char *)&ftp_options;
+	d->items[10].dlen = sizeof(struct ftp_options);
 	d->items[11].type = D_BUTTON;
 	d->items[11].gid = B_ENTER;
 	d->items[11].fn = ok_dialog;
@@ -1943,7 +1954,7 @@ void miscelaneous_options(struct terminal *term, void *xxx, struct session *ses)
 
 void menu_set_language(struct terminal *term, void *pcp, struct session *ses)
 {
-	set_language((long)pcp);
+	set_language((my_intptr_t)pcp);
 	cls_redraw_all_terminals();
 }
 
@@ -2186,13 +2197,22 @@ struct menu_item view_menu_anon[] = {
 	{ "", "", M_BAR, NULL, NULL, 0, 0 },
 	{ TEXT(T_TOGGLE_HTML_PLAIN), "\\", TEXT(T_HK_TOGGLE_HTML_PLAIN), MENU_FUNC menu_toggle, NULL, 0, 0 },
 	{ TEXT(T_DOCUMENT_INFO), "=", TEXT(T_HK_DOCUMENT_INFO), MENU_FUNC menu_doc_info, NULL, 0, 0 },
-	{ TEXT(T_FRAME_AT_FULL_SCREEN), "f", TEXT(T_HK_FRAME_AT_FULL_SCREEN), MENU_FUNC menu_for_frame, (void *)NULL, 0, 0 },
+	{ TEXT(T_FRAME_AT_FULL_SCREEN), "f", TEXT(T_HK_FRAME_AT_FULL_SCREEN), MENU_FUNC menu_for_frame, (void *)set_frame, 0, 0 },
 	{ "", "", M_BAR, NULL, NULL, 0, 0 },
 	{ TEXT(T_HTML_OPTIONS), "", TEXT(T_HK_HTML_OPTIONS), MENU_FUNC menu_html_options, (void *)0, 0, 0 },
 	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
 };
 
 struct menu_item help_menu[] = {
+	{ TEXT(T_ABOUT), "", TEXT(T_HK_ABOUT), MENU_FUNC menu_about, (void *)0, 0, 0 },
+	{ TEXT(T_KEYS), "", TEXT(T_HK_KEYS), MENU_FUNC menu_keys, (void *)0, 0, 0 },
+	{ TEXT(T_MANUAL), "", TEXT(T_HK_MANUAL), MENU_FUNC menu_manual, (void *)0, 0, 0 },
+	{ TEXT(T_HOMEPAGE), "", TEXT(T_HK_HOMEPAGE), MENU_FUNC menu_homepage, (void *)0, 0, 0 },
+	{ TEXT(T_COPYING), "", TEXT(T_HK_COPYING), MENU_FUNC menu_copying, (void *)0, 0, 0 },
+	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
+};
+
+struct menu_item help_menu_g[] = {
 	{ TEXT(T_ABOUT), "", TEXT(T_HK_ABOUT), MENU_FUNC menu_about, (void *)0, 0, 0 },
 	{ TEXT(T_KEYS), "", TEXT(T_HK_KEYS), MENU_FUNC menu_keys, (void *)0, 0, 0 },
 	{ TEXT(T_MANUAL), "", TEXT(T_HK_MANUAL), MENU_FUNC menu_manual, (void *)0, 0, 0 },
@@ -2292,25 +2312,24 @@ struct menu_item main_menu[] = {
 	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
 };
 
-/*
 #ifdef G
 struct menu_item main_menu_g[] = {
 	{ TEXT(T_FILE), "", TEXT(T_HK_FILE), MENU_FUNC do_file_menu, NULL, 1, 1 },
 	{ TEXT(T_VIEW), "", TEXT(T_HK_VIEW), MENU_FUNC do_view_menu, NULL, 1, 1 },
+	{ TEXT(T_LINK), "", TEXT(T_HK_LINK), MENU_FUNC link_menu, NULL, 1, 1 },
 	{ TEXT(T_DOWNLOADS), "", TEXT(T_HK_DOWNLOADS), MENU_FUNC downloads_menu, NULL, 1, 1 },
 	{ TEXT(T_SETUP), "", TEXT(T_HK_SETUP), MENU_FUNC do_setup_menu, NULL, 1, 1 },
-	{ TEXT(T_HELP), "", TEXT(T_HK_HELP), MENU_FUNC do_menu, help_menu, 1, 1 },
+	{ TEXT(T_HELP), "", TEXT(T_HK_HELP), MENU_FUNC do_menu, help_menu_g, 1, 1 },
 	{ NULL, NULL, 0, NULL, NULL, 0, 0 }
 };
 #endif
-*/
 
 /* lame technology rulez ! */
 
 void activate_bfu_technology(struct session *ses, int item)
 {
 	struct terminal *term = ses->term;
-	do_mainmenu(term, /*gf_val(*/main_menu/*, main_menu_g)*/, ses, item);
+	do_mainmenu(term, gf_val(main_menu, main_menu_g), ses, item);
 }
 
 struct history goto_url_history = { 0, { &goto_url_history.items, &goto_url_history.items } };

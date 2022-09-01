@@ -41,42 +41,9 @@
 #define R_ALL		3
 #define R_GROUPS	4
 
-/* prototype */
 void get_align(char *, int *);
 void get_valign(char *, int *);
 void get_c_width(char *, int *, int);
-void free_table(struct table *);
-void expand_cells(struct table *, int, int);
-struct table_cell *new_cell(struct table *, int, int);
-void new_columns(struct table *, int, int, int, int, int);
-void set_td_width(struct table *, int, int, int);
-unsigned char *skip_element(unsigned char *, unsigned char *, unsigned char *, int);
-void get_cell_widths(struct table *);
-void dst_width(int *, int, int, int *);
-int get_vline_width(struct table *, int);
-int get_hline_width(struct table *, int);
-int g_get_vline_pad(struct table *, int, int *, int *);
-int g_get_hline_pad(struct table *, int, int *, int *);
-int get_column_widths(struct table *);
-void get_table_width(struct table *);
-void distribute_widths(struct table *, int);
-void check_table_widths(struct table *);
-void get_table_heights(struct table *);
-void display_complicated_table(struct table *, int, int, int *);
-void get_table_frame(struct table *, signed char *, signed char *);
-void display_table_frames(struct table *, int, int);
-void add_to_rect_sets(struct rect_set ***, int *, struct rect *);
-void add_to_cell_sets(struct table_cell ****, int **, int *, struct rect *, struct table_cell *);
-void table_mouse_event(struct f_data_c *, struct g_object_table *, int, int, int);
-void draw_rect_set(struct graphics_device *, struct background *, struct rect_set *, int, int);
-void draw_rect_sets(struct graphics_device *, struct background *, struct rect_set **, int, int, int);
-void table_draw(struct f_data_c *, struct g_object_table *, int, int);
-void table_destruct(struct g_object_table *);
-void table_get_list(struct g_object_table *, void (*)(struct g_object *, struct g_object *));
-struct table *new_table(void);
-
-void get_cell_width(char *, char *, int, int, int, int *, int *, int, int *, unsigned char *);
-
 
 void get_align(char *attr, int *a)
 {
@@ -196,6 +163,41 @@ struct table {
 	int nr_cells;
 #endif
 };
+
+/* prototype */
+void free_table(struct table *);
+void expand_cells(struct table *, int, int);
+struct table_cell *new_cell(struct table *, int, int);
+void new_columns(struct table *, int, int, int, int, int);
+void set_td_width(struct table *, int, int, int);
+void get_cell_widths(struct table *);
+void dst_width(int *, int, int, int *);
+int get_vline_width(struct table *, int);
+int get_hline_width(struct table *, int);
+int g_get_vline_pad(struct table *, int, int *, int *);
+int g_get_hline_pad(struct table *, int, int *, int *);
+int get_column_widths(struct table *);
+void get_table_width(struct table *);
+void distribute_widths(struct table *, int);
+void check_table_widths(struct table *);
+void get_table_heights(struct table *);
+void display_complicated_table(struct table *, int, int, int *);
+void get_table_frame(struct table *, signed char *, signed char *);
+void display_table_frames(struct table *, int, int);
+#ifdef G
+void add_to_rect_sets(struct rect_set ***, int *, struct rect *);
+void add_to_cell_sets(struct table_cell ****, int **, int *, struct rect *, struct table_cell *);
+void table_mouse_event(struct f_data_c *, struct g_object_table *, int, int, int);
+void draw_rect_set(struct graphics_device *, struct background *, struct rect_set *, int, int);
+void draw_rect_sets(struct graphics_device *, struct background *, struct rect_set **, int, int, int);
+void table_draw(struct f_data_c *, struct g_object_table *, int, int);
+void table_destruct(struct g_object_table *);
+void table_get_list(struct g_object_table *, void (*)(struct g_object *, struct g_object *));
+#endif
+struct table *new_table(void);
+
+void get_cell_width(char *, char *, int, int, int, int *, int *, int, int *, unsigned char *);
+
 
 #ifdef DEBUG
 #define CELL(t, x, y) (((x) < 0 || (x) >= (t)->rx || (y) < 0 || (y) >= (t)->ry) ? (internal("accessing cell out of table (%d,%d) - limit (%d,%d)", (x), (y), (t)->rx, (t)->ry), (t)->cells) : &(t)->cells[(y) * (t)->rx + (x)])
@@ -584,6 +586,10 @@ struct table *parse_table(unsigned char *html, unsigned char *eof, unsigned char
 	if (!csp) csp = -1;
 	if ((rsp = get_num(t_attr, "rowspan")) == -1) rsp = 1;
 	if (!rsp) rsp = -1;
+	if (csp >= 0 && rsp >= 0 && csp * rsp > 100000) {
+		if (csp > 10) csp = -1;
+		if (rsp > 10) rsp = -1;
+	}
 	cell->colspan = csp;
 	cell->rowspan = rsp;
 	if (csp == 1) {
@@ -1656,13 +1662,25 @@ void table_get_list(struct g_object_table *o, void (*fn)(struct g_object *parent
 	}
 }
 
+void table_bg(struct text_attrib *ta, char bgstr[8])
+{
+	if (ta->bg.r + ta->bg.g * 3 + ta->bg.b * 5 > 9 * 128) strcpy(bgstr, "#000000");
+	else if (ta->fg.r > G_HTML_TABLE_FRAME_COLOR && ta->fg.g > G_HTML_TABLE_FRAME_COLOR && ta->fg.b > G_HTML_TABLE_FRAME_COLOR) {
+		unsigned char max = ta->fg.r;
+		if (ta->fg.g > max) max = ta->fg.g;
+		if (ta->fg.b > max) max = ta->fg.b;
+		max &= 0xff;
+		sprintf(bgstr, "#%02x%02x%02x", max, max, max);
+	} else sprintf(bgstr, "#%02x%02x%02x", G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR);
+}
+
 void process_g_table(struct g_part *gp, struct table *t)
 {
 	int i, j;
 	int x, y;
 	struct g_object_table *o;
 	signed char *fv, *fh;
-	unsigned char bgstr[64];
+	unsigned char bgstr[8];
 	struct text_attrib *ta;
 	struct rgb dummy;
 	y = 0;
@@ -1697,15 +1715,7 @@ void process_g_table(struct g_part *gp, struct table *t)
 			return;
 		}
 	} else {
-		if (ta->bg.r + ta->bg.g * 3 + ta->bg.b * 5 > 9 * 128) strcpy(bgstr, "#000000");
-		else if (ta->fg.r > G_HTML_TABLE_FRAME_COLOR && ta->fg.g > G_HTML_TABLE_FRAME_COLOR && ta->fg.b > G_HTML_TABLE_FRAME_COLOR) {
-			unsigned char max = ta->fg.r;
-			if (ta->fg.g > max) max = ta->fg.g;
-			if (ta->fg.b > max) max = ta->fg.b;
-			max &= 0xff;
-			sprintf(bgstr, "#%02x%02x%02x", max, max, max);
-		} else sprintf(bgstr, "#%02x%02x%02x", G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR, G_HTML_TABLE_FRAME_COLOR);
-
+		table_bg(ta, bgstr);
 		if (!(t->frame_bg = get_background(NULL, bgstr))) {
 			free_table(t);
 			return;

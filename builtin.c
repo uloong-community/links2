@@ -5,27 +5,10 @@
 
 #include "cfg.h"
 
-#ifdef HAVE_MATH_H
-#include <math.h>
-#endif
-#ifndef __USE_XOPEN
-#define U_X
-#define __USE_XOPEN
-#endif
-#ifndef _XOPEN_SOURCE
-#define X_S
-#define _XOPEN_SOURCE	5	/* The 5 is a kludge to get a strptime() prototype in NetBSD */
-#endif
-#include <time.h>
-#ifdef X_S
-#undef _XOPEN_SOURCE
-#endif
-#ifdef U_X
-#undef __USE_XOPEN
-#endif
-#include <ctype.h>
-
 #ifdef JS
+
+#include <ctype.h>
+#include "links.h"
 
 #define PREFIX 0x40
 #define DELKAJMENATIMERU 20
@@ -38,18 +21,22 @@
 #include "ipret.h"
 #include "ns.h"
 #include "typy.h"
-
-extern int js_all_conversions;
+#include "tree.h"
 
 #undef MD5_CTX
 /*#undef MD5_CTX*/
+
+#if !defined(HAVE_MD5INIT) || !defined(HAVE_MD5DATA) || !defined(HAVE_MD5_H)
 #include "md5.h"
+#else
+#include <md5.h>
+#endif
 
 lns fotr_je_lotr;
 long js_lengthid/*=0*/;
 long CStoString,CSvalueOf,CSMIN_VALUE,CSMAX_VALUE,CSNaN,CSlength,
-	CSindexOf,CSlastIndexOf,CSsubstring,CScharAt,CStoLowerCase,CSsubstr,
-	CStoUpperCase,CSsplit,CSparse,CSUTC;
+	CSindexOf,CSlastIndexOf,CSsubstring,CScharAt,CScharCodeAt,CSfromCharCode,CStoLowerCase,CSsubstr,
+	CStoUpperCase,CSsplit,CSparse,CSUTC,CSreplace;
 
 #define INTFUNC(a)	pna=buildin(a,context->namespace,context->lnamespace,context);\
 			pna->type=FUNKINT; \
@@ -177,7 +164,7 @@ static void schedule_me(void*data)
 	void*fdatac=context->ptr;
 	*(int*)faxoff->string2=-1;
 	js_mem_free(data);
-	jsint_execute_code(fdatac,kod,strlen(kod),-1,-1,-1);
+	jsint_execute_code(fdatac,kod,strlen(kod),-1,-1,-1, NULL);
 	if(!na_bordel)internal("Ztraceny text pri interpretovani!\n");
 	if(na_bordel->binec==kod)
 	{	pom=na_bordel->next;
@@ -439,6 +426,9 @@ void buildin_document(js_context*context,long id)
 	BIVAR("referer",Creferer,id,0);
 	BIVAR("title",Ctitle,id,0);
 	COLORVAR("vlinkColor",0xff0000);
+	BIVAR("onkeydown",Conkeydown,pna->mid,pna->handler);
+	BIVAR("onkeypress",Conkeypress,pna->mid,pna->handler);
+	BIVAR("onkeyup",Conkeyup,pna->mid,pna->handler);
 	/* NetChcip este umi:
 	 * applets, domain, embeds, height, images, width, URL */
 	context->lnamespace=context->lnamespace->next;
@@ -469,11 +459,14 @@ void add_builtin(js_context*context)
 	js_lengthid=CSlength; /* Fixme! Black magic! */
 	CSindexOf=buildin("indexOf",context->namespace,context->lnamespace,context)->identifier;
 	CSlastIndexOf=buildin("lastIndexOf",context->namespace,context->lnamespace,context)->identifier;
+	CScharCodeAt=buildin("charCodeAt",context->namespace,context->lnamespace,context)->identifier;
+	CSfromCharCode=buildin("fromCharCode",context->namespace,context->lnamespace,context)->identifier;
 	CSsubstring=buildin("substring",context->namespace,context->lnamespace,context)->identifier;
 	CSsubstr=buildin("substr",context->namespace,context->lnamespace,context)->identifier;
 	CScharAt=buildin("charAt",context->namespace,context->lnamespace,context)->identifier;
 	CStoLowerCase=buildin("toLowerCase",context->namespace,context->lnamespace,context)->identifier;
 	CStoUpperCase=buildin("toUpperCase",context->namespace,context->lnamespace,context)->identifier;
+	CSreplace=buildin("replace",context->namespace,context->lnamespace,context)->identifier;
 	CSsplit=buildin("split",context->namespace,context->lnamespace,context)->identifier;
 	CSparse=buildin("parse",context->namespace,context->lnamespace,context)->identifier;
 	CSUTC=buildin("UTC",context->namespace,context->lnamespace,context)->identifier;
@@ -1930,7 +1923,81 @@ void js_intern_fupcall(js_context*context,long klic,lns*variable)
 				rettype=STRING;
 				retval=(long)pomstr;
 			} else
-
+	
+			if(variable->identifier==CScharCodeAt)
+			{	
+				pomstr1=tostring(pomarg,context);
+				pomstr=js_mem_alloc(2);
+				pomarg=getarg(&argy);
+				pomstr[0]='\0';
+				pomstr[1]='\0';
+				if(!pomarg)
+					js_error("Argument required by method charAt ",context);
+				else {	pomint=to32int(pomarg,context);
+					if(((size_t)pomint>=strlen(pomstr1))||(pomint<0))
+					{	if(!js_all_conversions)
+							js_error("Argument out of range ",context);
+						pomint=0;
+					}
+					pomstr[0]=pomstr1[pomint];
+				}
+				js_mem_free(pomstr1);
+				rettype=INTEGER;
+				retval=(long)pomstr[0];
+				js_mem_free(pomstr);
+			} else
+			
+			if(variable->identifier==CSfromCharCode)
+			{	
+				int counter = 0;
+				pomstr1=tostring(pomarg,context);
+				pomstr=js_mem_alloc(200);
+				pomarg=getarg(&argy);
+				if(!pomarg)
+					js_error("Argument required by method fromCharCode ",context);
+				while(pomarg) 
+				{	
+					pomint=to32int(pomarg,context);
+					if((pomint >255) ||(pomint<0))
+					{	if(!js_all_conversions)
+							js_error("Argument out of range ",context);
+						pomint=0;
+					}
+					if(counter < 199)
+						pomstr[counter++]=(unsigned char)pomint;
+					pomarg=getarg(&argy);
+				}
+				pomstr[counter]='\0';
+				js_mem_free(pomstr1);
+				rettype=STRING;
+				retval=(long)pomstr;
+			} else
+	
+			if(variable->identifier==CSreplace)
+			{	
+				pomstr1=tostring(pomarg,context);
+				pomarg=getarg(&argy);
+				pomarg1=getarg(&argy);
+				if(!pomarg || !pomarg1)
+				{
+					js_error("Two arguments required by method replace ",context);
+					retval = 0;
+				}
+				else {	pomstr = tostring(pomarg,context);
+					pomstr2 = tostring(pomarg1,context);
+					retval = (long)regexp_replace(pomstr, pomstr2, pomstr1);
+					js_mem_free(pomstr);
+					js_mem_free(pomstr2);
+				}
+				js_mem_free(pomstr1);
+				if(!retval)
+				{
+					retval=(long)js_mem_alloc(1);
+					*((unsigned char *)retval) = '\0';
+				}
+				rettype=STRING;
+			} else
+	
 				
 			if(variable->identifier==CStoLowerCase)
 			{	pomstr=tostring(pomarg,context);
@@ -2777,6 +2844,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("defaultValue",CdefaultValue,pna->mid,pna->handler);
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",Cvalue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("focus",Cfocus,pna->mid);
 			pomvar->handler=pna->handler;
 			BUILDSFCE("blur",Cblur,pna->mid);
@@ -2805,6 +2875,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("defaultValue",CdefaultValue,pna->mid,pna->handler);
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",Cvalue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("focus",Cfocus,pna->mid);
 			pomvar->handler=pna->handler;
 			BUILDSFCE("blur",Cblur,pna->mid);
@@ -2833,6 +2906,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("defaultValue",CdefaultValue,pna->mid,pna->handler);
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",Cvalue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("focus",Cfocus,pna->mid);
 			pomvar->handler=pna->handler;
 			BUILDSFCE("blur",Cblur,pna->mid);
@@ -2861,6 +2937,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			pomvar->value=0;
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",CdefaultValue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 /*			BUILDSFCE("focus",Cfocus,pna->mid);
 			pomvar->handler=pna->handler; */
 			BUILDSFCE("click",Cclick,pna->mid);
@@ -2887,6 +2966,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			pomvar->value=0;
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",CdefaultValue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("click",Cclick,pna->mid);
 			pomvar->handler=pna->handler;
 /*			BUILDSFCE("focus",Cfocus,pna->mid);
@@ -2937,6 +3019,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("defaultChecked",CdefaultChecked,pna->mid,pna->handler);
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",CdefaultValue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("click",Cclick,pna->mid);
 			pomvar->handler=pna->handler;
 			BUILDFCE("toString",CtoString);
@@ -2966,6 +3051,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("length",Cradiolength,pna->mid,pna->handler);
 			BIVAR1("name",Cfename,pna->mid,pna->handler);
 			BIVAR1("value",CdefaultValue,pna->mid,pna->handler);
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDSFCE("click",Cclick,pna->mid);
 			pomvar->handler=pna->handler;
 			BUILDFCE("toString",CtoString);
@@ -2997,6 +3085,9 @@ void get_var_value(lns*pna,long* typ, long*value,js_context*context)
 			BIVAR1("selectedIndex",CselectselectedIndex,pna->mid,pna->handler);
 /*			BIVAR1("text",Cselecttext,pna->mid,pna->handler);
 			BIVAR1("value",Cselectvalue,pna->mid,pna->handler);*/
+			BIVAR1("onkeydown",Conkeydown,pna->mid,pna->handler);
+			BIVAR1("onkeypress",Conkeypress,pna->mid,pna->handler);
+			BIVAR1("onkeyup",Conkeyup,pna->mid,pna->handler);
 			BUILDFCE("toString",CtoString);
 			pomvar->handler=C_OBJ_select;
 
@@ -3835,7 +3926,7 @@ int iatobool(long typ, long value, js_context*context)
 void set_var_value(lns*pna,long typ, long value,js_context*context)
 {	abuf*pombuf;
 /*	float*pomfloat;*/
-	char*pomstr;
+	unsigned char*pomstr;
 	int pomint;
 	switch(pna->value)
 	{	case Cmatika:
@@ -3877,6 +3968,19 @@ void set_var_value(lns*pna,long typ, long value,js_context*context)
 			js_upcall_set_form_element_default_value(context->ptr,pna->handler,pna->mid,iatostring(typ,value,context));
 			idebug("Nastavena promenna CdefaultValue\n");
 		break;
+		case Conkeydown:
+		case Conkeypress:
+		case Conkeyup:
+			if (typ == FUNKCE && ((vrchol *)value)->opcode == TFUNCTIONDECL && ((vrchol *)value)->arg[0] && ((vrchol *)((vrchol *)value)->arg[0])->opcode == TIDENTIFIER) {
+				long key = (long)((vrchol *)((vrchol *)value)->arg[0])->arg[0];
+				pomstr = stracpy(key_2_name(key, context));
+				if (!pomstr) pomstr = stracpy("unknown");
+				add_to_strn(&pomstr, "(event)");
+			} else {
+				pomstr=iatostring(typ,value,context);
+			}
+			js_upcall_set_form_element_event_handler(context->ptr, pna->handler, pna->mid, pna->value, pomstr);
+			break;
 		case Chref:
 		case Clocation:
 			pomstr=iatostring(typ,value,context);
@@ -3939,6 +4043,10 @@ void set_var_value(lns*pna,long typ, long value,js_context*context)
 		case Cimagealt:
 			js_upcall_set_image_alt(context->ptr,pna->handler,pna->mid,iatostring(typ,value,context));
 			idebug("Nastavena altituda image\n");
+		break;
+		case Caction:
+			js_upcall_set_form_action(context->ptr,pna->handler,pna->mid,iatostring(typ,value,context));
+			idebug("Nastavena akce formulare - to je akce!!!\n");
 		break;
 		default: if(!js_all_conversions)
 				 js_error("set_var_value doesn't work yet\n",context);
@@ -4043,6 +4151,9 @@ void kill_var(lns*pna)
 		case Cself:
 		case Cparent:
 		case Call:
+		case Conkeydown:
+		case Conkeypress:
+		case Conkeyup:
 		break;
 		default:
 			printf("%d - \n",(int)pna->value);
