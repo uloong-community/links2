@@ -1,0 +1,6 @@
+  * New upstream release.
+    + Remove patch verify-ssl-certs-510417.diff. Solved upstream in a
+      better way.
+    + Refresh the remaining patches were necessary. Thanks for Mikulas
+      Patocka for adapting links-client-certs.diff to match 2.11's SSL
+      certificate verification code.
