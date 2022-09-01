@@ -1,0 +1,24 @@
+  * New upstream release
+    + Refresh patches where necessary
+    + Add -lpthread to LDFLAGS on Linux explicitly as configure missed it.
+  * Add "xterm | x-terminal-emulator" as Recommends to the links2 package
+    since "links2 -g" or "xlinks2" use x-terminal-emulator to spawn
+    external applications needing a terminal.
+  * Instead of using x-terminal-emulator unconditionally, use a wrapper
+    script which first checks a blacklist of terminal emulators known to
+    not behave properly on "-e" and use a fallback instead of them. Thanks
+    Mikulas Patocka!
+  * Declare compliance with Debian Policy 3.9.6. (No other changes needed.)
+  * Switch Vcs-Browser to https and cgit-based URL.
+  * Desktop file: Add keyword "lightweight".
+  * Convert debian/copyright to machine-readable DEP5 format.
+  * Add patch to use local instead of online copy of calibration.html
+  * Install calibration files into /usr/share/links2/ instead of
+    /usr/share/doc/links2/links_cal/.
+    + Fixes lintian warning
+      possible-documentation-but-no-doc-base-registration
+    + Ensures that no file under /usr/share/doc/ is required even for
+      optional features like color calibration.
+  * Reverse relevant effect links2 patch on the links package's man page
+    upon installation. (Closes: #602228) Also remove references to "-g"
+    and friends from links.1.
