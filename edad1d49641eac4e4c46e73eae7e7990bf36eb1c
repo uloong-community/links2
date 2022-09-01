@@ -1,0 +1,5 @@
+  * Import new upstream release 2.18.
+    + Refresh patches where necessary.
+  * Declare compliance with Debian Policy 4.3.0. (No changes needed.)
+  * Bump debhelper compatibility level to 12.
+    + Replace debian/compat with a versioned b-d on debhelper-compat.
