@@ -1,0 +1,8 @@
+  * SECURITY UPDATE:
+   + session.c: 
+    - Make sure links cannot bypass the proxy, if it is 
+      configurered only to use it in order to avoid leaking 
+      of sensitive information to external programs.
+  * References
+   + http://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2008-3329
+   + http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=492744
