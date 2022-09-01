@@ -1,0 +1,2 @@
+  * Resynchronise with Debian.  Remaining changes:
+    - Build-depend on libtiff-dev rather than libtiff4-dev.
