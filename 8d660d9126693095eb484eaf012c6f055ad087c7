@@ -1,0 +1,7 @@
+  * Merge from debian unstable, remaining changes:
+   + debian/links2.desktop:
+    - Modify to make it validate with desktop-file-validate
+  * debian/control:
+   + updated standards version.
+   + updated maintainer filed.
+  * New upstream version.
