@@ -1,0 +1,9 @@
+  * New upstream release
+    - Refresh patches where necessary.
+    - Add b-d on lib{event,rsvg2}-dev for new SVG and libevent support.
+    - Disable new SVG and libevent support in links package.
+  * Simplify debian/watch
+  * Make debian/rules more readable by adding backslashed line-breaks to
+    long shell commands.
+  * Add patch to remove unnecessary usage of __DATE__ and __TIME__ to make
+    bulld reproducible.
