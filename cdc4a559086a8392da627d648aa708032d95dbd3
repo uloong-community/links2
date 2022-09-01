@@ -1,0 +1,12 @@
+  * New upstream version.
+  * Bump standards version.
+  * Update debian/copyright. (Closes: #361772)
+  * Update build-depends for libdirectfb.
+  * Decrease update-alternatives points.
+  * New upstream version. 
+    - Add libssl-dev to build depends. (Closes: #258301)
+  * Fixed URLs. (Closes: #359660)
+  * Rebuild (xlib transition), add libsdl1.2-dev to build
+    depends. (Closes: #351286)
+  * Removed type-handling from build-depends.
+  * Update build-depends. (closes: #346591)
