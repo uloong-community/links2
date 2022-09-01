@@ -445,6 +445,15 @@ int is_connection_restartable(struct connection *c)
 	return !(c->unrestartable >= 2 || (c->tries + 1 >= (max_tries ? max_tries : 1000)));
 }
 
+int is_last_try(struct connection *c)
+{
+	int is_restartable;
+	c->tries++;
+	is_restartable = is_connection_restartable(c) && c->tries < 10;
+	c->tries--;
+	return !is_restartable;
+}
+
 void retry_connection(struct connection *c)
 {
 	interrupt_connection(c);
@@ -532,16 +541,16 @@ void check_queue(void *dummy)
 	check_queue_bugs();
 #endif
 	check_keepalive_connections();
-	while (c != (struct connection *)&queue) {
+	while (c != (struct connection *)(void *)&queue) {
 		struct connection *d;
 		int cp = getpri(c);
-		for (d = c; d != (struct connection *)&queue && getpri(d) == cp;) {
+		for (d = c; d != (struct connection *)(void *)&queue && getpri(d) == cp;) {
 			struct connection *dd = d; d = d->next;
 			if (!dd->state) if (is_host_on_keepalive_list(dd)) {
 				if (try_connection(dd)) goto again;
 			}
 		}
-		for (d = c; d != (struct connection *)&queue && getpri(d) == cp;) {
+		for (d = c; d != (struct connection *)(void *)&queue && getpri(d) == cp;) {
 			struct connection *dd = d; d = d->next;
 			if (!dd->state) {
 				if (try_connection(dd)) goto again;
@@ -604,7 +613,7 @@ int load_url(unsigned char *url, unsigned char * prev_url, struct status *stat, 
 #endif
 	if (stat) stat->state = S_OUT_OF_MEM, stat->prev_error = 0;
 	if (no_cache <= NC_CACHE && !find_in_cache(url, &e) && !e->incomplete) {
-		if (!http_bugs.aggressive_cache && no_cache > NC_ALWAYS_CACHE) {
+		if (!aggressive_cache && no_cache > NC_ALWAYS_CACHE) {
 			if (e->expire_time && e->expire_time < time(NULL)) {
 				if (no_cache < NC_IF_MOD) no_cache = NC_IF_MOD;
 				goto skip_cache;

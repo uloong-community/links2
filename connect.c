@@ -124,7 +124,7 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
 	socklen_t len = sizeof(sa);
 	memset(&sa, 0, sizeof sa);
 	memset(&sb, 0, sizeof sb);
-	if (getsockname(cc, (struct sockaddr *)&sa, &len)) {
+	if (getsockname(cc, (struct sockaddr *)(void *)&sa, &len)) {
 		e:
 		setcstate(c, -errno);
 		retry_connection(c);
@@ -135,9 +135,9 @@ int get_pasv_socket(struct connection *c, int cc, int *sock, unsigned char *port
 	fcntl(s, F_SETFL, O_NONBLOCK);
 	memcpy(&sb, &sa, sizeof(struct sockaddr_in));
 	sb.sin_port = 0;
-	if (bind(s, (struct sockaddr *)&sb, sizeof sb)) goto e;
+	if (bind(s, (struct sockaddr *)(void *)&sb, sizeof sb)) goto e;
 	len = sizeof(sa);
-	if (getsockname(s, (struct sockaddr *)&sa, &len)) goto e;
+	if (getsockname(s, (struct sockaddr *)(void *)&sa, &len)) goto e;
 	if (listen(s, 1)) goto e;
 	memcpy(port, &sa.sin_addr.s_addr, 4);
 	memcpy(port + 4, &sa.sin_port, 2);
@@ -151,7 +151,9 @@ void ssl_want_read(struct connection *c)
 
 	set_timeout(c);
 
+#ifndef HAVE_NSS
 	if (c->no_tsl) c->ssl->options |= SSL_OP_NO_TLSv1;
+#endif
 	switch (SSL_get_error(c->ssl, SSL_connect(c->ssl))) {
 		case SSL_ERROR_NONE:
 			c->newconn = NULL;
@@ -196,6 +198,7 @@ void handle_socks(struct connection *c)
 		return;
 	}
 	add_to_str(&command, &len, host);
+	add_to_str(&command, &len, proxies.dns_append);
 	add_chr_to_str(&command, &len, 0);
 	mem_free(host);
 	wr = write(*b->sock, command + b->socks_byte_count, len - b->socks_byte_count);
@@ -279,7 +282,7 @@ void dns_found(struct connection *c, int state)
 	b->sa.sin_family = AF_INET;
 	b->sa.sin_addr.s_addr = b->addr;
 	b->sa.sin_port = htons(b->port);
-	if (connect(s, (struct sockaddr *)&b->sa, sizeof b->sa)) {
+	if (connect(s, (struct sockaddr *)(void *)&b->sa, sizeof b->sa)) {
 		if (errno != EALREADY && errno != EINPROGRESS) {
 			setcstate(c, -errno);
 			retry_connection(c);
@@ -317,8 +320,13 @@ void connected(struct connection *c)
 #ifdef HAVE_SSL
 	if (c->ssl) {
 		c->ssl = getSSL();
+		if (!c->ssl) {
+			goto ssl_error;
+		}
 		SSL_set_fd(c->ssl, *b->sock);
+#ifndef HAVE_NSS
 		if (c->no_tsl) c->ssl->options |= SSL_OP_NO_TLSv1;
+#endif
 		switch (SSL_get_error(c->ssl, SSL_connect(c->ssl))) {
 			case SSL_ERROR_WANT_READ:
 				setcstate(c, S_SSL_NEG);
@@ -331,6 +339,7 @@ void connected(struct connection *c)
 			case SSL_ERROR_NONE:
 				break;
 			default:
+			ssl_error:
 				c->no_tsl++;
 				setcstate(c, S_SSL_ERROR);
 				retry_connection(c);
@@ -462,11 +471,7 @@ void read_select(struct connection *c)
    Turn off compression support once before the final retry.
 */
 				unsigned char *prot, *h;
-				int is_restartable;
-				c->tries++;
-				is_restartable = is_connection_restartable(c) && c->tries < 10;
-				c->tries--;
-				if (!is_restartable && (prot = get_protocol_name(c->url))) {
+				if (is_last_try(c) && (prot = get_protocol_name(c->url))) {
 					if (!strcasecmp(prot, "http")) {
 						if ((h = get_host_name(c->url))) {
 							add_blacklist_entry(h, BL_NO_COMPRESSION);
