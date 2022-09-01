@@ -1,0 +1,2 @@
+  * Enable hardening build flags so that they're really in
+    effect. (Closes: #654807) Thanks Simon Ruderich!
