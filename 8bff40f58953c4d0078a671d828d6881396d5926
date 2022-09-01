@@ -1,0 +1,20 @@
+  * New upstream version.
+  * New upstream version.
+  * Use update-alternatives system. (closes: #334905)
+  * Added an xlinks2 wrapper. (closes: #261748)
+  * Fix build-depends. (Closes: #327494)
+  * New upstream version.
+  * Rebuild for the latest libdirectfb depends. (Closes: #326418)
+  * Bump standards version.
+  * Update build depends.
+  * Removed patch of #308470, since it's available for hurd-i386 now.
+  * Applied patch to fix FTBFS on hurd-i386. (Closes: #308470)
+  * New upstream version. (Closes: #267686)
+  * Fixed debian/copyright.
+  * Added support for libsvga1-dev (on i386 and amd64).
+  * Added libdirectfb-dev.
+  * Removed --without-svgalib from debian/rules.
+  * Updated debian/docs, added README.Debian about svgalib.
+  * Applied patch to fix FTBFS on kfreebsd-gnu. (Closes: #276592)
+  * Added www-browser provides.
+  * Added menu icon.
