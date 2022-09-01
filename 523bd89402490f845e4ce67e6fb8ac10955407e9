@@ -1,0 +1,1 @@
+  * Add patch against integer overflow in graphics mode (CVE-2013-6050)
