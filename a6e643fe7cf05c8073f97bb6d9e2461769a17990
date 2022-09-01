@@ -1,0 +1,5 @@
+  * New upstream pre-release.
+    + Now supports SSL client certificates, even with encrypted key!
+    + Drop patch reproducible-build.diff, applied upstream.
+    + Drop patch links-client-certs.diff, feature implemented upstream.
+    + Refresh patch links2-instead-of-links.diff.
