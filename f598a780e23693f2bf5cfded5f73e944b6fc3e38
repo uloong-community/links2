@@ -1,0 +1,4 @@
+  * Apply patch to fix finding of X header files. (Closes: #398642)
+  * New upstream version. Reenable smb:// support,
+    it got properly fixed by upstream.
+  * Disable smb:// support, fixes CVE-2006-5925.
