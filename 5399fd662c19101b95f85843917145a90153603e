@@ -1,0 +1,1 @@
+  * Build-depend on libtiff-dev rather than libtiff4-dev.
