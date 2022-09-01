@@ -1,0 +1,6 @@
+  * New upstream version.
+  * Build links without X11, graphics capabilities. (Closes: #451744, #451087)
+    Links is now built from this source as well, it is the same upstream author.
+  * debian/control: Bump standards version.
+  * debian/copyright: Reformatted.
+  * debian/rules: Add missing dh_desktop call.
