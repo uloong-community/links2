@@ -1,0 +1,8 @@
+  [ Nathan Handler ]
+  * Modify debian/links2.desktop to make it validate with
+    desktop-file-validate (LP: #244398)
+  * Modify Maintainer value to match the DebianMaintainerField
+    specification.
+  [ Emanuele Gentili ]
+  * debian/control:
+   + updated standards version.
