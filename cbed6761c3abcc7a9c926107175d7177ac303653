@@ -1,0 +1,3 @@
+  * Add another missing build depends to fix the X backend.
+    Thanks to Julien Cristau for the help.
+  * Add missing build depends to fix the X backend.
