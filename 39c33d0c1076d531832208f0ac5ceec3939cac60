@@ -1,0 +1,5 @@
+  * New upstream version.
+  * Fix config file name in manual page. (Closes: #471814)
+  * Fix some typos in manual page. (Closes: #461809)
+  * Remove bashism from debian/rules. (Closes: #478610)
+  * debian/control: Updated section.
