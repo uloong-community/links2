@@ -1,0 +1,11 @@
+  * Rebuild for libdirectfb-0.9-22.
+  * Applied patch to fix FTBFS on hurd-i386. (Closes: #308470)
+  * New upstream version. (Closes: #267686)
+  * Fixed debian/copyright.
+  * Added support for libsvga1-dev (on i386 and amd64).
+  * Added libdirectfb-dev.
+  * Removed --without-svgalib from debian/rules.
+  * Updated debian/docs, added README.Debian about svgalib.
+  * Applied patch to fix FTBFS on kfreebsd-gnu. (Closes: #276592)
+  * Added www-browser provides.
+  * Added menu icon.
