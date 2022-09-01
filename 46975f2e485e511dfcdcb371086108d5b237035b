@@ -1,0 +1,7 @@
+  * New upstream release.
+    + Refreshed the following patches:
+      - links2-instead-of-links.diff
+      - x-terminal-emulator-instead-of-xterm.diff
+      - improve-message-of-dash-g-602227.diff
+    + Imported new ipv6.diff from patch upstream.
+  * Replace "dh_clean -k" by "dh_prep".
