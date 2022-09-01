@@ -1,0 +1,4 @@
+  * Import upstream version 2.17.
+    + Refresh patches where necessary.
+  * Update lintian overrides for false positives due to translations.
+  * Declare compliance with Debian Policy 4.2.1. (No changes needed.)
