@@ -1,0 +1,5 @@
+  * New upstream version.
+  * Applied patch for the xlinks2 wrapper to use exec, thanks Justin Pryzby.
+    (Closes: #428639)
+  * Added desktop file.
+  * Updated long description in debian/control. (Closes: #327382)
