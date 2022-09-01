@@ -1,0 +1,5 @@
+  * New feature (and bug fix) upstream release 2.26.
+    + Refresh patches as necessary.
+    + Add build-dependency on libwebp-dev and pkg-config.
+    + Disable WEBP support in text-only package "links".
+  * Update copyright years in debian/copyright. Thanks Lintian!
