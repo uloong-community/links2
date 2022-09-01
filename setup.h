@@ -57,7 +57,7 @@
 #define MEMORY_CACHE_GC_PERCENT		9/10
 #define MAX_CACHED_OBJECT		1/4
 
-#define MAX_HISTORY_ITEMS		256
+#define MAX_HISTORY_ITEMS		4096
 #define MENU_HOTKEY_SPACE		2
 
 #define COL(x)				((x)*0x100)
@@ -146,6 +146,9 @@
 #define G_HTML_MARGIN			8
 
 #define G_IMG_REFRESH			1	/* Karle, nedavej sem 0 */
+
+#define SLOW_FPU_DETECT_THRESHOLD	1000
+#define SLOW_FPU_MAX_STARTUP		5000
 
 #define ESC_TIMEOUT			200
 

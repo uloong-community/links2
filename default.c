@@ -1,6 +1,8 @@
 /* default.c
  * (c) 2002 Mikulas Patocka, Petr 'Brain' Kulhavy
  * This file is a part of the Links program, released under GPL
+ *
+ * Does the configuration file.
  */
 
 #include "links.h"
@@ -68,11 +70,9 @@ struct option *all_options[] = { links_options, html_options, NULL, };
 unsigned char *get_token(unsigned char **);
 void parse_config_file(unsigned char *, unsigned char *, struct option **);
 unsigned char *create_config_string(struct option *);
-unsigned char *read_config_file(unsigned char *);
-int write_to_config_file(unsigned char *, unsigned char *);
 unsigned char *get_home(int *);
 void load_config_file(unsigned char *, unsigned char *);
-int write_config_file(unsigned char *, unsigned char *, struct option *, struct terminal *);
+int write_config_data(unsigned char *, unsigned char *, struct option *, struct terminal *);
 void add_nm(struct option *, unsigned char **, int *);
 void add_quoted_to_str(unsigned char **, int *, unsigned char *);
 unsigned char *num_rd(struct option *, unsigned char *);
@@ -262,19 +262,42 @@ unsigned char *read_config_file(unsigned char *name)
 
 int write_to_config_file(unsigned char *name, unsigned char *c)
 {
-	int rr = strlen(c);
-	int r = rr;
+	int rr;
+	int r;
 	int h, w;
-	if ((h = open(name, O_WRONLY | O_NOCTTY | O_CREAT | O_TRUNC, 0666)) == -1) return -1;
+	unsigned char *tmp_name = stracpy(name);
+	unsigned char *ds, *dt, *dot;
+	for (dt = ds = tmp_name; *dt; dt++) if (dir_sep(*dt)) ds = dt;
+	if ((dot = strchr(ds, '.'))) *dot = 0;
+	add_to_strn(&tmp_name, ".tmp");
+	if ((h = open(tmp_name, O_WRONLY | O_NOCTTY | O_CREAT | O_TRUNC, 0666)) == -1) {
+		mem_free(tmp_name);
+		return errno;
+	}
 	set_bin(h);
+	rr = strlen(c);
+	r = rr;
 	while (r > 0) {
 		if ((w = write(h, c + rr - r, r)) <= 0) {
+			int err = !w ? ENOSPC : errno;
 			close(h);
-			return -1;
+			unlink(tmp_name);
+			mem_free(tmp_name);
+			return err;
 		}
 		r -= w;
 	}
 	close(h);
+#ifndef RENAME_OVER_EXISTING_FILES
+	unlink(name);
+#endif
+	if (rename(tmp_name, name)) {
+		int err = errno;
+		unlink(tmp_name);
+		mem_free(tmp_name);
+		return err;
+	}
+	mem_free(tmp_name);
 	return 0;
 }
 
@@ -399,8 +422,12 @@ void load_config(void)
 	load_config_file(links_home, "user.cfg");
 }
 
-int write_config_file(unsigned char *prefix, unsigned char *name, struct option *o, struct terminal *term)
+/* prefix: directory
+ * name: name of the configuration file (typ. links.cfg)
+ */
+int write_config_data(unsigned char *prefix, unsigned char *name, struct option *o, struct terminal *term)
 {
+	int err;
 	unsigned char *c, *config_file;
 	if (!(c = create_config_string(o))) return -1;
 	config_file = stracpy(prefix);
@@ -409,8 +436,8 @@ int write_config_file(unsigned char *prefix, unsigned char *name, struct option 
 		return -1;
 	}
 	add_to_strn(&config_file, name);
-	if (write_to_config_file(config_file, c)) {
-		if (term) msg_box(term, NULL, TEXT(T_CONFIG_ERROR), AL_CENTER, TEXT(T_UNABLE_TO_WRITE_TO_CONFIG_FILE), NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC);
+	if ((err = write_to_config_file(config_file, c))) {
+		if (term) msg_box(term, NULL, TEXT(T_CONFIG_ERROR), AL_CENTER | AL_EXTD_TEXT, TEXT(T_UNABLE_TO_WRITE_TO_CONFIG_FILE), ": ", get_err_msg(-err), NULL, NULL, 1, TEXT(T_CANCEL), NULL, B_ENTER | B_ESC);
 		mem_free(c);
 		mem_free(config_file);
 		return -1;
@@ -425,12 +452,12 @@ void write_config(struct terminal *term)
 #ifdef G
 	if (F) update_driver_param();
 #endif
-	write_config_file(links_home, "links.cfg", links_options, term);
+	write_config_data(links_home, "links.cfg", links_options, term);
 }
 
 void write_html_config(struct terminal *term)
 {
-	write_config_file(links_home, "html.cfg", html_options, term);
+	write_config_data(links_home, "html.cfg", html_options, term);
 }
 
 void add_nm(struct option *o, unsigned char **s, int *l)
@@ -999,7 +1026,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -force-html\n"
 "  Treat files with unknown type as html rather than text.\n"
-"    (can be toggled with '\' key)\n"
+"    (can be toggled with '\\' key)\n"
 "\n"
 " -source <url>\n"
 "  Write unformatted data stream to stdout.\n"
@@ -1026,7 +1053,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "    existing instance.\n"
 "\n"
 " -download-utime <0>/<1>\n"
-"  Set time of downloaded files to last modifications time reported by server.\n"
+"  Set time of downloaded files to last modification time reported by server.\n"
 "\n"
 " -async-dns <0>/<1>\n"
 "  Asynchronous DNS resolver on(1)/off(0).\n"
@@ -1104,6 +1131,10 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "    some servers will deny the request. Other servers will convert content\n"
 "    to plain ascii when Accept-Charset is missing.\n"
 "\n"
+" -http-bugs.retry-internal-errors <0>/<1>\n"
+"    (default 0)\n"
+"  Retry on internal server errors (50x).\n"
+"\n"
 " -http-bugs.aggressive-cache <0>/<1>\n"
 "    (default 1)\n"
 "  Always cache everything regardless of server's caching recomendations.\n"
@@ -1134,6 +1165,9 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Send more ftp commands simultaneously. Faster response when\n"
 "    browsing ftp directories, but it is incompatible with RFC\n"
 "    and some servers don't like it.\n"
+"\n"
+" -ftp.set-iptos <0>/<1>\n"
+"  Set IP Type-of-service to high throughput on ftp connections.\n"
 "\n"
 " -menu-font-size <size>\n"
 "  Size of font in menu.\n"
@@ -1167,6 +1201,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -user-gamma <fp-value>\n"
 "  Additional gamma.\n"
+"    (default 1)\n"
 "\n"
 " -bfu-aspect <fp-value>\n"
 "  Display aspect ration.\n"
@@ -1182,6 +1217,13 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "\n"
 " -display-optimize <0>/<1>/<2>\n"
 "  Optimize for CRT (0), LCD RGB (1), LCD BGR (2).\n"
+"\n"
+" -gamma correction <0>/<1>/<2>\n"
+"  Type of gamma correction:\n"
+"    (default 2)\n"
+"  0 - 8-bit (fast).\n"
+"  1 - 16-bit (slow).\n"
+"  2 - automatically detect according to speed of FPU.\n"
 "\n"
 " -enable-javascript <0>/<1>\n"
 "  Enable javascript.\n"
@@ -1199,7 +1241,7 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 "  Resolve global names.\n"
 "\n"
 " -js.manual-confirmation <0>/<1>\n"
-"  Ask user to confirm potentially dangerous operations\n"
+"  Ask user to confirm potentially dangerous operations.\n"
 "    (opening windows, going to url etc.) Default 1.\n"
 "\n"
 " -js.recursion-depth <integer>\n"
@@ -1239,12 +1281,15 @@ fprintf(stdout, "%s%s%s%s%s%s\n",
 " -html-image-scale <percent>\n"
 "  Scale images in graphics mode.\n"
 "\n"
+" -html-bare-image-autoscale <0>/<1>\n"
+"  Autoscale images displayed on full screen.\n"
+"\n"
 " -html-numbered-links <0>/<1>\n"
 "  Number links in text mode. Allow quick link selection by typing\n"
 "    link number and enter.\n"
 "\n"
 " -html-table-order <0>/<1>\n"
-"  In text mode, walk through table by rows (0) or columns (1)\n"
+"  In text mode, walk through table by rows (0) or columns (1).\n"
 "\n"
 " -html-auto-refresh <0>/<1>\n"
 "  Process refresh to other page (1), or display link to that page (0).\n"
@@ -1366,7 +1411,10 @@ long image_cache_size = 1048576;
 int enable_html_tables = 1;
 int enable_html_frames = 1;
 
-struct document_setup dds = { 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 18, 1, 100, 0 };
+struct document_setup dds = { 0, 0, 1, 1, 0, 0, 3, 0, 0, 0, 18, 1, 
+	100, /* Image scale */
+	0, /* Porn enable */
+	0 };
 
 struct rgb default_fg = { 191, 191, 191, 0 };
 struct rgb default_bg = { 0, 0, 0, 0 };
@@ -1391,12 +1439,13 @@ int js_global_resolve=1;	/* resolvovani v globalnim adresnim prostoru, kdyz BFU 
 int js_manual_confirmation=1; /* !0==annoying dialog on every goto url etc. */
 
 int display_optimize=0;	/*0=CRT, 1=LCD RGB, 2=LCD BGR */
+int gamma_bits=2;	/*0 --- 8, 1 --- 16, 2 --- auto */
 double bfu_aspect=1; /* 0.1 to 10.0, 1.0 default. >1 makes circle wider */
 int aspect_on=1;
 
 unsigned char download_dir[MAX_STR_LEN] = "";
 
-struct ftp_options ftp_options = { "somebody@host.domain", 0, 0 };
+struct ftp_options ftp_options = { "somebody@host.domain", 0, 0, 1 };
 
 /* These are workarounds for some CGI script bugs */
 struct http_bugs http_bugs = { 0, 1, 1, 0, 0, 0, 1, "", "", REFERER_NONE };
@@ -1455,6 +1504,7 @@ struct option links_options[] = {
 	{1, gen_cmd, str_rd, str_wr, 0, MAX_STR_LEN, ftp_options.anon_pass, "ftp.anonymous_password", "ftp.anonymous-password"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.passive_ftp, "ftp.use_passive", "ftp.use-passive"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.fast_ftp, "ftp.fast", "ftp.fast"},
+	{1, gen_cmd, num_rd, num_wr, 0, 1, &ftp_options.set_tos, "ftp.set_iptos", "ftp.set-iptos"},
 	{1, gen_cmd, num_rd, num_wr, 1, 999, &menu_font_size, "menu_font_size", "menu-font-size"},
 	{1, gen_cmd, num_rd, num_wr, 0, 0xffffff, &G_BFU_BG_COLOR, "background_color", "background-color"},
 	{1, gen_cmd, num_rd, num_wr, 0, 0xffffff, &G_BFU_FG_COLOR, "foreground_color", "foreground-color"},
@@ -1470,6 +1520,7 @@ struct option links_options[] = {
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dither_letters, "dither_letters", "dither-letters"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dither_images, "dither_images", "dither-images"},
 	{1, gen_cmd, num_rd, num_wr, 0, 2, &display_optimize, "display_optimize", "display-optimize"},
+	{1, gen_cmd, num_rd, num_wr, 0, 2, &gamma_bits, "gamma_correction", "gamma-correction"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &js_enable, "enable_javascript", "enable-javascript"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &js_verbose_errors, "verbose_javascript_errors", "js.verbose-errors"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &js_verbose_warnings, "verbose_javascript_warnings", "js.verbose-warnings"},
@@ -1503,6 +1554,7 @@ struct option html_options[] = {
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.image_names, "html_image_names", "html-image-names"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.display_images, "html_display_images", "html-display-images"},
 	{1, gen_cmd, num_rd, num_wr, 1, 500, &dds.image_scale, "html_image_scale", "html-image-scale"},
+	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.porn_enable, "html_bare_image_autoscale", "html-bare-image-autoscale"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.num_links, "html_numbered_links", "html-numbered-links"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.table_order, "html_table_order", "html-table-order"},
 	{1, gen_cmd, num_rd, num_wr, 0, 1, &dds.auto_refresh, "html_auto_refresh", "html-auto-refresh"},
@@ -1512,66 +1564,58 @@ struct option html_options[] = {
 	{0, NULL, NULL, NULL, 0, 0, NULL, NULL, NULL},
 };
 
-extern struct history goto_url_history ;
-
-int load_url_history(void)
+void load_url_history(void)
 {
-	unsigned char *history_file ;
-	FILE *fp ;
-	char	url[MAX_INPUT_URL_LEN];
+	unsigned char *history_file, *hs;
+	unsigned char *hsp;
 
-	if (anonymous) return 0;
+	if (anonymous) return;
 	/* Must have been called after init_home */
-	if (!links_home)
-		return 0;
-	history_file = stracpy (links_home) ;
-	if (!history_file)
-		return 0;
+	if (!links_home) return;
+	history_file = stracpy(links_home);
 	add_to_strn(&history_file, "links.his");
-	if (!(fp = fopen(history_file, "r")))
-	{
-		mem_free (history_file) ;
-		return 0;
+	hs = read_config_file(history_file);
+	mem_free(history_file);
+	if (!hs) return;
+	for (hsp = hs; *hsp; ) {
+		unsigned char *hsl, *hsc;
+		for (hsl = hsp; *hsl && *hsl != 10 && *hsl != 13; hsl++) ;
+		hsc = memacpy(hsp, hsl - hsp);
+		add_to_history(&goto_url_history, hsc);
+		mem_free(hsc);
+		hsp = hsl;
+		while (*hsp == 10 || *hsp == 13) hsp++;
 	}
-	while (fgets (url, MAX_INPUT_URL_LEN, fp))
-	{
-		url[MAX_INPUT_URL_LEN - 1] = 0;
-		if (*url) url[strlen(url)-1] = 0 ;
-		add_to_history(&goto_url_history, url) ;
-	}
-	fclose (fp) ;
-	mem_free (history_file) ;
-	return 0 ;
+	mem_free(hs);
 }
 
-int save_url_history(void)
+void save_url_history(void)
 {
-	struct history_item* hi ;
-	unsigned char *history_file ;
-	int  i = 0 ;
-	FILE *fp ;
-	if (anonymous) return 0;
+	struct history_item *hi;
+	unsigned char *history_file;
+	unsigned char *hs;
+	int hsl = 0;
+	int i = 0;
+	if (anonymous) return;
 
 	/* Must have been called after init_home */
-	if (!links_home)
-		return 0;
-	history_file = stracpy (links_home) ;
-	if (!history_file)
-		return 0;
+	if (!links_home) return;
+	history_file = stracpy(links_home);
 	add_to_strn(&history_file, "links.his");
-	if (!(fp = fopen(history_file, "w"))) {
-		mem_free(history_file);
-		return 0;
-	}
-	foreachback(hi,goto_url_history.items)
-	{
+	hs = init_str();
+	hsl = 0;
+	foreachback(hi, goto_url_history.items) {
+		if (!*hi->d || strchr(hi->d, 10) || strchr(hi->d, 13)) continue;
 		if (i++ > MAX_HISTORY_ITEMS)
-			break ;
-		else
-			fputs (hi->d, fp), fputc ('\n', fp) ;
+			break;
+		else {
+			add_to_str(&hs, &hsl, hi->d);
+			add_to_str(&hs, &hsl, NEWLINE);
+		}
 	}
-	fclose (fp) ;
-	mem_free (history_file) ;
-	return 0 ;
+	write_to_config_file(history_file, hs);
+	mem_free(history_file);
+	mem_free(hs);
+	return;
 }
 
