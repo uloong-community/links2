@@ -1,0 +1,5 @@
+  * Build-depend on unversioned graphics format library (virtual) packages
+    only (Closes: #724921, #662420)
+  * Enable parallel building
+  * Add CVE id to previous changelog entry.
+  * Bump Standard-Version to 3.9.5 (no changes)
