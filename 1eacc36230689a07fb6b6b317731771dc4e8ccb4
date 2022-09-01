@@ -1,0 +1,10 @@
+  * Set "Rules-Requires-Root: no".
+  * Remove trailing whitespace from ancient debian/changelog entry.
+  * Declare compliance with Debian Policy 4.1.1. (No changes needed.)
+  * Bump debhelper compatibility to 10
+    + Update versioned debhelper build-dependency
+    + Remove explicit build-dependency on autotools-dev
+    + Remove "--parallel --with autotools-dev" from debian/rules.
+    + Remove config.log again explicitly, now via debian/clean.
+    + Add patch against configure.in to fix FTBFS when running autoreconf.
+    + Use out-of-tree builds to cope with dh's new command state tracking.
