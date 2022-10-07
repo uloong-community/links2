@@ -1,3 +1,9 @@
+links2 (2.27-1build1) kinetic; urgency=medium
+
+  * No-change rebuild against libevent-2.1-7a (LP: #1990941)
+
+ -- Benjamin Drung <bdrung@ubuntu.com>  Fri, 07 Oct 2022 19:53:24 +0200
+
 links2 (2.27-1) unstable; urgency=medium
 
   * New minor updates upstream release 2.27.
