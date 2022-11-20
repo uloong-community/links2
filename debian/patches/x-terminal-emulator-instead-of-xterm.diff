@@ -4,7 +4,7 @@ Forwarded: not-needed
 
 --- a/os_dep.c
 +++ b/os_dep.c
-@@ -3020,7 +3020,7 @@
+@@ -3103,7 +3103,7 @@
  #elif defined(HAIKU)
  		xterm = cast_uchar "Terminal";
  #else

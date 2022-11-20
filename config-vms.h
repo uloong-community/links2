@@ -934,11 +934,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.27"
+#define VERSION "2.28"
 
 
 /* */
-#define VERSION "2.27"
+#define VERSION "2.28"
 
 /* */
 /* #undef HAVE_OPENMP */

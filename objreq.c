@@ -356,7 +356,7 @@ static void objreq_end(struct status *stat, void *data)
 		if (stat->ce && rq->state == O_WAITING && stat->ce->redirect) {
 			if (rq->redirect_cnt++ < MAX_REDIRECTS) {
 				int cache, allow_flags;
-				unsigned char *u, *pos;
+				unsigned char *u, *pos, *url_host;
 				change_connection(stat, NULL, PRI_CANCEL);
 				u = join_urls(rq->url, stat->ce->redirect);
 				if ((pos = extract_position(u))) {
@@ -364,7 +364,15 @@ static void objreq_end(struct status *stat, void *data)
 					rq->goto_position = pos;
 				}
 				cache = rq->cache;
-				if (cache < NC_RELOAD && (!strcmp(cast_const_char u, cast_const_char rq->url) || !strcmp(cast_const_char u, cast_const_char rq->orig_url) || rq->redirect_cnt >= MAX_CACHED_REDIRECTS)) cache = NC_RELOAD;
+				url_host = get_host_name(rq->url);
+				if (cache < NC_RELOAD &&
+					(!strcmp(cast_const_char u, cast_const_char rq->url) ||
+					 !strcmp(cast_const_char u, cast_const_char rq->orig_url) ||
+					 (url_host && casestrstr(url_host, cast_uchar "consent.google")) ||
+					 rq->redirect_cnt >= MAX_CACHED_REDIRECTS))
+						cache = NC_RELOAD;
+				if (url_host)
+					mem_free(url_host);
 				allow_flags = get_allow_flags(rq->url);
 				mem_free(rq->url);
 				rq->url = u;

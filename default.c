@@ -717,42 +717,39 @@ static unsigned char *get_home(int *n)
 {
 	struct stat st;
 	int rs;
+	unsigned char *p;
 	unsigned char *home;
 	unsigned char *home_links;
 	unsigned char *config_dir;
 
 	EINTRLOOP(rs, stat(".", &st));
-	if (rs && (home = cast_uchar getenv("HOME")))
-		EINTRLOOP(rs, chdir(cast_const_char home));
+	if (rs && (p = cast_uchar getenv("HOME")))
+		EINTRLOOP(rs, chdir(cast_const_char p));
 	home = NULL;
 
 	config_dir = stracpy(cast_uchar getenv("CONFIG_DIR"));
 
 	if (n) *n = 1;
 #ifdef WIN
+#ifdef WINDOWS_RELEASE
+	if ((p = cast_uchar getenv("USERPROFILE"))) {
+		p = stracpy(p);
+		translate_win32_to_unix(&p);
+		EINTRLOOP(rs, chdir(cast_const_char p));
+		mem_free(p);
+		if (!rs)
+			EINTRLOOP(rs, chdir("Downloads"));
+	}
+#endif
 	if (!home) {
 		home = stracpy(cast_uchar getenv("APPDATA"));
-#ifdef HAVE_CYGWIN_CONV_PATH
 		/*
 		 * Newer Cygwin complains about windows-style path, so
 		 * we have to convert it.
 		 */
 		if (home) {
-			unsigned char *new_path;
-			ssize_t sz = cygwin_conv_path(CCP_WIN_A_TO_POSIX | CCP_ABSOLUTE, home, NULL, 0);
-			if (sz < 0 || sz >= MAXINT)
-				goto skip_path_conv;
-			new_path = mem_alloc(sz);
-			sz = cygwin_conv_path(CCP_WIN_A_TO_POSIX | CCP_ABSOLUTE, home, new_path, sz);
-			if (sz < 0) {
-				mem_free(new_path);
-				goto skip_path_conv;
-			}
-			mem_free(home);
-			home = new_path;
-skip_path_conv:;
+			translate_win32_to_unix(&home);
 		}
-#endif
 		if (home) {
 			EINTRLOOP(rs, stat(cast_const_char home, &st));
 			if (rs || !S_ISDIR(st.st_mode)) {
