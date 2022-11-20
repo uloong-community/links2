@@ -1042,6 +1042,9 @@ void init_os(void);
 void init_os_terminal(void);
 void get_path_to_exe(void);
 int os_get_system_name(unsigned char *buffer);
+#ifdef WIN
+void translate_win32_to_unix(unsigned char **str);
+#endif
 unsigned char *os_conv_to_external_path(unsigned char *, unsigned char *);
 unsigned char *os_fixup_external_program(unsigned char *);
 int exe(unsigned char *, int);

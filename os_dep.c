@@ -1199,6 +1199,26 @@ void init_os_terminal(void)
 #endif
 }
 
+#ifdef WIN
+void translate_win32_to_unix(unsigned char **str)
+{
+#ifdef HAVE_CYGWIN_CONV_PATH
+	unsigned char *new_path;
+	ssize_t sz = cygwin_conv_path(CCP_WIN_A_TO_POSIX | CCP_ABSOLUTE, *str, NULL, 0);
+	if (sz < 0 || sz >= MAXINT)
+		return;
+	new_path = mem_alloc(sz);
+	sz = cygwin_conv_path(CCP_WIN_A_TO_POSIX | CCP_ABSOLUTE, *str, new_path, sz);
+	if (sz < 0) {
+		mem_free(new_path);
+		return;
+	}
+	mem_free(*str);
+	*str = new_path;
+#endif
+}
+#endif
+
 #ifdef INTERIX
 
 static inline void cut_program_path(unsigned char *prog, unsigned char **prog_start, unsigned char **prog_end)

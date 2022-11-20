@@ -15,11 +15,11 @@ else
 	fi
 fi
 if [ "`uname -m`" != x86_64 ]; then
-	ARCH_CFLAGS="-O2 -march=pentium4 -mtune=generic"
+	ARCH_CFLAGS="-O2 -march=pentiumpro -mtune=generic"
 else
 	ARCH_CFLAGS="-O2 -mtune=generic"
 fi
-CFLAGS="$ARCH_CFLAGS $LTO_ARGS -shared-libgcc -Wall -W -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wstrict-prototypes"
+CFLAGS="-DWINDOWS_RELEASE $ARCH_CFLAGS $LTO_ARGS -shared-libgcc -Wall -W -Wno-unused-parameter -Wmissing-prototypes -Wmissing-declarations -Wstrict-prototypes"
 export CFLAGS
 windres --preprocessor cat -O coff ../links-current/linkswin.rc linkswin.res
 LIBS=../linkswin.res

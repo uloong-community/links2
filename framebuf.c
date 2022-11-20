@@ -279,6 +279,10 @@ static void redraw_mouse(void);
 static void fb_mouse_move(int dx, int dy)
 {
 	struct links_event ev;
+
+	if (!fb_have_mouse)
+		return;
+
 	mouse_x += dx;
 	mouse_y += dy;
 	ev.ev = EV_MOUSE;

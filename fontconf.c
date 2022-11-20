@@ -14,24 +14,17 @@
 #include <w32api/shlobj.h>
 static void set_font_path(void)
 {
-	unsigned char *path = cast_uchar "/cygdrive/c/Windows/Fonts";
+	unsigned char *path = stracpy(cast_uchar "/cygdrive/c/Windows/Fonts");
 #if defined(HAVE_CYGWIN_CONV_PATH)
 	unsigned char win32_path[MAX_PATH];
 	if (SHGetFolderPathA(NULL, CSIDL_FONTS, NULL, 0, cast_char win32_path) == S_OK) {
-		ssize_t l;
-		unsigned char *cyg_path;
-		l = cygwin_conv_path(CCP_WIN_A_TO_POSIX, win32_path, NULL, 0);
-		if (l <= 0)
-			goto do_default;
-		cyg_path = alloca(l);
-		l = cygwin_conv_path(CCP_WIN_A_TO_POSIX, win32_path, cyg_path, l);
-		if (l < 0)
-			goto do_default;
-		path = cyg_path;
+		mem_free(path);
+		path = stracpy(win32_path);
+		translate_win32_to_unix(&path);
 	}
-	do_default:
 #endif
 	FcConfigAppFontAddDir(NULL, path);
+	mem_free(path);
 }
 #else
 #define set_font_path()	do { } while (0)
