@@ -1,0 +1,7 @@
+  * New minor updates upstream release 2.28.
+    + Disable cache when following redirects from consent.google.com.
+    + Fix a display glitch on framebuffer under some circumstances.
+    + Refresh patches where needed.
+  * Add lintian overrides for very-long-line-length-in-source-file
+    generated from sources and scripts included in the upstream sources as
+    well.
