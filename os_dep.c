@@ -1647,7 +1647,7 @@ int exe(unsigned char *path, int fg)
 	return 0;
 }
 
-int exe_on_background(unsigned char *path, unsigned char *del)
+int exe_on_background(unsigned char *path, unsigned char *del, int fg)
 {
 #ifdef __CYGWIN__
 	unsigned char *x1;
@@ -1692,15 +1692,29 @@ int exe_on_background(unsigned char *path, unsigned char *del)
 	if (use_create_process) {
 		PROCESS_INFORMATION pi;
 		STARTUPINFOA si;
+		unsigned char *cwd;
 		memset(&pi, 0, sizeof pi);
 		memset(&si, 0, sizeof si);
 		si.cb = sizeof si;
+		cwd = NULL;
+		if (fg == 2) {
+			unsigned char *bs;
+			cwd = stracpy(path_to_exe);
+			bs = cast_uchar strrchr(cast_const_char cwd, '\\');
+			if (bs) {
+				if (cwd[1] == ':' && cwd[2] == '\\' && bs == &cwd[2])
+					bs++;
+				*bs = 0;
+			}
+		}
 		fd_lock();
-		if (CreateProcessA(cast_char x1, cast_char arg, NULL, NULL, FALSE, CREATE_NO_WINDOW | (is_winnt() ? DETACHED_PROCESS : 0), NULL, NULL, &si, &pi)) {
+		if (CreateProcessA(cast_char x1, cast_char arg, NULL, NULL, FALSE, CREATE_NO_WINDOW | (is_winnt() ? DETACHED_PROCESS : 0), NULL, cast_const_char cwd, &si, &pi)) {
 			CloseHandle(pi.hProcess);
 			CloseHandle(pi.hThread);
 		}
 		fd_unlock();
+		if (cwd)
+			mem_free(cwd);
 	} else {
 	/* We need to fork here so that we can close handles */
 		pid_t pid;

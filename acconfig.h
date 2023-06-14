@@ -244,5 +244,8 @@
 /* WebP */
 #undef HAVE_WEBP
 
+/* AVIF */
+#undef HAVE_AVIF
+
 /* Gpm_Event has wdx and wdy */
 #undef HAVE_WDX_WDY

@@ -558,6 +558,9 @@
 /* Define if you have the <atheos/threads.h> header file.  */
 /* #undef HAVE_ATHEOS_THREADS_H */
 
+/* Define if you have the <avif/avif.h> header file.  */
+/* #undef HAVE_AVIF_AVIF_H */
+
 /* Define if you have the <brotli/decode.h> header file.  */
 /* #undef HAVE_BROTLI_DECODE_H */
 
@@ -828,6 +831,9 @@
 /* Define if you have the atheos library (-latheos).  */
 /* #undef HAVE_LIBATHEOS */
 
+/* Define if you have the avif library (-lavif).  */
+/* #undef HAVE_LIBAVIF */
+
 /* Define if you have the be library (-lbe).  */
 /* #undef HAVE_LIBBE */
 
@@ -934,11 +940,11 @@
 #define PACKAGE "links"
 
 /* Version number of package */
-#define VERSION "2.28"
+#define VERSION "2.29"
 
 
 /* */
-#define VERSION "2.28"
+#define VERSION "2.29"
 
 /* */
 /* #undef HAVE_OPENMP */
@@ -1173,6 +1179,9 @@
 
 /* WebP */
 /* #undef HAVE_WEBP */
+
+/* AVIF */
+/* #undef HAVE_AVIF */
 
 /* Gpm_Event has wdx and wdy */
 /* #undef HAVE_WDX_WDY */

@@ -1,3 +1,19 @@
+links2 (2.29-1) unstable; urgency=medium
+
+  * New upstream release 2.29.
+    + Add libavif-dev as build-dependency.
+    + Build text-only version without AVIF support.
+    + Refresh x-terminal-emulator-instead-of-xterm.diff.
+  * Replace some transitional build-dependencies:
+    + libfontconfig1-dev → libfontconfig-dev
+    + libfreetype6-dev → libfreetype-dev
+  * Declare compliance with Debian Policy 4.6.2. (No changes needed.)
+  * Drop lintian overrides for no more emitted warnings.
+  * Bump copyright years in debian/copyright. Thanks Lintian!
+  * Add another lintian override for very-long-line-length-in-source-file.
+
+ -- Axel Beckert <abe@debian.org>  Wed, 14 Jun 2023 13:12:17 +0200
+
 links2 (2.28-1) unstable; urgency=medium
 
   * New minor updates upstream release 2.28.

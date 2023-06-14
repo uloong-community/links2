@@ -113,6 +113,7 @@ static struct style *get_style_by_ta(struct text_attrib *ta)
 
 	fflags = 0;
 	if (ta->attr & AT_UNDERLINE) fflags |= FF_UNDERLINE;
+	if (ta->attr & AT_STRIKE) fflags |= FF_STRIKE;
 	if (ta->attr & AT_BOLD) fflags |= FF_BOLD;
 	if (ta->attr & AT_ITALIC) fflags |= FF_ITALIC;
 	if (ta->attr & AT_FIXED) fflags |= FF_MONOSPACED;

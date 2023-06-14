@@ -278,7 +278,8 @@ static void x_print_screen_status(struct terminal *term, void *ses_)
 {
 	struct session *ses = (struct session *)ses_;
 	if (!F) {
-		unsigned char color = get_session_attribute(ses, proxies.only_proxies);
+		decc_volatile int p = proxies.only_proxies;
+		unsigned char color = get_session_attribute(ses, p);
 		fill_area(term, 0, term->y - 1, term->x, 1, ' ', color);
 		if (ses->st) print_text(term, 0, term->y - 1, (int)strlen(cast_const_char ses->st), ses->st, COLOR_STATUS);
 #ifdef G
@@ -294,7 +295,8 @@ static void x_print_screen_title(struct terminal *term, void *ses_)
 {
 	struct session *ses = (struct session *)ses_;
 	unsigned char *m;
-	unsigned char color = get_session_attribute(ses, proxies.only_proxies);
+	decc_volatile int p = proxies.only_proxies;
+	unsigned char color = get_session_attribute(ses, p);
 	if (!term->spec->col) color = COLOR_TITLE;
 	fill_area(term, 0, 0, term->x, 1, ' ', color);
 	if ((m = print_current_title(ses))) {

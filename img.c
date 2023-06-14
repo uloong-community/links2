@@ -66,6 +66,11 @@ static void destroy_decoder (struct cached_image *cimg)
 			webp_destroy_decoder(cimg);
 			break;
 #endif
+#ifdef HAVE_AVIF
+		case IM_AVIF:
+			avif_destroy_decoder(cimg);
+			break;
+#endif
 		}
 		mem_free(cimg->decoder);
 	}
@@ -783,6 +788,17 @@ static void type(struct cached_image *cimg, unsigned char *content_type, unsigne
 	if (data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F')
 		goto have_webp;
 #endif
+#if 0
+	if (data[4] == 'f' && data[5] == 't' && data[6] == 'y' && data[7] == 'p' &&
+       (memcmp(data + 8, "avi", 3) &&
+        (data[11] == 'f' || data[11] == 's' || data[11] == 'o')) ||
+       (data[8] == 'm' &&
+        (data[9] == 'i' || data[9] == 's') &&
+        data[10] == 'f' && data[11] == '1') ||
+       memcmp(data + 8, "miaf", 4) ||
+       memcmp(data + 8, "MA1B", 4))
+		goto have_avif;
+#endif
 	if (data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G')
 		goto have_png;
 	if (data[0] == 'G' && data[1] == 'I' && data[2] == 'F')
@@ -835,6 +851,13 @@ static void type(struct cached_image *cimg, unsigned char *content_type, unsigne
 		webp_start(cimg);
 	} else
 #endif /* #ifdef HAVE_WEBP */
+#ifdef HAVE_AVIF
+	if (dtest(cast_uchar "image/avif",content_type)) {
+		/*have_avif:*/
+		cimg->image_type=IM_AVIF;
+	    avif_start(cimg);
+	} else
+#endif /* #ifdef HAVE_AVIF */
 	{
 		/* Error */
 		img_end(cimg);
@@ -937,6 +960,11 @@ static int img_process_download(struct g_object_image *goi, struct f_data_c *fda
 			webp_restart(cimg,data,length);
 			break;
 #endif /* #ifdef HAVE_WEBP */
+#ifdef HAVE_AVIF
+		case IM_AVIF:
+			avif_restart(cimg,data,length);
+			break;
+#endif /* #ifdef HAVE_AVIF */
 #ifdef DEBUG
 		default:
 			fprintf(stderr,"cimg->image_type=%d\n",cimg->state);
@@ -967,6 +995,10 @@ img_process_download.\n");
 #ifdef HAVE_WEBP
 				if (cimg->image_type==IM_WEBP)
 					webp_finish(cimg);
+#endif
+#ifdef HAVE_AVIF
+				if (cimg->image_type==IM_AVIF)
+					avif_finish(cimg);
 #endif
 			}
 			cimg->eof_hit=1;
@@ -1372,6 +1404,9 @@ int known_image_type(unsigned char *type)
 #endif
 #ifdef HAVE_WEBP
 	if (!casestrcmp(type, cast_uchar "image/webp")) return 1;
+#endif
+#ifdef HAVE_AVIF
+	if (!casestrcmp(type, cast_uchar "image/avif")) return 1;
 #endif
 #endif
 	return 0;

@@ -399,3 +399,12 @@ zinov@waifu.club:
 Martin Michel <martin.famic.de>:
 	Updated the German translation
 	Updated the initial bookmarks
+
+notcancername <notcancername@protonmail.com>
+	Support AVIF images
+
+Juhani Krekela <juhani@krekela.fi>
+	Implement strike formatting
+
+Florian Weimer <fweimer@redhat.com>
+	Add "#define _GNU_SOURCE" to the configure test for memrchr
