@@ -967,6 +967,12 @@ static void html_underline(unsigned char *a)
 	format_.attr |= AT_UNDERLINE;
 }
 
+static void html_strike(unsigned char *a)
+{
+	get_js_events(a);
+	format_.attr |= AT_STRIKE;
+}
+
 static void html_fixed(unsigned char *a)
 {
 	get_js_events(a);
@@ -1773,6 +1779,16 @@ static void html_button(unsigned char *a)
 {
 	unsigned char *al;
 	struct form_control *fc;
+
+	if ((al = get_attr_val(a, cast_uchar "class"))) {	/* Wikipedia hack */
+		if (strstr(cast_const_char al, "vector-toc-toggle") || strstr(cast_const_char al, "vector-pinnable-header-toggle-button")) {
+			html_top.invisible = INVISIBLE;
+			mem_free(al);
+			return;
+		}
+		mem_free(al);
+	}
+
 	find_form_for_input(a);
 	fc = mem_calloc(sizeof(struct form_control));
 	if (!(al = get_attr_val(a, cast_uchar "type"))) {
@@ -2777,8 +2793,10 @@ static struct element_info elements[] = {
 	{"EM",		html_italic,	0, 0},
 	{"ABBR",	html_italic,	0, 0},
 	{"U",		html_underline,	0, 0},
-	{"S",		html_underline,	0, 0},
-	{"STRIKE",	html_underline,	0, 0},
+	{"INS",		html_underline,	0, 0},
+	{"S",		html_strike,	0, 0},
+	{"DEL",		html_strike,	0, 0},
+	{"STRIKE",	html_strike,	0, 0},
 	{"FIXED",	html_fixed,	0, 0},
 	{"CODE",	html_fixed,	0, 0},
 	{"TT",		html_fixed,	0, 0},
@@ -3184,6 +3202,18 @@ do {					\
 					format_.fontsize = list_struct(e->list_entry.next, struct html_element)->attr.fontsize;
 					ln_break(lnb);
 					while (e->list_entry.prev != &html_stack) kill_html_stack_item(list_struct(e->list_entry.prev, struct html_element));
+					if (e->namelen == 4 && !casecmp(e->name, cast_uchar "SPAN", 4)) {	/* Wikipedia hack */
+						unsigned char *al;
+						if ((al = get_attr_val(e->options, cast_uchar "class"))) {
+							if (!strcmp(cast_const_char al, "vector-toc-numb"))
+								putsp = 1;
+							mem_free(al);
+						}
+					}
+					if (e->namelen == 2 && (!casecmp(e->name, cast_uchar "UL", 2) || !casecmp(e->name, cast_uchar "OL", 2))) {	/* Wikipedia hack */
+						while (html < eof && WHITECHAR(*html))
+							html++;
+					}
 					kill_html_stack_item(e);
 					break;
 				}

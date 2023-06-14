@@ -868,6 +868,7 @@ static void put_chars(void *p_, unsigned char *c, int l)
 		fg = fg_color(fg, bg);
 		if (format_.attr & AT_ITALIC) fg = fg ^ 0x01;
 		if (format_.attr & AT_UNDERLINE) fg = (fg ^ 0x04) | 0x08;
+		if (format_.attr & AT_STRIKE) fg = (fg ^ 0x06);
 		if (format_.attr & AT_BOLD) fg = fg | 0x08;
 		fg = fg_color(fg, bg);
 		if (format_.attr & AT_GRAPHICS) bg = bg | 0x10;

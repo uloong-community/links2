@@ -89,7 +89,7 @@ File c:\cygwin64\bin\cygcrypto-1.1.dll
 File c:\cygwin64\bin\cygdatrie-1.dll
 File c:\cygwin64\bin\cygdeflate-0.dll
 File c:\cygwin64\bin\cygexpat-1.dll
-File c:\cygwin64\bin\cygevent-2-0-5.dll
+File c:\cygwin64\bin\cygevent-2-1-7.dll
 File c:\cygwin64\bin\cygffi-6.dll
 File c:\cygwin64\bin\cygfontconfig-1.dll
 File c:\cygwin64\bin\cygfreetype-6.dll
@@ -114,10 +114,11 @@ File c:\cygwin64\bin\cygpcre-1.dll
 File c:\cygwin64\bin\cygpixman-1-0.dll
 File c:\cygwin64\bin\cygpng16-16.dll
 File c:\cygwin64\bin\cygrsvg-2-2.dll
+File c:\cygwin64\bin\cygsharpyuv-0.dll
 File c:\cygwin64\bin\cygssl-1.1.dll
 File c:\cygwin64\bin\cygstdc++-6.dll
 File c:\cygwin64\bin\cygthai-0.dll
-File c:\cygwin64\bin\cygtiff-6.dll
+File c:\cygwin64\bin\cygtiff-7.dll
 File c:\cygwin64\bin\cyguuid-1.dll
 File c:\cygwin64\bin\cygwebp-7.dll
 File c:\cygwin64\bin\cygxcb-1.dll
@@ -182,7 +183,7 @@ Delete "$INSTDIR\cygcroco-0.6-3.dll"
 Delete "$INSTDIR\cygcrypto-1.1.dll"
 Delete "$INSTDIR\cygdatrie-1.dll"
 Delete "$INSTDIR\cygdeflate-0.dll"
-Delete "$INSTDIR\cygevent-2-0-5.dll"
+Delete "$INSTDIR\cygevent-2-1-7.dll"
 Delete "$INSTDIR\cygexpat-1.dll"
 Delete "$INSTDIR\cygffi-6.dll"
 Delete "$INSTDIR\cygfontconfig-1.dll"
@@ -208,10 +209,11 @@ Delete "$INSTDIR\cygpcre-1.dll"
 Delete "$INSTDIR\cygpixman-1-0.dll"
 Delete "$INSTDIR\cygpng16-16.dll"
 Delete "$INSTDIR\cygrsvg-2-2.dll"
+Delete "$INSTDIR\cygsharpyuv-0.dll"
 Delete "$INSTDIR\cygssl-1.1.dll"
 Delete "$INSTDIR\cygstdc++-6.dll"
 Delete "$INSTDIR\cygthai-0.dll"
-Delete "$INSTDIR\cygtiff-6.dll"
+Delete "$INSTDIR\cygtiff-7.dll"
 Delete "$INSTDIR\cyguuid-1.dll"
 Delete "$INSTDIR\cygwebp-7.dll"
 Delete "$INSTDIR\cygwin1.dll"

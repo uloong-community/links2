@@ -1334,14 +1334,14 @@ void exec_on_terminal(struct terminal *term, unsigned char *path, unsigned char 
 	int rs;
 	if (path && !*path) return;
 	if (!path) path = cast_uchar "";
-#ifdef NO_FG_EXEC
-	fg = 0;
-#endif
 #ifdef HAVE_EXE_ON_BACKGROUND
 	if (*path) {
-		rs = exe_on_background(path, delet);
+		rs = exe_on_background(path, delet, fg);
 		if (!rs) return;
 	}
+#endif
+#ifdef NO_FG_EXEC
+	fg = 0;
 #endif
 	if (term->master) {
 		if (!*path) {

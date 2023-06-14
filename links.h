@@ -1049,7 +1049,7 @@ unsigned char *os_conv_to_external_path(unsigned char *, unsigned char *);
 unsigned char *os_fixup_external_program(unsigned char *);
 int exe(unsigned char *, int);
 #ifdef WIN
-int exe_on_background(unsigned char *, unsigned char *);
+int exe_on_background(unsigned char *, unsigned char *, int);
 int windows_charset(void);
 #define HAVE_EXE_ON_BACKGROUND
 #endif
@@ -1300,8 +1300,9 @@ int defrag_entry(struct cache_entry *);
 void truncate_entry(struct cache_entry *, off_t, int);
 void free_entry_to(struct cache_entry *, off_t);
 void delete_entry_content(struct cache_entry *);
-void delete_cache_entry(struct cache_entry *e);
 void trim_cache_entry(struct cache_entry *e);
+void delete_cache_entry(struct cache_entry *e);
+void finish_cache_entry(struct cache_entry *e);
 
 /* sched.c */
 
@@ -2174,9 +2175,11 @@ struct style {
 	/* ?0 are background, ?1 foreground.
 	 * These are unrounded 8-bit sRGB space
 	 */
-	unsigned char flags; /* non-zero means underline */
+	unsigned char flags; /* FF_ flags */
 	int height;
-	long underline_color; /* Valid only if flags are nonzero */
+	long line_color; /* Valid only if flags includes FF_UNDERLINE or
+			  * FF_STRIKE
+			  */
 	int mono_space; /* -1 if the font is not monospaced
 			 * width of the space otherwise
 			 */
@@ -2266,6 +2269,7 @@ int hack_rgb(int rgb);
 #define FF_MONOSPACED	2
 #define FF_ITALIC	4
 #define FF_UNDERLINE	8
+#define FF_STRIKE	16
 
 #ifndef USE_ITALIC
 #define FF_SHAPES	4
@@ -3167,6 +3171,10 @@ struct g_object_tag {
 #ifdef HAVE_WEBP
 #define IM_WEBP 6
 #endif /* #ifdef HAVE_WEBP */
+
+#ifdef HAVE_AVIF
+#define IM_AVIF 7
+#endif /* #ifdef HAVE_AVIF */
 
 #define MEANING_DIMS	  0
 #define MEANING_AUTOSCALE 1
@@ -4380,6 +4388,19 @@ void add_webp_version(unsigned char **s, int *l);
 
 #endif
 
+/* avif.c */
+
+#if defined(G) && defined(HAVE_AVIF)
+
+void avif_start(struct cached_image *cimg);
+void avif_restart(struct cached_image *cimg, unsigned char *data, int length);
+void avif_finish(struct cached_image *cimg);
+void avif_destroy_decoder(struct cached_image *cimg);
+
+void add_avif_version(unsigned char **s, int *l);
+
+#endif
+
 /* img.c */
 
 #ifdef G
@@ -4539,6 +4560,7 @@ void init_grview(void);
 #define AT_FIXED	8
 #define AT_GRAPHICS	16
 #define AT_INVERT	32
+#define AT_STRIKE	64
 
 #define AL_LEFT		0
 #define AL_CENTER	1

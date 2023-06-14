@@ -222,6 +222,10 @@ static void menu_version(void *term_)
 	add_to_str(&s, &l, cast_uchar ", ");
 	add_webp_version(&s, &l);
 #endif
+#ifdef HAVE_AVIF
+	add_to_str(&s, &l, cast_uchar ", ");
+	add_avif_version(&s, &l);
+#endif
 	add_to_str(&s, &l, cast_uchar "\n");
 #endif
 
@@ -4710,4 +4714,3 @@ void free_history_lists(void)
 	free_history(js_get_string_history);   /* is in jsint.c */
 #endif
 }
-

@@ -232,9 +232,7 @@ void detach_cache_entry(struct cache_entry *e)
 
 static void mem_free_fragment(struct fragment *f)
 {
-	size_t s = (size_t)f->length;
 	mem_free(f);
-	s += sizeof(struct fragment);
 }
 
 #define sf(x) e->data_size += (x), cache_size += (my_uintptr_t)(x)
@@ -475,6 +473,11 @@ void delete_cache_entry(struct cache_entry *e)
 	if (e->ssl_authority) mem_free(e->ssl_authority);
 #endif
 	mem_free(e);
+}
+
+void finish_cache_entry(struct cache_entry *e)
+{
+	e->count = cache_count++;
 }
 
 static int shrink_file_cache(int u)

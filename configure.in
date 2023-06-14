@@ -5,7 +5,7 @@
 
 AC_INIT(main.c)
 
-AM_INIT_AUTOMAKE(links, 2.28)
+AM_INIT_AUTOMAKE(links, 2.29)
 
 ACLOCAL="./missing aclocal"
 AUTOCONF="./missing autoconf"
@@ -410,7 +410,8 @@ fi
 
 AC_HAVE_FUNCS(memrchr)
 AC_CACHE_CHECK([for memrchr], ac_cv_have_memrchr,
-	AC_TRY_LINK([#include <string.h>], [char * volatile str = ""; volatile int l = 1; return !!memrchr(str, 0, l);], ac_cv_have_memrchr=yes, ac_cv_have_memrchr=no)
+	AC_TRY_LINK([#define _GNU_SOURCE
+#include <string.h>], [char * volatile str = ""; volatile int l = 1; return !!memrchr(str, 0, l);], ac_cv_have_memrchr=yes, ac_cv_have_memrchr=no)
 )
 if test "$ac_cv_have_memrchr" = yes; then
 	AC_DEFINE(HAVE_MEMRCHR)
@@ -1489,6 +1490,19 @@ fi
 		fi
 	fi
 
+	AC_ARG_WITH(libavif, [  --without-libavif       compile without AVIF support],[if test "$withval" = no; then disable_avif=yes; else disable_avif=no; fi])
+	cf_have_avif=no
+	if test "$disable_avif" != yes; then
+		AC_CHECK_HEADERS(avif/avif.h)
+		AC_CHECK_LIB(avif, avifDecoderSetIOMemory)
+		if test "$ac_cv_header_avif_avif_h" = yes && test "$ac_cv_lib_avif_avifDecoderSetIOMemory" = yes; then
+			AC_DEFINE(HAVE_AVIF)
+			cf_have_avif=yes
+			image_formats="$image_formats AVIF"
+		fi
+	fi
+
+
 	if test -z "$drivers" && test "$cf_use_graphics" != no; then
 		AC_MSG_ERROR([No graphics drivers found.])
 dnl	else
@@ -1577,4 +1591,3 @@ fi
 dnl mv Makefile Makefile.tmp
 dnl grep -v DEPS_MAGIC Makefile.tmp >Makefile
 dnl rm Makefile.tmp
-
