@@ -1,0 +1,11 @@
+  * New upstream release 2.29.
+    + Add libavif-dev as build-dependency.
+    + Build text-only version without AVIF support.
+    + Refresh x-terminal-emulator-instead-of-xterm.diff.
+  * Replace some transitional build-dependencies:
+    + libfontconfig1-dev → libfontconfig-dev
+    + libfreetype6-dev → libfreetype-dev
+  * Declare compliance with Debian Policy 4.6.2. (No changes needed.)
+  * Drop lintian overrides for no more emitted warnings.
+  * Bump copyright years in debian/copyright. Thanks Lintian!
+  * Add another lintian override for very-long-line-length-in-source-file.
