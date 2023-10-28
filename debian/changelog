@@ -1,3 +1,9 @@
+links2 (2.29-1build1) noble; urgency=medium
+
+  * Rebuild against new libavif16.
+
+ -- Gianfranco Costamagna <locutusofborg@debian.org>  Sat, 28 Oct 2023 15:11:43 +0200
+
 links2 (2.29-1) unstable; urgency=medium
 
   * New upstream release 2.29.
