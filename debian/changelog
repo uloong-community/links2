@@ -1,3 +1,9 @@
+links2 (2.29-1build2) noble; urgency=medium
+
+  * No-change rebuild against libpng16-16t64
+
+ -- Steve Langasek <steve.langasek@ubuntu.com>  Thu, 29 Feb 2024 07:18:31 +0000
+
 links2 (2.29-1build1) noble; urgency=medium
 
   * Rebuild against new libavif16.
