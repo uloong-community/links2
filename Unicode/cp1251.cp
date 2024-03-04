@@ -1,4 +1,4 @@
-Window$ 1251 (Cyrillic)
+Windows 1251 (Cyrillic)
 "windows-1251", "1251", "cp1251"
 
 0x20	0x0020	# SPACE
