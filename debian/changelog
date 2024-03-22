@@ -1,3 +1,9 @@
+links2 (2.29-1build4) noble; urgency=high
+
+  * No change rebuild against libdirectfb-1.7-7t64.
+
+ -- Julian Andres Klode <juliank@ubuntu.com>  Fri, 22 Mar 2024 17:38:42 +0100
+
 links2 (2.29-1build3) noble; urgency=medium
 
   * No-change rebuild against libssl3t64
