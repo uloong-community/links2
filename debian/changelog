@@ -1,3 +1,9 @@
+links2 (2.29-1build5) noble; urgency=medium
+
+  * No-change rebuild against libevent-2.1-7t64
+
+ -- Simon Chopin <schopin@ubuntu.com>  Fri, 29 Mar 2024 17:26:31 +0100
+
 links2 (2.29-1build4) noble; urgency=high
 
   * No change rebuild against libdirectfb-1.7-7t64.
