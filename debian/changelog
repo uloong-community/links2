@@ -1,3 +1,9 @@
+links2 (2.29-1build6) noble; urgency=medium
+
+  * No-change rebuild for CVE-2024-3094
+
+ -- William Grant <wgrant@ubuntu.com>  Mon, 01 Apr 2024 17:51:13 +1100
+
 links2 (2.29-1build5) noble; urgency=medium
 
   * No-change rebuild against libevent-2.1-7t64
