@@ -23,7 +23,7 @@ override_dh_auto_configure:
 	env PKG_CONFIG=`which pkg-config` dh_auto_configure -Bbuild-links2 -- \
 		--enable-graphics \
 		--with-x \
-		--with-fb
+		--without-fb
 
 #	build the textmode only version
 	env PKG_CONFIG=`which pkg-config` dh_auto_configure -Bbuild-links -- \
