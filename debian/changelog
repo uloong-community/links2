@@ -1,3 +1,19 @@
+links2 (2.29-2) unstable; urgency=medium
+
+  * Team upload, Debian namespace.
+
+  [ Pino Toscano ]
+  * Disable the DirectFB support, as DirectFB is in practice dead and no more
+    supported: (Closes: #1083042)
+    - drop the libdirectfb-dev build dependency
+    - replace the --with-fb configure flag with --without-fb when building the
+      graphical version
+    - since now there is no other graphical backend than X, the dependencies
+      are correct, and there is no need for package splits; hence
+      closes: #322995, #638383
+
+ -- Chris Hofstaedtler <zeha@debian.org>  Sun, 15 Dec 2024 23:00:36 +0100
+
 links2 (2.29-1) unstable; urgency=medium
 
   * New upstream release 2.29.
