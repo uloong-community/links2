@@ -1,3 +1,9 @@
+links2 (2.29-2build1) resolute; urgency=medium
+
+  * No-change mass rebuild for Ubuntu 26.04 (LP: #2132257)
+
+ -- Sebastien Bacher <seb128@debian.org>  Wed, 11 Feb 2026 23:27:54 +0100
+
 links2 (2.29-2) unstable; urgency=medium
 
   * Team upload, Debian namespace.
