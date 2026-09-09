@@ -1,0 +1,2 @@
+  * Adopt patch from Fedora to fix build with newer GCC / glibc
+    (LP: #2166857)
