@@ -1,3 +1,10 @@
+links2 (2.29-2ubuntu1) stonking; urgency=medium
+
+  * Adopt patch from Fedora to fix build with newer GCC / glibc
+    (LP: #2166857)
+
+ -- Graham Inggs <ginggs@ubuntu.com>  Wed, 09 Sep 2026 14:27:49 +0000
+
 links2 (2.29-2build2) stonking; urgency=medium
 
   * No-change rebuild against libssl4
