@@ -1,0 +1,2 @@
+  * Non-maintainer upload.
+  * Fix FTBFS with glibc 2.43. (Closes: #1128763)
