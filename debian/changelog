@@ -1,3 +1,10 @@
+links2 (2.29-2uloong1) resolute; urgency=medium
+
+  * Backport Ubuntu patch from Fedora to fix build with newer GCC / glibc
+    (LP: #2166857)
+
+ -- ULoong Community <uloong@loongfans.cn>  Tue, 22 Dec 2026 21:17:37 +0800
+
 links2 (2.29-2build1) resolute; urgency=medium
 
   * No-change mass rebuild for Ubuntu 26.04 (LP: #2132257)
